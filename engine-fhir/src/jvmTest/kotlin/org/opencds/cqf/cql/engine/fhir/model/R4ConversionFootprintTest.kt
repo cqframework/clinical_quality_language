@@ -86,12 +86,12 @@ internal class R4ConversionFootprintTest {
         }
 
     @Test
-    fun sparseAndDenseInstancesCompareEqual() {
-        val sparse = resolver.toCqlValue(Coding("http://loinc.org", "8480-6", null))!!
-        // The map form: every child present, unset ones null
-        val dense =
+    fun layoutAndMapBackedInstancesCompareEqual() {
+        val layoutBacked = resolver.toCqlValue(Coding("http://loinc.org", "8480-6", null))!!
+        // The same instance as an arbitrary map: every child is a key, unset ones null
+        val mapBacked =
             ClassInstance(
-                sparse.type,
+                layoutBacked.type,
                 mapOf(
                     "id" to null,
                     "extension" to null,
@@ -103,25 +103,25 @@ internal class R4ConversionFootprintTest {
                 ),
             )
 
-        assertEquals(dense.elements.keys, sparse.elements.keys)
-        assertEquals(true, EqualEvaluator.equal(sparse, dense)?.value)
-        assertEquals(true, EqualEvaluator.equal(dense, sparse)?.value)
-        assertTrue(elementsEquivalent(sparse, dense))
-        assertEquals(dense, sparse)
-        assertEquals(dense.hashCode(), sparse.hashCode())
+        assertEquals(mapBacked.elements.keys, layoutBacked.elements.keys)
+        assertEquals(true, EqualEvaluator.equal(layoutBacked, mapBacked)?.value)
+        assertEquals(true, EqualEvaluator.equal(mapBacked, layoutBacked)?.value)
+        assertTrue(elementsEquivalent(layoutBacked, mapBacked))
+        assertEquals(mapBacked, layoutBacked)
+        assertEquals(mapBacked.hashCode(), layoutBacked.hashCode())
 
         val withDisplay =
             ClassInstance(
-                sparse.type,
-                dense.elements + ("display" to resolver.toCqlValue(StringType("Systolic"))),
+                layoutBacked.type,
+                mapBacked.elements + ("display" to resolver.toCqlValue(StringType("Systolic"))),
             )
-        assertNull(EqualEvaluator.equal(sparse, withDisplay))
-        assertFalse(elementsEquivalent(sparse, withDisplay))
-        assertNotEquals<Any>(withDisplay, sparse)
+        assertNull(EqualEvaluator.equal(layoutBacked, withDisplay))
+        assertFalse(elementsEquivalent(layoutBacked, withDisplay))
+        assertNotEquals<Any>(withDisplay, layoutBacked)
     }
 
-    // Full FHIR equivalence needs engine state; element-wise Kotlin equality is enough to exercise
-    // the absent-is-null handling.
+    // Full FHIR equivalence needs engine state; element-wise Kotlin equality is enough to compare
+    // the elements of layout-backed and map-backed instances.
     private fun elementsEquivalent(left: ClassInstance, right: ClassInstance) =
         EquivalentEvaluator.structuredValueElementsEquivalent(left.elements, right.elements) { l, r
                 ->
