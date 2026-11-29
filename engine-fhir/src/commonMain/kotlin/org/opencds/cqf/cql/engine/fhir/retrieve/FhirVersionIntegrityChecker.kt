@@ -1,7 +1,7 @@
 package org.opencds.cqf.cql.engine.fhir.retrieve
 
-import ca.uhn.fhir.context.FhirVersionEnum
 import org.opencds.cqf.cql.engine.fhir.exception.FhirVersionMisMatchException
+import org.opencds.cqf.fhir.FhirVersionEnum
 
 interface FhirVersionIntegrityChecker {
     @Throws(FhirVersionMisMatchException::class)
