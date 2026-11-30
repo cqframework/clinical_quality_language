@@ -1,0 +1,97 @@
+# Unexpected failures of the upstream cql-tests suite at the pinned submodule commit, recorded
+# as a baseline (no diagnosis). Format: <test id> | <reason>. Remove an entry once it passes.
+
+# CqlArithmeticFunctionsTest
+cql/CqlArithmeticFunctionsTest/Abs/AbsMinIntegerOverflow | expected null: actual value was not null
+cql/CqlArithmeticFunctionsTest/Abs/AbsMinLongOverflow | expected null: actual value was not null
+cql/CqlArithmeticFunctionsTest/Add/AddIntegerOverflow | expected null: actual value was not null
+cql/CqlArithmeticFunctionsTest/Ceiling/CeilingIntegerGreaterThanMaxInteger | expected translation error (semantic), got runtime error: Bad format for Integer literal
+cql/CqlArithmeticFunctionsTest/Ceiling/CeilingIntegerLessThanMinInteger | expected translation error (semantic), got runtime error: Bad format for Integer literal
+cql/CqlArithmeticFunctionsTest/Floor/FloorIntegerGreaterThanMaxInteger | expected translation error (semantic), got runtime error: Bad format for Integer literal
+cql/CqlArithmeticFunctionsTest/Floor/FloorIntegerLessThanMinInteger | expected translation error (semantic), got runtime error: Bad format for Integer literal
+cql/CqlArithmeticFunctionsTest/Ln/Ln1000 | expected 6.90775528: comparison returned false
+cql/CqlArithmeticFunctionsTest/Ln/Ln1000D | expected 6.90775528: comparison returned false
+cql/CqlArithmeticFunctionsTest/Multiply/MultiplyIntegerOverflow | expected null: actual value was not null
+cql/CqlArithmeticFunctionsTest/Negate/NegateMinIntegerOverflow | expected null: actual value was not null
+cql/CqlArithmeticFunctionsTest/Negate/NegateMinLongOverflow | expected null: actual value was not null
+cql/CqlArithmeticFunctionsTest/Subtract/SubtractIntegerOverflow | expected null: actual value was not null
+cql/CqlArithmeticFunctionsTest/Truncated Divide/TruncatedDivide10d1ByNeg3D1Quantity | expected -3.0 '1': comparison returned null (equivalence false)
+cql/CqlArithmeticFunctionsTest/Truncated Divide/TruncatedDivide10By5DQuantity | expected 2.0 '1': comparison returned null (equivalence false)
+cql/CqlArithmeticFunctionsTest/Truncated Divide/TruncatedDivide414By206DQuantity | expected 2.0 '1': comparison returned null (equivalence false)
+
+# CqlComparisonOperatorsTest
+cql/CqlComparisonOperatorsTest/Equal/TupleEqDifferentNamesWithOneNullId | expected false: comparison returned null (equivalence false)
+cql/CqlComparisonOperatorsTest/Not Equal/TupleNotEqDifferingNamesWithOneNullId | expected true: comparison returned null (equivalence false)
+cql/CqlComparisonOperatorsTest/Unit Comparison/TestYearEquivalentMonths | expected true: comparison returned false
+cql/CqlComparisonOperatorsTest/Unit Comparison/TestYearEquivalentDays | expected true: comparison returned false
+cql/CqlComparisonOperatorsTest/Unit Comparison/TestMonthEquivalentDays | expected true: comparison returned false
+cql/CqlComparisonOperatorsTest/Unit Comparison/TestWeekEqualDays | expected true: comparison returned null (equivalence false)
+cql/CqlComparisonOperatorsTest/Unit Comparison/TestDayEqualHours | expected true: comparison returned null (equivalence false)
+cql/CqlComparisonOperatorsTest/Unit Comparison/TestHourEqualMinutes | expected true: comparison returned null (equivalence false)
+cql/CqlComparisonOperatorsTest/Unit Comparison/TestMinuteEqualSeconds | expected true: comparison returned null (equivalence false)
+cql/CqlComparisonOperatorsTest/Unit Comparison/TestSecondEqualMilliseconds | expected true: comparison returned null (equivalence false)
+
+# CqlDateTimeOperatorsTest
+cql/CqlDateTimeOperatorsTest/Duration/DateTimeDurationBetweenYear | expected Interval[ 4, 5 ]: comparison returned false
+cql/CqlDateTimeOperatorsTest/Uncertainty tests/DateTimeDurationBetweenUncertainInterval2 | expected Interval[ 4, 16 ]: comparison returned false
+cql/CqlDateTimeOperatorsTest/Uncertainty tests/DateTimeDurationBetweenUncertainAdd | expected Interval[ 32, 88 ]: comparison returned false
+cql/CqlDateTimeOperatorsTest/Uncertainty tests/DateTimeDurationBetweenUncertainSubtract | expected Interval[ 0, 40 ]: comparison returned false
+cql/CqlDateTimeOperatorsTest/Uncertainty tests/DateTimeDurationBetweenUncertainMultiply | expected Interval[ 256, 1936 ]: comparison returned false
+cql/CqlDateTimeOperatorsTest/Uncertainty tests/DateTimeDurationBetweenUncertainDiv | expected invalid=true error, but got a result
+cql/CqlDateTimeOperatorsTest/Uncertainty tests/DurationInDaysA | expected 0: comparison returned false
+cql/CqlDateTimeOperatorsTest/Uncertainty tests/DurationInDaysAA | expected 0: comparison returned false
+
+# CqlIntervalOperatorsTest
+cql/CqlIntervalOperatorsTest/Expand/ExpandPer0D1 | expected { Interval[10.0, 10.0], ..., Interval[10.9, 10.9] } (10 intervals): comparison returned false
+cql/CqlIntervalOperatorsTest/Expand/ExpandPer0D1IntervalOverload | expected { 10.0, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8, 10.9 }: comparison returned false
+cql/CqlIntervalOperatorsTest/Ends/TestMaxIntervalEndsFalse | expected false: comparison returned null (equivalence false)
+cql/CqlIntervalOperatorsTest/In/TestIntegerInMaxIntervalTrue | expected true: comparison returned false
+cql/CqlIntervalOperatorsTest/In/TestIntegerInUnknownIntervalNull | expected null: actual value was not null
+cql/CqlIntervalOperatorsTest/MeetsAfter/TestMeetsAfterNull | expected null: actual value was not null
+cql/CqlIntervalOperatorsTest/Overlaps/TestMaxIntervalOverlapsTrue | expected true: comparison returned null (equivalence false)
+cql/CqlIntervalOperatorsTest/OverlapsBefore/TestMaxIntervalOverlapsBeforeTrue | expected true: comparison returned null (equivalence false)
+cql/CqlIntervalOperatorsTest/OverlapsAfter/TestMaxIntervalOverlapsAfterTrue | expected true: comparison returned null (equivalence false)
+cql/CqlIntervalOperatorsTest/PointFrom/TestPointFromMaxIntervalError | expected invalid=true error, but got a result
+cql/CqlIntervalOperatorsTest/ProperlyIncludes/NullBoundariesProperlyIncludesIntegerInterval | expected true: comparison returned null (equivalence false)
+cql/CqlIntervalOperatorsTest/ProperlyIncludedIn/IntegerIntervalProperlyIncludedInMaxIntervalTrue | expected true: comparison returned null (equivalence false)
+cql/CqlIntervalOperatorsTest/Starts/TestMaxIntervalStartsFalse | expected false: comparison returned null (equivalence false)
+
+# CqlListOperatorsTest
+cql/CqlListOperatorsTest/Equal/EqualEmptyListAndEmptyList | expected true: comparison returned null (equivalence false)
+cql/CqlListOperatorsTest/NotEqual/NotEqualEmptyAndEmpty | expected false: comparison returned null (equivalence false)
+cql/CqlListOperatorsTest/ProperContains/ProperContains5 | expected true: comparison returned false
+cql/CqlListOperatorsTest/ProperContains/ProperContains7 | expected true: comparison returned false
+cql/CqlListOperatorsTest/ProperContains/ProperContains9 | expected true: comparison returned null (equivalence false)
+cql/CqlListOperatorsTest/ProperContains/ProperContainsTimeNull | expected false: comparison returned null (equivalence false)
+cql/CqlListOperatorsTest/ProperIn/ProperIn5 | expected true: comparison returned false
+cql/CqlListOperatorsTest/ProperIn/ProperIn7 | expected true: comparison returned false
+cql/CqlListOperatorsTest/ProperIn/ProperIn9 | expected true: comparison returned null (equivalence false)
+cql/CqlListOperatorsTest/ProperIn/ProperInTimeNull | expected false: comparison returned null (equivalence false)
+cql/CqlListOperatorsTest/ProperlyIncludes/ProperlyIncludesNullLeft | expected null: actual value was not null
+cql/CqlListOperatorsTest/ProperlyIncludedIn/ProperlyIncludedInNulRight | expected null: actual value was not null
+cql/CqlListOperatorsTest/Skip/SkipNullNumber | runtime error: CqlException
+cql/CqlListOperatorsTest/Skip/SkipNegative | runtime error: Collection doesn't contain element at index -1.
+
+# CqlStringOperatorsTest
+cql/CqlStringOperatorsTest/Combine/CombineWithNulls | expected 'abc': comparison returned null (equivalence false)
+cql/CqlStringOperatorsTest/Combine/CombineNullSeparator | expected 'abc': comparison returned null (equivalence false)
+cql/CqlStringOperatorsTest/LastPositionOf/LastPositionOfEmptyIsStringLength15 | expected 15: comparison returned false
+cql/CqlStringOperatorsTest/Substring/SubstringEmptyAnd0 | expected '': comparison returned null (equivalence false)
+cql/CqlStringOperatorsTest/toString tests/DateTimeToString2 | expected '2000-01-01T15:25:25.300': comparison returned false
+
+# CqlTypeOperatorsTest
+cql/CqlTypeOperatorsTest/ToDate/ToDateIgnoresTime | expected @2014-01-01: comparison returned null (equivalence false)
+cql/CqlTypeOperatorsTest/ToTime/ToTime2 | expected @T14:30:00.000: comparison returned null (equivalence false)
+cql/CqlTypeOperatorsTest/ToTime/ToTime3 | expected @T14:30:00.000: comparison returned null (equivalence false)
+cql/CqlTypeOperatorsTest/ToTime/ToTime4 | expected @T14:30:00.000: comparison returned null (equivalence false)
+
+# CqlTypesTest
+cql/CqlTypesTest/DateTime/DateTimeUncertain | expected Interval [ 18, 49 ]: comparison returned false
+
+# ValueLiteralsAndSelectors
+cql/ValueLiteralsAndSelectors/Decimal/DecimalTenthStep | expected invalid=true error, but got a result
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPosTenthStep | expected invalid=true error, but got a result
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNegTenthStep | expected invalid=true error, but got a result
+cql/ValueLiteralsAndSelectors/Decimal/Decimal10Pow28 | expected invalid=true error, but got a result
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPos10Pow28 | expected invalid=true error, but got a result
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNeg10Pow28 | expected invalid=true error, but got a result

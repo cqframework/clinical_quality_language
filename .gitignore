@@ -34,3 +34,6 @@ gen
 
 # mise-vm specific files
 mise.toml
+
+# conformance bookkeeping (not coverage reports)
+!/conformance/coverage/

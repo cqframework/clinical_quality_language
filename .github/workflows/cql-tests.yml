@@ -1,0 +1,96 @@
+name: CQL Tests
+
+# Runs the upstream cql-tests suite (conformance/cql-tests submodule) against the engine.
+# Report-only for now: see "Path to blocking" in conformance/README.md before changing this.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *' # nightly
+
+# PRs from forks only get a read-only token, so nothing here writes checks or comments.
+permissions:
+  contents: read
+
+concurrency:
+  group: cql-tests-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pinned:
+    name: Pinned submodule commit
+    runs-on: ubuntu-latest
+    # Report-only (stage 1). See conformance/README.md, "Path to blocking".
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Note the cql-tests commit
+        run: echo "cql-tests commit $(git -C conformance/cql-tests rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Run cql-tests
+        run: ./gradlew :engine-fhir:cqlTests
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f engine-fhir/build/reports/cql-tests/summary.md ]; then
+            cat engine-fhir/build/reports/cql-tests/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No summary was written (the run failed before the harness started)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cql-tests-pinned
+          path: |
+            engine-fhir/build/reports/cql-tests/summary.md
+            engine-fhir/build/test-results/cqlTests/
+          if-no-files-found: warn
+
+  latest:
+    name: Upstream HEAD (drift ahead of a pin bump)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - name: Move the submodule to upstream HEAD
+        run: |
+          git -C conformance/cql-tests fetch --depth 1 origin main
+          git -C conformance/cql-tests checkout --detach FETCH_HEAD
+          echo "cql-tests upstream HEAD $(git -C conformance/cql-tests rev-parse HEAD) (pinned: $(git rev-parse HEAD:conformance/cql-tests))" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Run cql-tests
+        run: ./gradlew :engine-fhir:cqlTests
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f engine-fhir/build/reports/cql-tests/summary.md ]; then
+            cat engine-fhir/build/reports/cql-tests/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No summary was written (the run failed before the harness started)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cql-tests-latest
+          path: |
+            engine-fhir/build/reports/cql-tests/summary.md
+            engine-fhir/build/test-results/cqlTests/
+          if-no-files-found: warn

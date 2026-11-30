@@ -14,6 +14,45 @@ val generateFhirPathTests =
         extraArgs.set(listOf("-npa", "-p", "org.hl7.fhirpath.tests"))
     }
 
+// --- cql-tests conformance (opt-in, report-only) -------------------------------------------------
+// The upstream suite lives in the `conformance/cql-tests` git submodule. CI does not check it out
+// for the normal build, so the wiring that needs it only happens when the submodule is present.
+// The `cqlTests` task fails fast with instructions when it is not.
+val cqlTestsRoot = rootProject.layout.projectDirectory.dir("conformance/cql-tests/tests")
+val cqlTestsSchema = cqlTestsRoot.file("testSchema.xsd")
+val cqlTestsKnownFailures =
+    rootProject.layout.projectDirectory.file("conformance/known-failures.txt")
+val cqlTestsManifest =
+    rootProject.layout.projectDirectory.file("conformance/coverage/baseline-manifest.txt")
+val cqlTestsReconciliation =
+    rootProject.layout.projectDirectory.file("conformance/coverage/reconciliation.csv")
+val cqlTestsSummary = layout.buildDirectory.file("reports/cql-tests/summary.md")
+val cqlTestsPresent = cqlTestsSchema.asFile.isFile
+val cqlTestsSubmoduleMessage =
+    "The cql-tests submodule is not checked out (missing ${cqlTestsSchema.asFile}). " +
+        "Run: git submodule update --init conformance/cql-tests"
+
+val verifyCqlTestsSubmodule =
+    tasks.register("verifyCqlTestsSubmodule") {
+        description = "Fails fast if the conformance/cql-tests submodule is not checked out."
+        val schemaFile = cqlTestsSchema.asFile
+        val message = cqlTestsSubmoduleMessage
+        doLast { if (!schemaFile.isFile) throw GradleException(message) }
+    }
+
+val generateCqlTestsModel =
+    tasks.register<XjcTask>("generateCqlTestsModel") {
+        outputDir.set(
+            project.layout.buildDirectory.dir("generated/sources/engine-fhir/cqlTests/java")
+        )
+        schema.set(cqlTestsSchema.asFile.absolutePath)
+        extraArgs.set(listOf("-npa", "-p", "org.hl7.cqltests.model"))
+        // XjcTask only sees the schema path as a string; track the file content so the task reruns
+        // when the submodule pointer moves.
+        inputs.file(cqlTestsSchema).withPropertyName("cqlTestsSchemaFile")
+        dependsOn(verifyCqlTestsSubmodule)
+    }
+
 kotlin {
     js { outputModuleName = "engine-fhir" }
 
@@ -43,7 +82,60 @@ kotlin {
 }
 
 java {
-    sourceSets { named("jvmTest") { java { srcDir(generateFhirPathTests.map { it.outputDir }) } } }
+    sourceSets {
+        named("jvmTest") {
+            java {
+                srcDir(generateFhirPathTests.map { it.outputDir })
+                // Generated cql-tests model: only when the submodule exists (see above).
+                if (cqlTestsPresent) srcDir(generateCqlTestsModel.map { it.outputDir })
+            }
+        }
+    }
 }
+
+// The harness classes use the generated cql-tests model, so without the submodule they cannot
+// compile. They live in their own package and are left out of the jvmTest compilation in that
+// case; the pure helpers (and their unit tests) in org.cqframework.cql.conformance always compile.
+val cqlTestsHarnessPackage = "org.cqframework.cql.conformance.harness"
+
+if (!cqlTestsPresent) {
+    kotlin.sourceSets.named("jvmTest") { kotlin.exclude("**/cql/conformance/harness/**") }
+}
+
+// The conformance run never belongs to the normal jvmTest / check.
+tasks.named<Test>("jvmTest") { filter { excludeTestsMatching("$cqlTestsHarnessPackage.*") } }
+
+tasks.register<Test>("cqlTests") {
+    group = "verification"
+    description =
+        "Runs the upstream cql-tests suite (conformance/cql-tests submodule) against the engine. " +
+            "Opt-in and report-only: known failures are listed in conformance/known-failures.txt."
+    dependsOn(verifyCqlTestsSubmodule)
+    // Lazy: reuse jvmTest's compiled classes and classpath without realizing that task here.
+    val jvmTest = tasks.named<Test>("jvmTest")
+    testClassesDirs = files(jvmTest.map { it.testClassesDirs })
+    classpath = files(jvmTest.map { it.classpath })
+    filter { includeTestsMatching("$cqlTestsHarnessPackage.*") }
+
+    // Absolute paths straight from Gradle's file APIs; read with Paths.get(...) in the tests.
+    systemProperty("cqlTests.dir", cqlTestsRoot.asFile.absolutePath)
+    systemProperty("cqlTests.knownFailures", cqlTestsKnownFailures.asFile.absolutePath)
+    systemProperty("cqlTests.summary", cqlTestsSummary.get().asFile.absolutePath)
+    systemProperty("cqlTests.manifest", cqlTestsManifest.asFile.absolutePath)
+    systemProperty("cqlTests.reconciliation", cqlTestsReconciliation.asFile.absolutePath)
+
+    inputs.dir(cqlTestsRoot).withPropertyName("cqlTestsDir").optional()
+    inputs.files(cqlTestsKnownFailures).withPropertyName("cqlTestsKnownFailures").optional()
+    inputs
+        .files(cqlTestsManifest, cqlTestsReconciliation)
+        .withPropertyName("cqlTestsCoverage")
+        .optional()
+    outputs.file(cqlTestsSummary)
+    maxHeapSize = "1g"
+    testLogging { showStandardStreams = false }
+}
+
+// Kover instruments every Test task by default; the conformance run is not part of coverage.
+kover { currentProject { instrumentation { disabledForTestTasks.add("cqlTests") } } }
 
 dependencies { kover(project(":engine")) }
