@@ -35,34 +35,48 @@ class CqlTestsSummary(private val engineVersion: String = ENGINE_CQL_VERSION) {
 
     @Synchronized
     fun render(): String {
-        val passed = count(Outcome.PASSED)
-        val now = count(Outcome.NOW_PASSING)
-        val known = count(Outcome.KNOWN_FAILURE)
-        val unexpected = count(Outcome.UNEXPECTED_FAILURE)
-        val harness = count(Outcome.HARNESS_ERROR)
         val sb = StringBuilder()
         sb.appendLine("# cql-tests conformance (report-only)")
         sb.appendLine()
         sb.appendLine("## CQL $engineVersion")
         sb.appendLine()
+        renderMetrics(sb)
+        renderPerFile(sb)
+        renderSections(sb)
+        renderTwoOnly(sb)
+        section(sb, "Excluded by version rule (not 2.0-only)", versionExcluded.sortedBy { it.id }) {
+            "`${it.id}` (version=${it.version}, versionTo=${it.versionTo})"
+        }
+        return sb.toString()
+    }
+
+    private fun renderMetrics(sb: StringBuilder) {
+        val now = count(Outcome.NOW_PASSING)
         sb.appendLine("| Metric | Count |")
         sb.appendLine("| --- | ---: |")
         sb.appendLine("| Applicable to $engineVersion | ${results.size} |")
-        sb.appendLine("| Passed | ${passed + now} |")
-        sb.appendLine("| Known failures | $known |")
-        sb.appendLine("| Unexpected failures | $unexpected |")
-        sb.appendLine("| Harness errors (expected output did not compile/evaluate) | $harness |")
+        sb.appendLine("| Passed | ${count(Outcome.PASSED) + now} |")
+        sb.appendLine("| Known failures | ${count(Outcome.KNOWN_FAILURE)} |")
+        sb.appendLine("| Unexpected failures | ${count(Outcome.UNEXPECTED_FAILURE)} |")
+        sb.appendLine(
+            "| Harness errors (expected output did not compile/evaluate) | " +
+                "${count(Outcome.HARNESS_ERROR)} |"
+        )
         sb.appendLine("| Compared with CQL `=` / `~` (typed) | $typed |")
         sb.appendLine("| Compared by runtime fallback | ${fallback.size} |")
         sb.appendLine("| Known failures now passing | $now |")
         sb.appendLine("| Stale known-failure entries | ${stale.size} |")
         sb.appendLine("| Excluded by version rule (not 2.0-only) | ${versionExcluded.size} |")
         sb.appendLine("| CQL 2.0 only (not supported) | ${twoOnly.size} |")
+    }
+
+    private fun renderPerFile(sb: StringBuilder) {
         sb.appendLine()
         sb.appendLine("## Per file")
         sb.appendLine()
         sb.appendLine(
-            "| File | Applicable | Passed | Known failures | Unexpected | Harness errors | Now passing |"
+            "| File | Applicable | Passed | Known failures | Unexpected | Harness errors | " +
+                "Now passing |"
         )
         sb.appendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
         results
@@ -72,9 +86,13 @@ class CqlTestsSummary(private val engineVersion: String = ENGINE_CQL_VERSION) {
                 fun c(o: Outcome) = rs.count { it.outcome == o }
                 sb.appendLine(
                     "| $file | ${rs.size} | ${c(Outcome.PASSED) + c(Outcome.NOW_PASSING)} | " +
-                        "${c(Outcome.KNOWN_FAILURE)} | ${c(Outcome.UNEXPECTED_FAILURE)} | ${c(Outcome.HARNESS_ERROR)} | ${c(Outcome.NOW_PASSING)} |"
+                        "${c(Outcome.KNOWN_FAILURE)} | ${c(Outcome.UNEXPECTED_FAILURE)} | " +
+                        "${c(Outcome.HARNESS_ERROR)} | ${c(Outcome.NOW_PASSING)} |"
                 )
             }
+    }
+
+    private fun renderSections(sb: StringBuilder) {
         section(
             sb,
             "Unexpected failures",
@@ -103,18 +121,18 @@ class CqlTestsSummary(private val engineVersion: String = ENGINE_CQL_VERSION) {
         section(sb, "Known failures", results.filter { it.outcome == Outcome.KNOWN_FAILURE }) {
             "`${it.test.id}` - ${it.detail}"
         }
+    }
+
+    private fun renderTwoOnly(sb: StringBuilder) {
         sb.appendLine()
         sb.appendLine("## CQL 2.0 — not supported")
         sb.appendLine()
         sb.appendLine(
-            "Tests with `version=\"2.0\"`; they do not apply to $engineVersion, are not executed, and never fail the task (${twoOnly.size})."
+            "Tests with `version=\"2.0\"`; they do not apply to $engineVersion, are not " +
+                "executed, and never fail the task (${twoOnly.size})."
         )
         sb.appendLine()
         twoOnly.sortedBy { it.id }.forEach { sb.appendLine("- `${it.id}`") }
-        section(sb, "Excluded by version rule (not 2.0-only)", versionExcluded.sortedBy { it.id }) {
-            "`${it.id}` (version=${it.version}, versionTo=${it.versionTo})"
-        }
-        return sb.toString()
     }
 
     private fun <T> section(sb: StringBuilder, title: String, items: List<T>, line: (T) -> String) {

@@ -32,40 +32,64 @@ object CoverageFiles {
 
     /** Minimal RFC 4180 parser: quoted fields, doubled quotes, embedded commas and newlines. */
     fun parseCsv(text: String): List<List<String>> {
-        val records = mutableListOf<List<String>>()
-        var fields = mutableListOf<String>()
-        val field = StringBuilder()
-        var inQuotes = false
+        val parser = CsvParser()
         var i = 0
-        fun endField() {
+        while (i < text.length) {
+            val escapedQuote = text.getOrNull(i + 1) == '"'
+            if (parser.accept(text[i], escapedQuote)) i++
+            i++
+        }
+        return parser.finish()
+    }
+
+    /** Character-at-a-time state machine behind [parseCsv]. */
+    private class CsvParser {
+        private val records = mutableListOf<List<String>>()
+        private var fields = mutableListOf<String>()
+        private val field = StringBuilder()
+        private var inQuotes = false
+
+        /** Consumes [c]; returns true when it also consumed the next character (`""`). */
+        fun accept(c: Char, nextIsQuote: kotlin.Boolean): kotlin.Boolean {
+            var skipNext = false
+            when {
+                inQuotes && c == '"' && nextIsQuote -> {
+                    field.append('"')
+                    skipNext = true
+                }
+                inQuotes && c == '"' -> inQuotes = false
+                inQuotes -> field.append(c)
+                else -> acceptUnquoted(c)
+            }
+            return skipNext
+        }
+
+        private fun acceptUnquoted(c: Char) {
+            when (c) {
+                '"' -> inQuotes = true
+                ',' -> endField()
+                '\r' -> {}
+                '\n' -> endRecord()
+                else -> field.append(c)
+            }
+        }
+
+        fun finish(): List<List<String>> {
+            if (inQuotes) throw CoverageFormatException("unterminated quoted field")
+            if (field.isNotEmpty() || fields.isNotEmpty()) endRecord()
+            return records
+        }
+
+        private fun endField() {
             fields.add(field.toString())
             field.setLength(0)
         }
-        fun endRecord() {
+
+        private fun endRecord() {
             endField()
             if (!(fields.size == 1 && fields[0].isEmpty())) records.add(fields)
             fields = mutableListOf()
         }
-        while (i < text.length) {
-            val c = text[i]
-            when {
-                inQuotes && c == '"' && i + 1 < text.length && text[i + 1] == '"' -> {
-                    field.append('"')
-                    i++
-                }
-                inQuotes && c == '"' -> inQuotes = false
-                inQuotes -> field.append(c)
-                c == '"' -> inQuotes = true
-                c == ',' -> endField()
-                c == '\r' -> {}
-                c == '\n' -> endRecord()
-                else -> field.append(c)
-            }
-            i++
-        }
-        if (inQuotes) throw CoverageFormatException("unterminated quoted field")
-        if (field.isNotEmpty() || fields.isNotEmpty()) endRecord()
-        return records
     }
 
     fun parseReconciliation(text: String): List<ReconciliationRow> {
@@ -111,31 +135,42 @@ object CoverageFiles {
         for (row in rows) {
             if (!seen.add(row.baselineId)) problems += "duplicate row: ${row.baselineId}"
             if (row.baselineId !in baselineSet) problems += "row not in manifest: ${row.baselineId}"
-            if (row.state !in STATES) {
+            if (row.state in STATES) {
+                problems += checkRow(row, upstreamIds, notApplicableIds)
+            } else {
                 problems += "unknown state '${row.state}': ${row.baselineId}"
-                continue
-            }
-            if (
-                (row.state == "upstream" || row.state == "renamed") &&
-                    row.upstreamId !in upstreamIds
-            ) {
-                problems +=
-                    "upstream_id not in the submodule (${row.upstreamId}): ${row.baselineId}"
-            }
-            if (
-                (row.state == "upstream" || row.state == "renamed") &&
-                    row.upstreamId in notApplicableIds &&
-                    !row.detail.contains(NOT_APPLICABLE, ignoreCase = true)
-            ) {
-                problems +=
-                    "upstream test does not apply to $ENGINE_CQL_VERSION and the detail does not " +
-                        "say '$NOT_APPLICABLE' (${row.upstreamId}): ${row.baselineId}"
-            }
-            if ((row.state == "copy_only" || row.state == "retired") && row.detail.isBlank()) {
-                problems += "empty detail for ${row.state} row: ${row.baselineId}"
             }
         }
         for (id in baseline) if (id !in seen) problems += "no row for baseline ID: $id"
         return problems
     }
+
+    /** Problems specific to one row whose state is known. */
+    private fun checkRow(
+        row: ReconciliationRow,
+        upstreamIds: Set<String>,
+        notApplicableIds: Set<String>,
+    ): List<String> {
+        val problems = mutableListOf<String>()
+        val pointsUpstream = row.state == "upstream" || row.state == "renamed"
+        if (pointsUpstream && row.upstreamId !in upstreamIds) {
+            problems += "upstream_id not in the submodule (${row.upstreamId}): ${row.baselineId}"
+        }
+        if (pointsUpstream && isUndeclaredNotApplicable(row, notApplicableIds)) {
+            problems +=
+                "upstream test does not apply to $ENGINE_CQL_VERSION and the detail does not " +
+                    "say '$NOT_APPLICABLE' (${row.upstreamId}): ${row.baselineId}"
+        }
+        if ((row.state == "copy_only" || row.state == "retired") && row.detail.isBlank()) {
+            problems += "empty detail for ${row.state} row: ${row.baselineId}"
+        }
+        return problems
+    }
+
+    private fun isUndeclaredNotApplicable(
+        row: ReconciliationRow,
+        notApplicableIds: Set<String>,
+    ): kotlin.Boolean =
+        row.upstreamId in notApplicableIds &&
+            !row.detail.contains(NOT_APPLICABLE, ignoreCase = true)
 }

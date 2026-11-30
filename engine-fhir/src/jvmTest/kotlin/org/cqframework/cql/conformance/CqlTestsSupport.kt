@@ -198,19 +198,21 @@ sealed class Verdict {
     data class Fail(val reason: String) : Verdict()
 }
 
+/** The values being compared: [expectedText] is the expected output as written in the test. */
+class ComparisonInput(
+    val expectedText: String,
+    val expected: Any?,
+    val actual: Any?,
+    val isEmptyList: (Any?) -> kotlin.Boolean,
+)
+
 object Comparison {
     /**
      * Typed path: [eq] and [eqv] are the values of the CQL defines `Eq` and `Eqv` (null stays
      * null). Same rules as [classify] for null and empty-list expectations.
      */
-    fun classifyTyped(
-        expectedText: String,
-        expected: Any?,
-        actual: Any?,
-        isEmptyList: (Any?) -> kotlin.Boolean,
-        eq: kotlin.Boolean?,
-        eqv: kotlin.Boolean?,
-    ): Verdict = classify(expectedText, expected, actual, isEmptyList, { eq }, { eqv == true })
+    fun classifyTyped(input: ComparisonInput, eq: kotlin.Boolean?, eqv: kotlin.Boolean?): Verdict =
+        classify(input, { eq }, { eqv == true })
 
     /**
      * Classifies already-computed runtime values. [equal] and [equivalent] are the engine's Equal
@@ -221,28 +223,35 @@ object Comparison {
      *   Equivalent decides.
      */
     fun classify(
-        expectedText: String,
-        expected: Any?,
-        actual: Any?,
-        isEmptyList: (Any?) -> kotlin.Boolean,
+        input: ComparisonInput,
         equal: () -> kotlin.Boolean?,
         equivalent: () -> kotlin.Boolean,
-    ): Verdict {
-        if (expected == null) {
-            return if (actual == null) Verdict.Pass
-            else Verdict.Fail("expected null: actual value was not null")
+    ): Verdict =
+        when {
+            input.expected == null ->
+                if (input.actual == null) Verdict.Pass
+                else Verdict.Fail("expected null: actual value was not null")
+            input.isEmptyList(input.expected) ->
+                if (input.actual != null && input.isEmptyList(input.actual)) Verdict.Pass
+                else
+                    Verdict.Fail(
+                        "expected ${input.expectedText}: actual value was not an empty list"
+                    )
+            else -> classifyByEquality(input.expectedText, equal(), equivalent)
         }
-        if (isEmptyList(expected)) {
-            return if (actual != null && isEmptyList(actual)) Verdict.Pass
-            else Verdict.Fail("expected $expectedText: actual value was not an empty list")
+
+    private fun classifyByEquality(
+        expectedText: String,
+        eq: kotlin.Boolean?,
+        equivalent: () -> kotlin.Boolean,
+    ): Verdict =
+        when {
+            eq == true -> Verdict.Pass
+            eq == false -> Verdict.Fail("expected $expectedText: comparison returned false")
+            equivalent() -> Verdict.Pass
+            else ->
+                Verdict.Fail("expected $expectedText: comparison returned null (equivalence false)")
         }
-        val eq = equal()
-        if (eq == true) return Verdict.Pass
-        if (eq == false) return Verdict.Fail("expected $expectedText: comparison returned false")
-        val equiv = equivalent()
-        return if (equiv) Verdict.Pass
-        else Verdict.Fail("expected $expectedText: comparison returned null (equivalence false)")
-    }
 }
 
 /** A known-failures entry that no longer matches a test that runs. */

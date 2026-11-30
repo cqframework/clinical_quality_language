@@ -228,10 +228,7 @@ class CqlTestsSupportTest {
     fun typedClassification() {
         fun typed(expected: Any?, actual: Any?, eq: Boolean?, eqv: Boolean?) =
             Comparison.classifyTyped(
-                "exp",
-                expected,
-                actual,
-                { it is List<*> && it.isEmpty() },
+                ComparisonInput("exp", expected, actual) { it is List<*> && it.isEmpty() },
                 eq,
                 eqv,
             )
@@ -283,10 +280,7 @@ class CqlTestsSupportTest {
         text: String = "exp",
     ): Verdict =
         Comparison.classify(
-            text,
-            expected,
-            actual,
-            { it is List<*> && it.isEmpty() },
+            ComparisonInput(text, expected, actual) { it is List<*> && it.isEmpty() },
             { equal },
             { equivalent },
         )
@@ -325,10 +319,7 @@ class CqlTestsSupportTest {
         var called = false
         val v =
             Comparison.classify(
-                "e",
-                1,
-                1,
-                { false },
+                ComparisonInput("e", 1, 1) { false },
                 { true },
                 {
                     called = true
