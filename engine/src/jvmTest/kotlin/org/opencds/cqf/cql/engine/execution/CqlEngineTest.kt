@@ -56,6 +56,19 @@ internal class CqlEngineTest : CqlTestBase() {
     }
 
     @Test
+    fun invalidIncludedCql() {
+        val versionedIdentifier = toElmIdentifier("IncludesInvalid")
+        val exception =
+            assertFailsWith<CqlException> {
+                engine.evaluate { library(versionedIdentifier) }.onlyResultOrThrow
+            }
+        assertEquals(
+            "Library IncludesInvalid loaded, but had errors: Invalid 6:0 Syntax error at define",
+            exception.message,
+        )
+    }
+
+    @Test
     fun withVersion() {
         val versionedIdentifierWithVersion =
             toElmIdentifier("LibraryWithVersion").withVersion("1.0.0")
