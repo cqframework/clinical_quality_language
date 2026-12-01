@@ -1,0 +1,224 @@
+# Hand-maintained judgements for old-copy tests that differ from the cql-tests submodule. Read by reconcile.py.
+baseline_id,state,upstream_id,detail,source
+cql/CqlAggregateFunctionsTest/Max/MaxTestDateTime,upstream,,upstream newer: Add aggregate function tests. Use CVL for expected output,cql-tests 388f03805
+cql/CqlAggregateFunctionsTest/Min/MinTestDateTime,upstream,,upstream newer: Add aggregate function tests. Use CVL for expected output,cql-tests 388f03805
+cql/CqlAggregateFunctionsTest/Mode/ModeTestDateTime,upstream,,upstream newer: Add aggregate function tests. Use CVL for expected output,cql-tests 388f03805
+cql/CqlAggregateFunctionsTest/Mode/ModeTestDateTime2,upstream,,upstream newer: parallel authoring on the same day (duplicate-test removal),cql-tests f06fabeed
+cql/CqlAggregateFunctionsTest/Product/Product_Long,renamed,cql/CqlAggregateFunctionsTest/Product/ProductLong,cql-tests 97e441369: renamed ProductLong; same expression and output,CQL #1396 (f06fabeed)
+cql/CqlAggregateTest/AggregateTests/RolledOutIntervals,upstream,,upstream newer: Merge pull request #63,cql-tests e0fd06f3d
+cql/CqlArithmeticFunctionsTest/Add/Add1Q1QDifferentUnits,copy_only,,held: overlaps https://github.com/cqframework/clinical_quality_language/issues/1942,CQL #1578 (d37c80159)
+cql/CqlArithmeticFunctionsTest/Divide/Divide10Q0I,copy_only,,"held: overlaps https://github.com/cqframework/cql-tests/pull/161, https://github.com/cqframework/cql-tests/pull/193",CQL #1576 (5f21af816)
+cql/CqlArithmeticFunctionsTest/Predecessor/PredecessorOf101D,upstream,,"upstream newer: version and versionTo added to schema;all tests,groups, and",cql-tests 3fe527278
+cql/CqlArithmeticFunctionsTest/Predecessor/PredecessorOf1D,upstream,,"upstream newer: version and versionTo added to schema;all tests,groups, and",cql-tests 3fe527278
+cql/CqlArithmeticFunctionsTest/Predecessor/PredecessorOf1QCM,upstream,,"upstream newer: version and versionTo added to schema;all tests,groups, and; open upstream work https://github.com/cqframework/cql-tests/pull/187",cql-tests 3fe527278
+cql/CqlArithmeticFunctionsTest/Successor/SuccessorOf101D,upstream,,"upstream newer: version and versionTo added to schema;all tests,groups, and",cql-tests 3fe527278
+cql/CqlArithmeticFunctionsTest/Successor/SuccessorOf1D,upstream,,"upstream newer: version and versionTo added to schema;all tests,groups, and; open upstream work https://github.com/cqframework/cql-tests/pull/187",cql-tests 3fe527278
+cql/CqlArithmeticFunctionsTest/Truncated Divide/TruncatedDivide10By5DQuantity,upstream,,"upstream newer: Update TruncatedDivide Quantity unit semantics to match plai; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1860;, https://github.com/cqframework/clinical_quality_language/pull/1941;, https://github.com/cqframework/cql-tests/pull/167",cql-tests e558176b4
+cql/CqlArithmeticFunctionsTest/Truncated Divide/TruncatedDivide10d1ByNeg3D1Quantity,upstream,,"upstream newer: Update TruncatedDivide Quantity unit semantics to match plai; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1860;, https://github.com/cqframework/clinical_quality_language/pull/1941",cql-tests e558176b4
+cql/CqlArithmeticFunctionsTest/Truncated Divide/TruncatedDivide414By206DQuantity,upstream,,"upstream newer: Update TruncatedDivide Quantity unit semantics to match plai; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1860;, https://github.com/cqframework/clinical_quality_language/pull/1941",cql-tests e558176b4
+cql/CqlComparisonOperatorsTest/Equal/QuantityEqNotComparable,copy_only,,held: overlaps https://github.com/cqframework/clinical_quality_language/pull/1949,CQL #1578 (d37c80159)
+cql/CqlComparisonOperatorsTest/Equal/RatioNotEqual,renamed,cql/CqlComparisonOperatorsTest/Equal/RatioNotEqualDiffNumerator,cql-tests fccc74aef: renamed; same expression and output,CQL #1398 (3f4aacb51)
+cql/CqlComparisonOperatorsTest/Equal/RatioNotEqual2,copy_only,,upstream-pr-candidate,CQL #1576 (5f21af816)
+cql/CqlComparisonOperatorsTest/Equal/SimpleEqInt1Int2Long,renamed,cql/CqlComparisonOperatorsTest/Equal/SimpleEqLong1Long2,"cql-tests 2ea18f19f: renamed; expression 10L = 20L became 1L = 2L, same output",CQL #1398 (3f4aacb51)
+cql/CqlComparisonOperatorsTest/Equal/TupleEqJohnJohnFalse,retired,,"cql-tests 5fe847d55 (merge of #45): dropped in merge, no reason recorded; upstream keeps the Equivalent variant EquivTupleJohnJohnFalse",CQL #1398 (3f4aacb51)
+cql/CqlComparisonOperatorsTest/Equal/TupleEqJohnJohnFalse2,retired,,"cql-tests 5fe847d55 (merge of #45): dropped in merge, no reason recorded; upstream keeps the Equivalent variant EquivTupleJohnJohnFalse",CQL #1398 (3f4aacb51)
+cql/CqlComparisonOperatorsTest/Equivalent/EquivFhirPatientSameNameDifferentId,copy_only,,provenance verdict: unclear,CQL #1755 (aea363e13)
+cql/CqlComparisonOperatorsTest/Equivalent/EquivFhirPatientSameNameId,copy_only,,provenance verdict: unclear,CQL #1755 (aea363e13)
+cql/CqlComparisonOperatorsTest/Equivalent/EquivFhirStringSameValueDifferentId,copy_only,,provenance verdict: unclear,CQL #1755 (aea363e13)
+cql/CqlComparisonOperatorsTest/Equivalent/EquivFhirStringSameValueId,copy_only,,provenance verdict: unclear,CQL #1755 (aea363e13)
+cql/CqlComparisonOperatorsTest/Equivalent/EquivInt1Int2Long,copy_only,,upstream-pr-candidate,CQL #1668 (a14a3d94e)
+cql/CqlComparisonOperatorsTest/Equivalent/EquivQuantityCM1CM1,renamed,cql/CqlComparisonOperatorsTest/Equivalent/EquivEqCM1CM1,cql-tests 4e02565c8: upstream already had this test as EquivEqCM1CM1; the copy renamed it in CQL #1578,CQL #1578 (d37c80159)
+cql/CqlComparisonOperatorsTest/Equivalent/EquivQuantityCM1M01,renamed,cql/CqlComparisonOperatorsTest/Equivalent/EquivEqCM1M01,cql-tests 4e02565c8: upstream already had this test as EquivEqCM1M01; the copy renamed it in CQL #1578,CQL #1578 (d37c80159)
+cql/CqlComparisonOperatorsTest/Equivalent/EquivQuantityNotComparable,copy_only,,held: overlaps https://github.com/cqframework/clinical_quality_language/pull/1949,CQL #1578 (d37c80159)
+cql/CqlComparisonOperatorsTest/Equivalent/RatioEquivalent2,copy_only,,upstream-pr-candidate,CQL #1576 (5f21af816)
+cql/CqlComparisonOperatorsTest/Equivalent/RatioEquivalent3,copy_only,,provenance verdict: unclear,CQL #1576 (5f21af816)
+cql/CqlComparisonOperatorsTest/Equivalent/RatioEquivalentWithDifferentUnits,copy_only,,held: overlaps https://github.com/cqframework/clinical_quality_language/pull/1949,CQL #1578 (d37c80159)
+cql/CqlComparisonOperatorsTest/Equivalent/RatioNotEquivalent,renamed,cql/CqlComparisonOperatorsTest/Equivalent/RatioNotEquivalentDiffDenominator,cql-tests f3d415684: renamed; same expression and output,CQL #1398 (3f4aacb51)
+cql/CqlComparisonOperatorsTest/Equivalent/RatioNotEquivalentWithDifferentUnits,copy_only,,held: overlaps https://github.com/cqframework/clinical_quality_language/pull/1949,CQL #1578 (d37c80159)
+cql/CqlComparisonOperatorsTest/Greater Or Equal/GreaterOrEqualZ1Long,upstream,,upstream newer: Fix test names,cql-tests 2ea18f19f
+cql/CqlComparisonOperatorsTest/Greater/GreaterLong,upstream,,upstream newer: Fix test names,cql-tests 2ea18f19f
+cql/CqlComparisonOperatorsTest/Less Or Equal/LessOrEqualZ1Long,upstream,,upstream newer: Fix test names,cql-tests 2ea18f19f
+cql/CqlComparisonOperatorsTest/Less/LessLong,upstream,,upstream newer: Fix test names,cql-tests 2ea18f19f
+cql/CqlComparisonOperatorsTest/Not Equal/SimpleNotEqInt1Int2Long,renamed,cql/CqlComparisonOperatorsTest/Not Equal/SimpleNotEqLong1Long2,"cql-tests 2ea18f19f: renamed; expression 10L != 20L became 1L != 2L, same output",CQL #1398 (3f4aacb51)
+cql/CqlDateTimeOperatorsTest/DateTimeComponentFrom/DateTimeComponentFromTimezone,upstream,,upstream newer: added versionTo to DateTimeComponentFromTimezone since it is,cql-tests fea508513
+cql/CqlDateTimeOperatorsTest/DateTimeComponentFrom/DateTimeComponentFromTimezone2,renamed,cql/CqlDateTimeOperatorsTest/DateTimeComponentFrom/DateTimeComponentFromTimezone,cql-tests fea508513: names swapped (cql-tests #100): the timezoneoffset test is now DateTimeComponentFromTimezone (version 1.4); the old timezone test moved to DateTimeComponentFromTimezoneOffset with versionTo=1.3,CQL #1399 (bc10dbe22)
+cql/CqlDateTimeOperatorsTest/Duration/YearsBetweenLeapYears1,renamed,cql/CqlDateTimeOperatorsTest/Duration/YearsBetweenLeapYearDatesEquals2,cql-tests 8c350e6d9: upstream added the same test and renamed it; the copy added it independently,CQL #1774 (2854e4bd4)
+cql/CqlDateTimeOperatorsTest/Duration/YearsBetweenLeapYears2,renamed,cql/CqlDateTimeOperatorsTest/Duration/YearsBetweenLeapYearDateTimesEquals2,cql-tests 6e9270d6a: upstream added the same test and renamed it; the copy added it independently,CQL #1774 (2854e4bd4)
+cql/CqlDateTimeOperatorsTest/TimeOfDay/TimeOfDayTest,upstream,,upstream newer: Remove some expressions from DateTime test assertions,cql-tests 0b6c631ba
+cql/CqlDateTimeOperatorsTest/Today/Issue34B,upstream,,upstream newer: Remove some expressions from DateTime test assertions,cql-tests 0b6c631ba
+cql/CqlDateTimeOperatorsTest/Uncertainty tests/DateTimeDurationBetweenUncertainInterval,upstream,,"upstream newer: Merge pull request #93; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1725;, https://github.com/cqframework/clinical_quality_language/issues/1938;, https://github.com/cqframework/clinical_quality_language/pull/1940;, https://github.com/cqframework/clinical_quality_language/pull/1959;, https://github.com/cqframework/cql-tests/pull/183;, https://github.com/cqframework/cql-tests/issues/180",cql-tests e6430b8f9
+cql/CqlErrorsAndMessagingOperatorsTest//TestMessageError,renamed,cql/CqlErrorsAndMessagingOperatorsTest/Messaging/TestMessageError,cql-tests 074466927: upstream put the test in group Messaging; same expression and output,CQL #854 (d10c4ef80)
+cql/CqlErrorsAndMessagingOperatorsTest//TestMessageInfo,renamed,cql/CqlErrorsAndMessagingOperatorsTest/Messaging/TestMessageInfo,cql-tests 074466927: upstream put the test in group Messaging; same expression and output,CQL #854 (d10c4ef80)
+cql/CqlErrorsAndMessagingOperatorsTest//TestMessageTrace,renamed,cql/CqlErrorsAndMessagingOperatorsTest/Messaging/TestMessageTrace,cql-tests 074466927: upstream put the test in group Messaging; same expression and output,CQL #854 (d10c4ef80)
+cql/CqlErrorsAndMessagingOperatorsTest//TestMessageWarn,renamed,cql/CqlErrorsAndMessagingOperatorsTest/Messaging/TestMessageWarn,cql-tests 074466927: upstream put the test in group Messaging; same expression and output,CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/Collapse/TestCollapseNull,upstream,,"copy rewrite, equivalent (#1525); open upstream work https://github.com/cqframework/cql-tests/issues/163",CQL #1526 (9effb433b)
+cql/CqlIntervalOperatorsTest/Contains/TestNullElement1,upstream,,upstream newer: Merge branch 'main' into ambiguous-tests,cql-tests 1fa5a1c92
+cql/CqlIntervalOperatorsTest/Ends/TestEndsNull,renamed,cql/CqlIntervalOperatorsTest/Ends/TestUnknownIntervalEndsNull,cql-tests 380666404: renamed (cql-tests #106); same expression and expected null,CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/Except/NullInterval,retired,,"cql-tests fba5eaff8 (#106): removed; the bare expression Interval[null, null] => null is not an Except test and the value is wrong once Interval[null, null] is the maximum interval",CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/Except/TestExceptNull,renamed,cql/CqlIntervalOperatorsTest/Except/TestMaxIntervalExceptNull,cql-tests 380666404: renamed (cql-tests #106); same expression and expected null; open upstream work https://github.com/cqframework/cql-tests/issues/163,CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/In/TestInNullBoundaries,renamed,cql/CqlIntervalOperatorsTest/In/TestIntegerInMaxIntervalTrue,"cql-tests 380666404: renamed (cql-tests #106) and expected output changed because Interval[null, null] is now the maximum interval; the old copy keeps the engine's earlier null-interval behaviour; open upstream work https://github.com/cqframework/clinical_quality_language/pull/1960",CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/MeetsAfter/DateTimeMeetsAfterFalse,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/MeetsAfter/DateTimeMeetsAfterTrue,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/MeetsAfter/TestMeetsAfterNull,upstream,,"upstream newer: Merge branch 'main' into claudeInterval; open upstream work https://github.com/cqframework/cql-tests/pull/188;, https://github.com/cqframework/cql-tests/issues/181",cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/MeetsAfter/TimeMeetsAfterFalse,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/MeetsAfter/TimeMeetsAfterTrue,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/MeetsBefore/DateTimeMeetsBeforeFalse,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/MeetsBefore/DateTimeMeetsBeforeTrue,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/MeetsBefore/TimeMeetsBeforeFalse,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/MeetsBefore/TimeMeetsBeforeTrue,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/Overlaps/TestOverlapsNull,renamed,cql/CqlIntervalOperatorsTest/Overlaps/TestMaxIntervalOverlapsTrue,"cql-tests 380666404: renamed (cql-tests #106) and expected output changed because Interval[null, null] is now the maximum interval; the old copy keeps the engine's earlier null-interval behaviour; open upstream work https://github.com/cqframework/clinical_quality_language/pull/1960",CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/OverlapsAfter/DateTimeOverlapsAfterFalse,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/OverlapsAfter/DateTimeOverlapsAfterTrue,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/OverlapsAfter/TestOverlapsAfterNull,renamed,cql/CqlIntervalOperatorsTest/OverlapsAfter/TestMaxIntervalOverlapsAfterTrue,"cql-tests 380666404: renamed (cql-tests #106) and expected output changed because Interval[null, null] is now the maximum interval; the old copy keeps the engine's earlier null-interval behaviour; open upstream work https://github.com/cqframework/clinical_quality_language/pull/1960",CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/OverlapsAfter/TimeOverlapsAfterFalse,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/OverlapsAfter/TimeOverlapsAfterTrue,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/OverlapsBefore/DateTimeOverlapsBeforeFalse,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/OverlapsBefore/DateTimeOverlapsBeforeTrue,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/OverlapsBefore/TestOverlapsBeforeNull,renamed,cql/CqlIntervalOperatorsTest/OverlapsBefore/TestMaxIntervalOverlapsBeforeTrue,"cql-tests 380666404: renamed (cql-tests #106) and expected output changed because Interval[null, null] is now the maximum interval; the old copy keeps the engine's earlier null-interval behaviour; open upstream work https://github.com/cqframework/clinical_quality_language/pull/1960",CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/OverlapsBefore/TimeOverlapsBeforeFalse,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/OverlapsBefore/TimeOverlapsBeforeTrue,upstream,,upstream newer: Merge branch 'main' into claudeInterval,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/PointFrom/TestPointFromNull,upstream,,upstream newer: Merge branch 'main' into claudeInterval; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1794,cql-tests 14ee433a3
+cql/CqlIntervalOperatorsTest/ProperlyIncludedIn/IntegerIntervalProperlyIncludedInNullBoundaries,renamed,cql/CqlIntervalOperatorsTest/ProperlyIncludedIn/IntegerIntervalProperlyIncludedInMaxIntervalTrue,"cql-tests 380666404: renamed (cql-tests #106) and expected output changed because Interval[null, null] is now the maximum interval; the old copy keeps the engine's earlier null-interval behaviour; open upstream work https://github.com/cqframework/clinical_quality_language/pull/1960",CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/ProperlyIncludes/NullBoundariesProperlyIncludesIntegerInterval,upstream,,"upstream newer: parallel authoring on the same day (duplicate-test removal); open upstream work https://github.com/cqframework/clinical_quality_language/issues/1850;, https://github.com/cqframework/clinical_quality_language/pull/1960",cql-tests f06fabeed
+cql/CqlIntervalOperatorsTest/Starts/TestStartsNull,renamed,cql/CqlIntervalOperatorsTest/Starts/TestMaxIntervalStartsFalse,"cql-tests 380666404: renamed (cql-tests #106) and expected output changed because Interval[null, null] is now the maximum interval; the old copy keeps the engine's earlier null-interval behaviour; open upstream work https://github.com/cqframework/clinical_quality_language/pull/1960",CQL #854 (d10c4ef80)
+cql/CqlIntervalOperatorsTest/Union/TestUnionNull,renamed,cql/CqlIntervalOperatorsTest/Union/TestUnionMaxInterval,"cql-tests 380666404: renamed (cql-tests #106) and expected output changed because Interval[null, null] is now the maximum interval; the old copy keeps the engine's earlier null-interval behaviour; open upstream work https://github.com/cqframework/clinical_quality_language/pull/1960",CQL #854 (d10c4ef80)
+cql/CqlListOperatorsTest/Contains/ContainsNullLeft,upstream,,upstream newer: Merge branch 'main' into ambiguous-tests,cql-tests 1fa5a1c92
+cql/CqlListOperatorsTest/Distinct/DistinctDateTime,upstream,,upstream newer: Fixes per review,cql-tests 7128a578f
+cql/CqlListOperatorsTest/Distinct/DistinctEmptyList,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Equal/Equal123AndABC,upstream,,upstream newer: changed tests for Integer vs Sting list compares,cql-tests 7a7fd2405
+cql/CqlListOperatorsTest/Equal/Equal123AndString123,upstream,,upstream newer: changed tests for Integer vs Sting list compares,cql-tests 7a7fd2405
+cql/CqlListOperatorsTest/Equal/EqualABCAnd123,upstream,,upstream newer: changed tests for Integer vs Sting list compares,cql-tests 7a7fd2405
+cql/CqlListOperatorsTest/Equal/EqualEmptyListAndEmptyList,upstream,,"copy changed the expectation to the FHIRPath-style engine result (#1525); upstream expectation is correct; open upstream work https://github.com/cqframework/cql-tests/pull/130;, https://github.com/cqframework/cql-tests/issues/129",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Equal/EqualLiteralNull,copy_only,,held: overlaps https://github.com/cqframework/cql-tests/pull/173,CQL #1387 (b537d07df)
+cql/CqlListOperatorsTest/Equal/EqualWithSubListsFalse,copy_only,,provenance verdict: unclear,CQL #1387 (b537d07df)
+cql/CqlListOperatorsTest/Equal/EqualWithSubListsTrue,copy_only,,provenance verdict: unclear,CQL #1387 (b537d07df)
+cql/CqlListOperatorsTest/Equivalent/Equivalent123AndABC,upstream,,upstream newer: changed tests for Integer vs Sting list compares,cql-tests 7a7fd2405
+cql/CqlListOperatorsTest/Equivalent/Equivalent123AndString123,upstream,,upstream newer: changed tests for Integer vs Sting list compares,cql-tests 7a7fd2405
+cql/CqlListOperatorsTest/Equivalent/EquivalentABCAnd123,upstream,,upstream newer: changed tests for Integer vs Sting list compares,cql-tests 7a7fd2405
+cql/CqlListOperatorsTest/Equivalent/EquivalentEmptyAndNull,copy_only,,upstream-pr-candidate,CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Except/Except23And1234,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Except/ExceptEmptyListAndEmptyList,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/First/FirstDateTime,upstream,,upstream newer: Fixes per review,cql-tests 7128a578f
+cql/CqlListOperatorsTest/Flatten/FlattenDateTime,upstream,,upstream newer: Fixes per review,cql-tests 7128a578f
+cql/CqlListOperatorsTest/Flatten/FlattenEmpty,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/In/In1Null,upstream,,upstream newer: Merge branch 'main' into ambiguous-tests,cql-tests 1fa5a1c92
+cql/CqlListOperatorsTest/IncludedIn/IncludedInNullLeft,upstream,,"both changed - 1.5.3 vs 2.0 split, open issue https://github.com/cqframework/cql-tests/issues/112",CQL #1353 (fe5c101f1)
+cql/CqlListOperatorsTest/IncludedIn/IncludedInNullRight,upstream,,"both changed - 1.5.3 vs 2.0 split, open issue https://github.com/cqframework/cql-tests/issues/112",CQL #1353 (fe5c101f1)
+cql/CqlListOperatorsTest/Includes/IncludesNullLeft,upstream,,"both changed - 1.5.3 vs 2.0 split, open issue https://github.com/cqframework/cql-tests/issues/112",CQL #1353 (fe5c101f1)
+cql/CqlListOperatorsTest/Includes/IncludesNullRight,upstream,,"both changed - 1.5.3 vs 2.0 split, open issue https://github.com/cqframework/cql-tests/issues/112",CQL #1353 (fe5c101f1)
+cql/CqlListOperatorsTest/Indexer/IndexerDateTime,upstream,,upstream newer: Fixes per review,cql-tests 7128a578f
+cql/CqlListOperatorsTest/Intersect/IntersectEmptyListAndEmptyList,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Last/LastDateTime,upstream,,upstream newer: Fixes per review,cql-tests 7128a578f
+cql/CqlListOperatorsTest/NotEqual/NotEqual123AndABC,upstream,,upstream newer: changed tests for Integer vs Sting list compares,cql-tests 7a7fd2405
+cql/CqlListOperatorsTest/NotEqual/NotEqual123AndString123,upstream,,upstream newer: changed tests for Integer vs Sting list compares,cql-tests 7a7fd2405
+cql/CqlListOperatorsTest/NotEqual/NotEqualABCAnd123,upstream,,upstream newer: changed tests for Integer vs Sting list compares,cql-tests 7a7fd2405
+cql/CqlListOperatorsTest/NotEqual/NotEqualEmptyAndEmpty,upstream,,"copy changed the expectation to the FHIRPath-style engine result (#1525); upstream expectation is correct; open upstream work https://github.com/cqframework/cql-tests/pull/130;, https://github.com/cqframework/cql-tests/issues/129",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/NotEqual/NotEqualTimeFalse,upstream,,upstream newer: Merge pull request #156,cql-tests 5747d2b72
+cql/CqlListOperatorsTest/NotEqual/NotEqualTimeTrue,upstream,,upstream newer: Merge pull request #156,cql-tests 5747d2b72
+cql/CqlListOperatorsTest/Nullological/EmptyListNull,copy_only,,upstream-pr-candidate,CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Nullological/ListNotNull,copy_only,,upstream-pr-candidate,CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/ProperContains/ProperContains5,upstream,,"upstream newer: #118: Corrected tests for list membership; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1851;, https://github.com/cqframework/clinical_quality_language/pull/1944",cql-tests 36a47eb2b
+cql/CqlListOperatorsTest/ProperContains/ProperContains7,upstream,,"upstream newer: #118: Corrected tests for list membership; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1851;, https://github.com/cqframework/clinical_quality_language/pull/1944",cql-tests 36a47eb2b
+cql/CqlListOperatorsTest/ProperContains/ProperContains9,upstream,,"upstream newer: #118: Corrected tests for list membership; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1851;, https://github.com/cqframework/clinical_quality_language/pull/1944",cql-tests 36a47eb2b
+cql/CqlListOperatorsTest/ProperContains/ProperContainsTimeNull,upstream,,"upstream newer: #118: Corrected tests for list membership; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1851;, https://github.com/cqframework/clinical_quality_language/pull/1944;, https://github.com/cqframework/clinical_quality_language/pull/1968;, https://github.com/cqframework/cql-tests/pull/184;, https://github.com/cqframework/cql-tests/issues/160",cql-tests 36a47eb2b
+cql/CqlListOperatorsTest/ProperIn/ProperInNullRightFalse,upstream,,upstream newer: #118: Corrected tests for list membership,cql-tests 36a47eb2b
+cql/CqlListOperatorsTest/ProperIn/ProperInTimeNull,upstream,,"upstream newer: #118: Corrected tests for list membership; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1851;, https://github.com/cqframework/clinical_quality_language/pull/1944;, https://github.com/cqframework/clinical_quality_language/pull/1968;, https://github.com/cqframework/cql-tests/pull/184;, https://github.com/cqframework/cql-tests/issues/160",cql-tests 36a47eb2b
+cql/CqlListOperatorsTest/ProperlyIncludedIn/ProperlyIncludedInNulRight,upstream,,"upstream newer: #118: Corrected tests for list membership; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1851;, https://github.com/cqframework/clinical_quality_language/pull/1944;, https://github.com/cqframework/cql-tests/pull/196",cql-tests 36a47eb2b
+cql/CqlListOperatorsTest/ProperlyIncludes/ProperlyIncludesNullLeft,upstream,,"upstream newer: #118: Corrected tests for list membership; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1851;, https://github.com/cqframework/clinical_quality_language/pull/1944;, https://github.com/cqframework/cql-tests/pull/196",cql-tests 36a47eb2b
+cql/CqlListOperatorsTest/SingletonFrom/SingletonFromDateTime,upstream,,upstream newer: Fixes per review,cql-tests 7128a578f
+cql/CqlListOperatorsTest/Skip/SkipAll,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Sort/SortDatesAsc,upstream,,"upstream newer: Fixes per review; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1722;, https://github.com/cqframework/clinical_quality_language/issues/1932;, https://github.com/cqframework/cql-tests/issues/168",cql-tests 7128a578f
+cql/CqlListOperatorsTest/Sort/SortDatesDesc,upstream,,"upstream newer: Fixes per review; open upstream work https://github.com/cqframework/clinical_quality_language/issues/1766;, https://github.com/cqframework/clinical_quality_language/issues/1932;, https://github.com/cqframework/cql-tests/issues/168",cql-tests 7128a578f
+cql/CqlListOperatorsTest/Tail/TailEmpty,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Tail/TailOneElement,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Take/TakeEmpty,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Take/TakeNullEmpty,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlListOperatorsTest/Union/UnionEmptyAndEmpty,upstream,,"copy rewrite, equivalent (#1525)",CQL #1526 (9effb433b)
+cql/CqlNullologicalOperatorsTest/Coalesce/DateTimeCoalesce,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/CqlNullologicalOperatorsTest/Coalesce/DateTimeListCoalesce,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/CqlStringOperatorsTest/Matches/MatchesWordsAndSpacesFalse,upstream,,upstream newer: Fix for test case MatchesWordsAndSpacesFalse; open upstream work https://github.com/cqframework/clinical_quality_language/pull/1948,cql-tests c6c9a5b3f
+cql/CqlStringOperatorsTest/Split/SplitABCEmptySeparator,copy_only,,"provenance verdict: unclear; open upstream work https://github.com/cqframework/cql-tests/pull/132;, https://github.com/cqframework/cql-tests/issues/131",CQL #1811 (4e2fc5079)
+cql/CqlStringOperatorsTest/Split/SplitEmptyStringComma,copy_only,,"provenance verdict: copy_correct; open upstream work https://github.com/cqframework/cql-tests/pull/132;, https://github.com/cqframework/cql-tests/issues/131",CQL #1811 (4e2fc5079)
+cql/CqlStringOperatorsTest/Split/SplitEmptyStringEmptySeparator,copy_only,,"provenance verdict: unclear; open upstream work https://github.com/cqframework/cql-tests/pull/132;, https://github.com/cqframework/cql-tests/issues/131",CQL #1811 (4e2fc5079)
+cql/CqlStringOperatorsTest/toString tests/DateTimeToString2,upstream,,"copy appends .substring(0,23) so the test does not depend on the timezone offset; open upstream work https://github.com/cqframework/cql-tests/pull/185;, https://github.com/cqframework/cql-tests/issues/28;, https://github.com/cqframework/cql-tests/issues/73",CQL #1551 (68e2421d4)
+cql/CqlTypeOperatorsTest/As/AsQuantity,upstream,,upstream newer: Merge pull request #179,cql-tests cbbd62857
+cql/CqlTypeOperatorsTest/As/CastAsQuantity,upstream,,upstream newer: Merge pull request #179,cql-tests cbbd62857
+cql/CqlTypeOperatorsTest/Is/IsAny1,copy_only,,provenance verdict: unclear,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsAny2,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsAny3,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsAny4,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsAny5,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsAny6,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsChoiceFalse,copy_only,,provenance verdict: unclear,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsChoiceTrue,copy_only,,provenance verdict: unclear,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsIntervalFalse,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsIntervalTrue1,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsIntervalTrue2,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsListFalse,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsListTrue1,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/Is/IsListTrue2,copy_only,,upstream-pr-candidate,CQL #1755 (aea363e13)
+cql/CqlTypeOperatorsTest/ToChars/EmptyStringToChars,copy_only,,upstream-pr-candidate,CQL #1391 (846450e49)
+cql/CqlTypeOperatorsTest/ToChars/NullToChars,copy_only,,upstream-pr-candidate,CQL #1391 (846450e49)
+cql/CqlTypeOperatorsTest/ToChars/StringToChars,copy_only,,upstream-pr-candidate,CQL #1391 (846450e49)
+cql/CqlTypeOperatorsTest/ToChars/ToCharsMalformed,copy_only,,spec-unclear,CQL #1391 (846450e49)
+cql/CqlTypeOperatorsTest/ToConcept/CodeToConcept1,upstream,,upstream newer: Merge branch 'main' into claudeTypeOperators,cql-tests 771fb285b
+cql/CqlTypesTest/Quantity/QuantityTest2,upstream,,upstream newer: Fix invalid spaces in custom ucum unit,cql-tests cc07721d0
+cql/CqlTypesTest/Time/TimeUpperBoundMillis,renamed,cql/CqlTypesTest/Time/TimeMillisParsing,cql-tests cac7944d6: renamed TimeMillisParsing; expected output now @T23:59:59.100 (copy has invalid=semantic),CQL #854 (d10c4ef80)
+cql/ValueLiteralsAndSelectors/Boolean/BooleanFalse,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Boolean/BooleanTrue,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/Decimal10Pow20,copy_only,,"held: overlaps https://github.com/cqframework/cql-tests/issues/145, https://github.com/cqframework/cql-tests/issues/153",CQL #1369 (508bfad6a)
+cql/ValueLiteralsAndSelectors/Decimal/Decimal10Pow20ToZeroOneStepDecimalMaxValue,copy_only,,dropped: implementation-dependent (intermediate result exceeds 28-digit Decimal precision),CQL #1369 (508bfad6a)
+cql/ValueLiteralsAndSelectors/Decimal/Decimal10Pow9,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/Decimal2Pow31,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/Decimal2Pow31ToInf1,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/Decimal2Pow31ToZero1,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNeg10Pow20,copy_only,,"held: overlaps https://github.com/cqframework/cql-tests/issues/145, https://github.com/cqframework/cql-tests/issues/153",CQL #1369 (508bfad6a)
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNeg10Pow20ToZeroOneStepDecimalMinValue,copy_only,,dropped: implementation-dependent (intermediate result exceeds 28-digit Decimal precision),CQL #1369 (508bfad6a)
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNeg10Pow9,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNeg2Pow31,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNeg2Pow31ToInf1,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNeg2Pow31ToZero1,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNegOne,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNegOneStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNegTenStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNegTwo,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNegTwoStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNegZero,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalNegZeroStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalOne,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalOneStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPos10Pow20,copy_only,,"held: overlaps https://github.com/cqframework/cql-tests/issues/145, https://github.com/cqframework/cql-tests/issues/153",CQL #1369 (508bfad6a)
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPos10Pow20ToZeroOneStepDecimalMaxValue,copy_only,,dropped: implementation-dependent (intermediate result exceeds 28-digit Decimal precision),CQL #1369 (508bfad6a)
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPos10Pow9,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPos2Pow31,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPos2Pow31ToInf1,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPos2Pow31ToZero1,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPosOne,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPosOneStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPosTenStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPosTwo,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPosTwoStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPosZero,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalPosZeroStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalTenStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalTwo,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalTwoStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalZero,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Decimal/DecimalZeroStep,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/Integer10Pow9,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/Integer2Pow31ToZero1IntegerMaxValue,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerNeg10Pow9,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerNeg2Pow31IntegerMinValue,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerNeg2Pow31ToZero1,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerNegOne,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerNegTwo,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerNegZero,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerOne,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerPos10Pow9,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerPos2Pow31ToZero1IntegerMaxValue,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerPosOne,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerPosTwo,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerPosZero,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerTwo,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Integer/IntegerZero,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
+cql/ValueLiteralsAndSelectors/Null/Null,upstream,,upstream newer: #26: Replaced all expression outputs with literals,cql-tests fe383b9c0
