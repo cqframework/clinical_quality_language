@@ -185,9 +185,12 @@ object CqlBuilder {
 
 /** How a result was compared. */
 enum class ComparisonPath {
-    /** CQL `=` / `~` evaluated by the engine in library B. */
+    /** CQL `=` / `~` evaluated by the engine, via the `Eq` and `Eqv` defines. */
     TYPED,
-    /** Library B did not translate or threw only in `Eq`/`Eqv`; Kotlin-side evaluators used. */
+    /**
+     * The library with `Eq`/`Eqv` did not translate or its evaluation threw; the engine's Equal and
+     * Equivalent evaluators are called directly on the separately evaluated values.
+     */
     RUNTIME_FALLBACK,
 }
 

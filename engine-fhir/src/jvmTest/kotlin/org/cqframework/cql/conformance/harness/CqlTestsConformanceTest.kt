@@ -197,8 +197,9 @@ class CqlTestsConformanceTest {
     }
 
     /**
-     * Stage 2: library B adds CQL `=` and `~`. Returns null (use the runtime fallback) when it does
-     * not translate (static type mismatch) or evaluation throws.
+     * Typed comparison: compiles a second library that adds the `Eq` (`=`) and `Eqv` (`~`) defines.
+     * Returns null (use the runtime fallback) when it does not translate (static type mismatch) or
+     * evaluation throws.
      */
     private fun typedVerdict(test: ConformanceTest): Verdict? {
         val typed =
