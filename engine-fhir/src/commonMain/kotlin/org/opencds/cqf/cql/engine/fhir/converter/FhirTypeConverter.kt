@@ -18,13 +18,13 @@ import org.opencds.cqf.cql.engine.runtime.Time
 import org.opencds.cqf.cql.engine.runtime.Tuple
 import org.opencds.cqf.cql.engine.runtime.Value
 import org.opencds.cqf.cql.engine.util.Date
-import org.opencds.cqf.fhir.IBase
-import org.opencds.cqf.fhir.IBaseCoding
-import org.opencds.cqf.fhir.IBaseDatatype
-import org.opencds.cqf.fhir.IBaseOperationOutcome
-import org.opencds.cqf.fhir.ICompositeType
-import org.opencds.cqf.fhir.IIdType
-import org.opencds.cqf.fhir.IPrimitiveType
+import org.opencds.cqf.fhir.instance.model.api.IBase
+import org.opencds.cqf.fhir.instance.model.api.IBaseCoding
+import org.opencds.cqf.fhir.instance.model.api.IBaseDatatype
+import org.opencds.cqf.fhir.instance.model.api.IBaseOperationOutcome
+import org.opencds.cqf.fhir.instance.model.api.ICompositeType
+import org.opencds.cqf.fhir.instance.model.api.IIdType
+import org.opencds.cqf.fhir.instance.model.api.IPrimitiveType
 
 /**
  * Provides functions for converting from CQL-to-FHIR and vice versa. The return types on the

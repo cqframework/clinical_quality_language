@@ -1,4 +1,4 @@
-package org.opencds.cqf.fhir
+package org.opencds.cqf.fhir.instance.model.api
 
 actual typealias IBase = org.hl7.fhir.instance.model.api.IBase
 
@@ -13,5 +13,3 @@ actual typealias IIdType = org.hl7.fhir.instance.model.api.IIdType
 actual typealias IBaseCoding = org.hl7.fhir.instance.model.api.IBaseCoding
 
 actual typealias IBaseOperationOutcome = org.hl7.fhir.instance.model.api.IBaseOperationOutcome
-
-actual typealias FhirVersionEnum = ca.uhn.fhir.context.FhirVersionEnum

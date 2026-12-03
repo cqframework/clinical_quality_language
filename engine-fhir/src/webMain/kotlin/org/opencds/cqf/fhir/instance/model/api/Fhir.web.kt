@@ -1,4 +1,4 @@
-package org.opencds.cqf.fhir
+package org.opencds.cqf.fhir.instance.model.api
 
 actual interface IBase
 
@@ -13,13 +13,3 @@ actual interface IIdType : IPrimitiveType<String>
 actual interface IBaseCoding : IBase
 
 actual interface IBaseOperationOutcome : IBase
-
-actual enum class FhirVersionEnum {
-    DSTU2,
-    DSTU2_HL7ORG,
-    DSTU2_1,
-    DSTU3,
-    R4,
-    R4B,
-    R5,
-}
