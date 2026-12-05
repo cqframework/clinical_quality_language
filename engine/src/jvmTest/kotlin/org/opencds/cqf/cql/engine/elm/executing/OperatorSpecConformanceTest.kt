@@ -92,6 +92,13 @@ class OperatorSpecConformanceTest : CqlTestBase() {
                     "{ Interval[9223372036854775805L, 9223372036854775807L] } | true",
                 "(expand { Interval[1, 10] } per 3 '1') = " +
                     "{ Interval[1, 3], Interval[4, 6], Interval[7, 9] } | true",
+                // Expand of an interval that starts at the minimum
+                "(expand { Interval[-2147483648, -2147483646] } per 2 '1') = " +
+                    "{ Interval[-2147483648, -2147483647] } | true",
+                "(expand Interval[-2147483648, -2147483647] per 1 '1') = " +
+                    "{ -2147483648, -2147483647 } | true",
+                // The size of the whole Integer range cannot be represented
+                "Size(Interval[-2147483648, 2147483647]) | null",
                 // Truncated division and power that overflow are null
                 "(minimum Integer) div -1 | null",
                 "(minimum Long) div -1L | null",

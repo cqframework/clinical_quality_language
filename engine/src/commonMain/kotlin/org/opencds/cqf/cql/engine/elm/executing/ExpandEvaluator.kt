@@ -89,9 +89,9 @@ object ExpandEvaluator {
             return null
         }
 
-        // Each interval's end is computed and compared with the input's end directly. Comparing
-        // the next start with the successor of the input's end instead would overflow when the
-        // input ends at the maximum value of its point type.
+        // Each interval's end is compared with the input's end directly, rather than comparing
+        // the next start with the successor of the input's end, which is null when the input ends
+        // at the maximum value of its point type.
         val returnedIntervals = mutableListOf<Interval>()
         while (start != null) {
             // A null end means it cannot be represented, so the interval cannot fit
@@ -104,8 +104,8 @@ object ExpandEvaluator {
                 }
             if (fits) {
                 returnedIntervals.add(Interval(start, true, end, true, state = state))
-                // A null next start means it overflowed, so there is no room for another interval
-                start = addPer(start, per, state)
+                // Null when end is the maximum value, so there is no room for another interval
+                start = SuccessorEvaluator.successor(end, per)
             } else {
                 start = null
             }
@@ -115,18 +115,14 @@ object ExpandEvaluator {
     }
 
     /**
-     * Returns the end of the interval of size [per] that starts at [start], or null if that end
-     * cannot be represented. For Integer and Long points, the end is computed directly so that an
-     * interval ending at the maximum value is not lost when the next start overflows.
+     * Returns the end of the interval of size [per] that starts at [start]: the predecessor of the
+     * next start, or null if it cannot be represented. When the next start itself cannot be
+     * represented, the end is found as predecessor(start) + per instead, so that an interval ending
+     * at the maximum value of the point type is not lost.
      */
-    private fun intervalEnd(start: Value, per: Quantity, state: State?): Value? {
-        val size = per.value!!.setScale(0, RoundingMode.CEILING)
-        return when (start) {
-            is Integer -> CheckedArithmetic.add(start.value, size.toInt() - 1)?.toCqlInteger()
-            is Long -> CheckedArithmetic.add(start.value, size.toLong() - 1L)?.toCqlLong()
-            else -> addPer(start, per, state)?.let { PredecessorEvaluator.predecessor(it, per) }
-        }
-    }
+    private fun intervalEnd(start: Value, per: Quantity, state: State?): Value? =
+        addPer(start, per, state)?.let { PredecessorEvaluator.predecessor(it, per) }
+            ?: PredecessorEvaluator.predecessor(start, per)?.let { addPer(it, per, state) }
 
     /**
      * Implements the interval overload of the expand operator. The calculation is performed the
