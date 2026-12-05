@@ -81,6 +81,17 @@ class OperatorSpecConformanceTest : CqlTestBase() {
                 "(expand { Interval[2147483645, 2147483646] } per 1 '1') = " +
                     "{ Interval[2147483645, 2147483645], Interval[2147483646, 2147483646] } | true",
                 "Count(expand { Interval[2147483645, 2147483646] } per 5 '1') | 0",
+                // Expand of an interval that ends at the maximum does not overflow
+                "(expand { Interval[2147483640, 2147483647] } per 5 '1') = " +
+                    "{ Interval[2147483640, 2147483644] } | true",
+                "(expand { Interval[2147483643, 2147483647] } per 5 '1') = " +
+                    "{ Interval[2147483643, 2147483647] } | true",
+                "(expand Interval[2147483645, 2147483647] per 1 '1') = " +
+                    "{ 2147483645, 2147483646, 2147483647 } | true",
+                "(expand { Interval[9223372036854775805L, 9223372036854775807L] } per 3 '1') = " +
+                    "{ Interval[9223372036854775805L, 9223372036854775807L] } | true",
+                "(expand { Interval[1, 10] } per 3 '1') = " +
+                    "{ Interval[1, 3], Interval[4, 6], Interval[7, 9] } | true",
                 // Truncated division and power that overflow are null
                 "(minimum Integer) div -1 | null",
                 "(minimum Long) div -1L | null",

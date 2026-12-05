@@ -77,46 +77,55 @@ object ExpandEvaluator {
         per: Quantity,
         state: State?,
     ): kotlin.collections.List<Interval>? {
-        var start = interval.start
-        var nextStart = addPer(start!!, per, state)
+        var start: Value? = interval.start
 
-        // A null next start means start + per overflowed the point type. The end is below the
-        // maximum (its successor is computed below), so no interval of size per fits.
-        if (nextStart == null) {
-            return mutableListOf()
-        }
-
-        // per may be too small
-        if (true != LessEvaluator.less(start, nextStart, state)?.value) {
+        // per may be too small. A null next start means start + per overflowed, which is not
+        // a per that is too small.
+        val firstNextStart = addPer(start!!, per, state)
+        if (
+            firstNextStart != null &&
+                true != LessEvaluator.less(start, firstNextStart, state)?.value
+        ) {
             return null
         }
 
+        // Each interval's end is computed and compared with the input's end directly. Comparing
+        // the next start with the successor of the input's end instead would overflow when the
+        // input ends at the maximum value of its point type.
         val returnedIntervals = mutableListOf<Interval>()
-        val endSuccessor = SuccessorEvaluator.successor(interval.end, per)
-        // A null next start means it overflowed, so there is no room for another interval
-        while (nextStart != null) {
-            val lessOrEqual = LessOrEqualEvaluator.lessOrEqual(nextStart, endSuccessor, state)
-            if (lessOrEqual == null) {
-                return null
-            }
-            if (lessOrEqual.value) {
-                returnedIntervals.add(
-                    Interval(
-                        start,
-                        true,
-                        PredecessorEvaluator.predecessor(nextStart, per),
-                        true,
-                        state = state,
-                    )
-                )
-                start = nextStart
-                nextStart = addPer(start, per, state)
+        while (start != null) {
+            // A null end means it cannot be represented, so the interval cannot fit
+            val end = intervalEnd(start, per, state)
+            val fits =
+                if (end == null) {
+                    false
+                } else {
+                    LessOrEqualEvaluator.lessOrEqual(end, interval.end, state)?.value ?: return null
+                }
+            if (fits) {
+                returnedIntervals.add(Interval(start, true, end, true, state = state))
+                // A null next start means it overflowed, so there is no room for another interval
+                start = addPer(start, per, state)
             } else {
-                break
+                start = null
             }
         }
 
         return returnedIntervals
+    }
+
+    /**
+     * Returns the end of the interval of size [per] that starts at [start], or null if that end
+     * cannot be represented. For Integer and Long points, the end is computed directly so that an
+     * interval ending at the maximum value is not lost when the next start overflows.
+     */
+    private fun intervalEnd(start: Value, per: Quantity, state: State?): Value? {
+        val size = per.value!!.setScale(0, RoundingMode.CEILING)
+        return when (start) {
+            is Integer -> CheckedArithmetic.add(start.value, size.toInt() - 1)?.toCqlInteger()
+            is Long -> CheckedArithmetic.add(start.value, size.toLong() - 1L)?.toCqlLong()
+            else -> addPer(start, per, state)?.let { PredecessorEvaluator.predecessor(it, per) }
+        }
     }
 
     /**
