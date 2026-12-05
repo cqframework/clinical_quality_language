@@ -80,6 +80,12 @@ object ExpandEvaluator {
         var start = interval.start
         var nextStart = addPer(start!!, per, state)
 
+        // A null next start means start + per overflowed the point type. The end is below the
+        // maximum (its successor is computed below), so no interval of size per fits.
+        if (nextStart == null) {
+            return mutableListOf()
+        }
+
         // per may be too small
         if (true != LessEvaluator.less(start, nextStart, state)?.value) {
             return null
@@ -87,7 +93,8 @@ object ExpandEvaluator {
 
         val returnedIntervals = mutableListOf<Interval>()
         val endSuccessor = SuccessorEvaluator.successor(interval.end, per)
-        while (true) {
+        // A null next start means it overflowed, so there is no room for another interval
+        while (nextStart != null) {
             val lessOrEqual = LessOrEqualEvaluator.lessOrEqual(nextStart, endSuccessor, state)
             if (lessOrEqual == null) {
                 return null
@@ -103,7 +110,7 @@ object ExpandEvaluator {
                     )
                 )
                 start = nextStart
-                nextStart = addPer(start!!, per, state)
+                nextStart = addPer(start, per, state)
             } else {
                 break
             }

@@ -35,7 +35,7 @@ object PowerEvaluator {
                     .divide(BigDecimal(left.value).pow(abs(right.value)))
                     .toCqlDecimal()
             }
-            return BigDecimal(left.value).pow(right.value).toInt().toCqlInteger()
+            return CheckedArithmetic.power(left.value, right.value)?.toCqlInteger()
         }
 
         if (left is Long && right is Long) {
@@ -45,7 +45,7 @@ object PowerEvaluator {
                     .toCqlDecimal()
             }
 
-            return BigDecimal(left.value).pow(right.value.toInt()).toLong().toCqlLong()
+            return CheckedArithmetic.power(left.value, right.value)?.toCqlLong()
         }
 
         if (left is Decimal && right is Decimal) {

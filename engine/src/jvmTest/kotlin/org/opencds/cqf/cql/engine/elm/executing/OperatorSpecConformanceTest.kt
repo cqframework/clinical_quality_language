@@ -8,6 +8,8 @@ import org.opencds.cqf.cql.engine.execution.CqlEngine
 import org.opencds.cqf.cql.engine.execution.CqlTestBase
 import org.opencds.cqf.cql.engine.execution.Environment
 import org.opencds.cqf.cql.engine.execution.MapLibrarySourceProvider
+import org.opencds.cqf.cql.engine.runtime.toCqlInteger
+import org.opencds.cqf.cql.engine.runtime.toCqlList
 
 /** Operator behavior the CQL specification requires and the engine previously got wrong. */
 class OperatorSpecConformanceTest : CqlTestBase() {
@@ -69,9 +71,51 @@ class OperatorSpecConformanceTest : CqlTestBase() {
                 // Product ignores null elements, as the other aggregates do
                 "Product({ 5, 4, null }) | 20",
                 "Product({ null as Integer, null }) | null",
+                // A sum that overflows is null rather than restarting from the next element
+                "Sum({ 2147483647, 1, 5 }) | null",
+                "Sum({ 9223372036854775807L, 1L, 5L }) | null",
+                "Sum({ 2147483647, -1, 1 }) | 2147483647",
+                // Expand near the maximum keeps the intervals that fit
+                "(expand { Interval[2147483640, 2147483646] } per 5 '1') = " +
+                    "{ Interval[2147483640, 2147483644] } | true",
+                "(expand { Interval[2147483645, 2147483646] } per 1 '1') = " +
+                    "{ Interval[2147483645, 2147483645], Interval[2147483646, 2147483646] } | true",
+                "Count(expand { Interval[2147483645, 2147483646] } per 5 '1') | 0",
+                // Truncated division and power that overflow are null
+                "(minimum Integer) div -1 | null",
+                "(minimum Long) div -1L | null",
+                "(minimum Integer) div 1 | -2147483648",
+                "2 ^ 31 | null",
+                "2 ^ 30 | 1073741824",
+                "-2 ^ 31 | -2147483648",
+                "2L ^ 64L | null",
+                "2L ^ 62L | 4611686018427387904L",
+                "1 ^ 2000000000 | 1",
+                "-1 ^ 3 | -1",
+                "0 ^ 0 | 1",
             ],
     )
     fun conformsToSpec(cql: String, expected: String) {
         assertEquals(expected, evaluate(cql), cql)
+    }
+
+    // CQL defines Median only for Decimal and Quantity, so the translator converts Integer lists
+    // to Decimal. The engine's Integer branch is reachable only from ELM built some other way, so
+    // it is tested directly.
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        value =
+            [
+                "2147483647, 2147483647 | 2147483647",
+                "-2147483648, 2147483647 | 0",
+                "-2147483648, -2147483648 | -2147483648",
+                "1, 4 | 2",
+                "-4, -1 | -2",
+            ],
+    )
+    fun integerMedianDoesNotOverflow(values: String, expected: String) {
+        val list = values.split(",").map { it.trim().toInt().toCqlInteger() }.toCqlList()
+        assertEquals(expected, MedianEvaluator.median(list, null).toString(), values)
     }
 }

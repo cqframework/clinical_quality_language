@@ -15,8 +15,10 @@ ToInteger(argument String) Integer
 The ToInteger operator converts the value of its argument to an Integer value.
 The operator accepts strings using the following format:
   (+|-)?#0
-Meaning an optional polarity indicator, followed by any number of digits (including none), followed by at least one digit.
-Note that the integer value returned by this operator must be a valid value in the range representable for Integer values in CQL.
+Meaning an optional polarity indicator, followed by any number of digits (including none),
+followed by at least one digit.
+Note that the integer value returned by this operator must be a valid value in the range
+representable for Integer values in CQL.
 If the input string is not formatted correctly, or cannot be interpreted as a valid Integer value, the result is null.
 If the argument is null, the result is null.
 

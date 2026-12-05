@@ -48,6 +48,9 @@ object ToLongEvaluator {
             return parse(operand.value)?.toCqlLong()
         }
 
-        throw InvalidOperatorArgument("ToLong(String)", "ToLong(${operand.typeAsString})")
+        throw InvalidOperatorArgument(
+            "ToLong(String), ToLong(Integer) or ToLong(Boolean)",
+            "ToLong(${operand.typeAsString})",
+        )
     }
 }
