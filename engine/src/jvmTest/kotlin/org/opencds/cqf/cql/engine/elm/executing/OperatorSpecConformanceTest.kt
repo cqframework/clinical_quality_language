@@ -111,6 +111,16 @@ class OperatorSpecConformanceTest : CqlTestBase() {
                 "1 ^ 2000000000 | 1",
                 "-1 ^ 3 | -1",
                 "0 ^ 0 | 1",
+                // Negative exponents give a Decimal, divided as the Divide operator does
+                "2 ^ -2 | 0.25",
+                "3 ^ -1 | 0.33333333",
+                "0 ^ -1 | null",
+                "2 ^ (minimum Integer) | 0.00000000",
+                "(-1) ^ (minimum Integer) | 1.0",
+                "2L ^ -2L | 0.25",
+                "2L ^ -4294967297L | 0.00000000",
+                "(-1L) ^ -4294967297L | -1.0",
+                "0L ^ -4294967297L | null",
             ],
     )
     fun conformsToSpec(cql: String, expected: String) {
