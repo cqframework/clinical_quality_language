@@ -673,6 +673,18 @@
 			<expression>predecessor of @T00:00:00.000</expression>
 			<output>null</output>
 		</test>
+		<test name="PredecessorUnderflowInteger">
+			<expression>predecessor of (minimum Integer)</expression>
+			<output>null</output>
+		</test>
+		<test name="PredecessorUnderflowLong">
+			<expression>predecessor of (minimum Long)</expression>
+			<output>null</output>
+		</test>
+		<test name="PredecessorUnderflowDecimal">
+			<expression>predecessor of (minimum Decimal)</expression>
+			<output>null</output>
+		</test>
 	</group>
 	<group name="Power">
 		<test name="PowerNullToNull">
@@ -847,6 +859,18 @@
 		</test>
 		<test name="SuccessorOverflowT">
 			<expression>successor of @T23:59:59.999</expression>
+			<output>null</output>
+		</test>
+		<test name="SuccessorOverflowInteger">
+			<expression>successor of (maximum Integer)</expression>
+			<output>null</output>
+		</test>
+		<test name="SuccessorOverflowLong">
+			<expression>successor of (maximum Long)</expression>
+			<output>null</output>
+		</test>
+		<test name="SuccessorOverflowDecimal">
+			<expression>successor of (maximum Decimal)</expression>
 			<output>null</output>
 		</test>
 	</group>
