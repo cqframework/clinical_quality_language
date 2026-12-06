@@ -8,10 +8,12 @@ import java.util.*
 import org.apache.commons.lang3.NotImplementedException
 import org.hl7.fhir.instance.model.api.IBase
 import org.hl7.fhir.instance.model.api.IBaseCoding
+import org.hl7.fhir.instance.model.api.IBaseHasExtensions
 import org.hl7.fhir.instance.model.api.ICompositeType
 import org.hl7.fhir.instance.model.api.IIdType
 import org.hl7.fhir.instance.model.api.IPrimitiveType
 import org.opencds.cqf.cql.engine.exception.InvalidPrecision
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIME_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
 import org.opencds.cqf.cql.engine.runtime.Concept
@@ -320,7 +322,7 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
             return null
         }
 
-        return Time(value.getValue())
+        return withTimePrecision(Time(value.getValue()), value)
     }
 
     override fun toCqlString(value: IPrimitiveType<kotlin.String>?): String? {
@@ -464,6 +466,49 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
             Precision.HOUR -> "h"
             Precision.MINUTE -> "min"
             else -> null
+        }
+    }
+
+    /**
+     * The precision the time-precision extension gives a FHIR dateTime, instant or time (HOUR for
+     * `h`, MINUTE for `min`), or null when it has no such extension. This reads back what
+     * [toTimePrecisionCode] writes.
+     */
+    protected fun toTimePrecision(value: IBase): Precision? {
+        val extension =
+            (value as? IBaseHasExtensions)?.extension?.firstOrNull {
+                it.url == TIME_PRECISION_EXT_URL
+            }
+        return when ((extension?.value as? IPrimitiveType<*>)?.valueAsString) {
+            "h" -> Precision.HOUR
+            "min" -> Precision.MINUTE
+            else -> null
+        }
+    }
+
+    /**
+     * The DateTime at the precision the time-precision extension on [fhirValue] gives, when that
+     * precision is coarser than the one the FHIR value was read at.
+     */
+    protected fun withTimePrecision(value: DateTime, fhirValue: IBase): DateTime {
+        val precision = toTimePrecision(fhirValue) ?: return value
+        return if (precision.toDateTimeIndex() < value.precision.toDateTimeIndex()) {
+            value.withPrecision(precision)
+        } else {
+            value
+        }
+    }
+
+    /**
+     * The Time at the precision the time-precision extension on [fhirValue] gives, when that
+     * precision is coarser than the one the FHIR value was read at.
+     */
+    protected fun withTimePrecision(value: Time, fhirValue: IBase): Time {
+        val precision = toTimePrecision(fhirValue) ?: return value
+        return if (precision.toTimeIndex() < value.precision.toTimeIndex()) {
+            value.withPrecision(precision)
+        } else {
+            value
         }
     }
 

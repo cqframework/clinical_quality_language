@@ -451,7 +451,10 @@ internal class R4FhirTypeConverter : BaseFhirTypeConverter() {
 
         if (value.fhirType() == "instant" || value.fhirType() == "dateTime") {
             val baseDateTime = value as BaseDateTimeType
-            return toDateTime(baseDateTime.valueAsCalendar, baseDateTime.precision.calendarConstant)
+            return withTimePrecision(
+                toDateTime(baseDateTime.valueAsCalendar, baseDateTime.precision.calendarConstant),
+                baseDateTime,
+            )
         } else {
             throw IllegalArgumentException("value is not a FHIR Instant or DateTime")
         }
@@ -480,15 +483,21 @@ internal class R4FhirTypeConverter : BaseFhirTypeConverter() {
                 TemporalPrecisionEnum.SECOND,
                 TemporalPrecisionEnum.MILLI,
                 TemporalPrecisionEnum.MINUTE ->
-                    return toDateTime(
-                        baseDateTime.valueAsCalendar,
-                        baseDateTime.precision.calendarConstant,
+                    return withTimePrecision(
+                        toDateTime(
+                            baseDateTime.valueAsCalendar,
+                            baseDateTime.precision.calendarConstant,
+                        ),
+                        baseDateTime,
                     )
 
                 else ->
-                    return toDateTime(
-                        baseDateTime.valueAsCalendar,
-                        baseDateTime.precision.calendarConstant,
+                    return withTimePrecision(
+                        toDateTime(
+                            baseDateTime.valueAsCalendar,
+                            baseDateTime.precision.calendarConstant,
+                        ),
+                        baseDateTime,
                     )
             }
         } else {

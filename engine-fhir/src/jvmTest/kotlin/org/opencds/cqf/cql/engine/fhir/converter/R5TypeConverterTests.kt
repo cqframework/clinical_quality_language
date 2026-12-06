@@ -341,6 +341,43 @@ internal class R5TypeConverterTests {
         assertTimePrecision("min", actual.endElement)
     }
 
+    @Test
+    fun hourAndMinutePrecisionRoundTripThroughTimePrecision() {
+        val offset = ZoneOffset.ofHours(-6)
+        for (text in listOf("2003-10-29T20", "2003-10-29T20:50")) {
+            val expected = DateTime(text, offset)
+            val actual = typeConverter.toCqlDateTime(typeConverter.toFhirDateTime(expected))!!
+            Assertions.assertEquals(expected.precision, actual.precision)
+            Assertions.assertTrue(equal(expected, actual)?.value == true)
+        }
+
+        for (text in listOf("10", "10:30")) {
+            val expected = Time(text)
+            val actual = typeConverter.toCqlTime(typeConverter.toFhirTime(expected))!!
+            Assertions.assertEquals(expected.precision, actual.precision)
+            Assertions.assertTrue(equal(expected, actual)?.value == true)
+        }
+
+        val expected =
+            Interval(
+                DateTime("2003-10-29T20", offset),
+                true,
+                DateTime("2003-10-29T22:15", offset),
+                true,
+            )
+        val actual = typeConverter.toCqlInterval(typeConverter.toFhirPeriod(expected)) as Interval
+        Assertions.assertEquals(Precision.HOUR, (actual.start as DateTime).precision)
+        Assertions.assertEquals(Precision.MINUTE, (actual.end as DateTime).precision)
+        Assertions.assertTrue(equal(expected, actual)?.value == true)
+
+        // Without the extension, a FHIR dateTime with seconds is read at second precision
+        val seconds = DateTime("2003-10-29T20:50:33", offset)
+        Assertions.assertEquals(
+            Precision.SECOND,
+            typeConverter.toCqlDateTime(typeConverter.toFhirDateTime(seconds))!!.precision,
+        )
+    }
+
     private fun assertTimePrecision(expected: String?, actual: Element) {
         val codes =
             actual.extension
