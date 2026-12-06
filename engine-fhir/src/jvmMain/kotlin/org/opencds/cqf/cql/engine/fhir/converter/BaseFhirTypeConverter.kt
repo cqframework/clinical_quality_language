@@ -8,10 +8,12 @@ import java.util.*
 import org.apache.commons.lang3.NotImplementedException
 import org.hl7.fhir.instance.model.api.IBase
 import org.hl7.fhir.instance.model.api.IBaseCoding
+import org.hl7.fhir.instance.model.api.IBaseHasExtensions
 import org.hl7.fhir.instance.model.api.ICompositeType
 import org.hl7.fhir.instance.model.api.IIdType
 import org.hl7.fhir.instance.model.api.IPrimitiveType
 import org.opencds.cqf.cql.engine.exception.InvalidPrecision
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TYPE_EXT_URL
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
 import org.opencds.cqf.cql.engine.runtime.Concept
@@ -449,6 +451,34 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
 
             else -> throw InvalidPrecision("Invalid temporal precision $calendarConstant")
         }
+    }
+
+    /**
+     * A boundary of a FHIR Period as a CQL Date or DateTime, or null when the Period has no such
+     * boundary. A date-only boundary could be either, so a Period tagged with the cqf-cqlType
+     * Interval<System.DateTime> gives DateTimes; otherwise each boundary's precision decides, as
+     * [toCqlTemporal] does (which gives Dates for a Period tagged Interval<System.Date>).
+     */
+    protected fun toCqlPeriodBoundary(
+        period: IBase,
+        boundary: IPrimitiveType<java.util.Date>?,
+    ): Value? {
+        if (boundary?.value == null) {
+            return null
+        }
+        return if (toCqlType(period) == "Interval<System.DateTime>") {
+            toCqlDateTime(boundary)
+        } else {
+            toCqlTemporal(boundary)
+        }
+    }
+
+    /** The value of the cqf-cqlType extension on a FHIR element, or null when it has none. */
+    protected fun toCqlType(value: IBase): kotlin.String? {
+        return (value as? IBaseHasExtensions)
+            ?.extension
+            ?.firstOrNull { it.url == CQL_TYPE_EXT_URL }
+            ?.let { (it.value as? IPrimitiveType<*>)?.valueAsString }
     }
 
     protected fun toFhirPrecision(precision: Precision): TemporalPrecisionEnum {
