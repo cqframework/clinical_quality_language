@@ -656,6 +656,68 @@ internal class Dstu3TypeConverterTests {
     }
 
     @Test
+    fun decimalIntervalWithCloseOpenBoundariesToFhirRange() {
+        // Moving both boundaries in at the last decimal place would give 1.1 to 1.0, so they
+        // move in at the next decimal place
+        val actual =
+            typeConverter.toFhirRange(
+                Interval(
+                    BigDecimal("1.0").toCqlDecimal(),
+                    false,
+                    BigDecimal("1.1").toCqlDecimal(),
+                    false,
+                )
+            ) as Range?
+        Assertions.assertTrue(
+            numericRange(
+                    "Interval<System.Decimal>",
+                    rangeQuantity("1.01", 2),
+                    rangeQuantity("1.09", 2),
+                )
+                .equalsDeep(actual)
+        )
+    }
+
+    @Test
+    fun numericRangeToCqlInterval() {
+        val intervals =
+            listOf(
+                Interval(5.toCqlInteger(), true, 10.toCqlInteger(), true),
+                Interval(3000000000L.toCqlLong(), true, 4000000000L.toCqlLong(), true),
+                Interval(
+                    BigDecimal("5.5").toCqlDecimal(),
+                    true,
+                    BigDecimal("10.5").toCqlDecimal(),
+                    true,
+                ),
+            )
+        for (expected in intervals) {
+            val actual = typeConverter.toCqlInterval(typeConverter.toFhirRange(expected))!!
+            Assertions.assertEquals(expected.pointType, actual.pointType)
+            Assertions.assertTrue(equal(expected, actual)?.value == true)
+        }
+
+        // An open boundary comes back as the closed boundary it moved in to
+        val open =
+            typeConverter.toCqlInterval(
+                typeConverter.toFhirRange(
+                    Interval(1.toCqlInteger(), false, 5.toCqlInteger(), false)
+                )
+            )!!
+        Assertions.assertTrue(
+            equal(Interval(2.toCqlInteger(), true, 4.toCqlInteger(), true), open)?.value == true
+        )
+
+        // A null boundary gives no bound, and comes back as null
+        val unbounded =
+            typeConverter.toCqlInterval(
+                typeConverter.toFhirRange(Interval(5.toCqlInteger(), true, null, true))
+            )!!
+        Assertions.assertEquals(5.toCqlInteger(), unbounded.low)
+        Assertions.assertNull(unbounded.high)
+    }
+
+    @Test
     fun timeIntervalToFhirString() {
         val interval = Interval(Time("10:30:00"), true, Time("11:30:00"), true)
         val result: IBase? = typeConverter.toFhirInterval(interval)

@@ -415,6 +415,14 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
 
         if (value.fhirType() == "Range") {
             val range = value as Range
+            toCqlNumericInterval(
+                    range,
+                    if (range.hasLow()) range.low.valueElement else null,
+                    if (range.hasHigh()) range.high.valueElement else null,
+                )
+                ?.let {
+                    return it
+                }
             return Interval(
                 toCqlQuantity(range.getLow()),
                 true,
