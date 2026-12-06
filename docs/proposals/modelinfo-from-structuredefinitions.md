@@ -148,7 +148,7 @@ The library is delivered three ways:
 - The CLI writes it as `.cql` next to the model XML.
 - An IG can publish it as `Library/<modelName>Common`.
 
-As with the model, a published library in the package is used instead of generating one.
+As with the model, a Common library published in the package is used instead of generating one. The generator must still be able to produce a Common library for every model, even though it won't always be used. During initial development, generated libraries are compared with the published ones, such as us-cql-ig's `USCoreCommon` and `QICoreCommon`. The comparison shows gaps in the generator and what else could be automated.
 
 ## Layering
 
@@ -214,6 +214,7 @@ Each phase lands as its own PR. The first one is checked against the model infos
 3. **Provider, Common library and CLI.** `StructureDefinitionModelInfoProvider` with snapshot filling, `CommonLibraryBuilder` and its library source provider, and the CLI command.
    - Test: compile the QICore and US Core test libraries in `cql-to-elm` with generated models in place of the bundled ones.
    - Test: compile `Patient.race()` against the generated US Core Common library.
+   - Report how the generated US Core and QI-Core Common libraries differ from the published ones.
 4. **Profile-informed mode.** Slice and extension elements with `target` maps, CQL primitives, and the `cqf-notDoneValueSet` choice.
    - Test: compare with the bundled flattened `uscore-modelinfo-6.1.0.xml`.
 5. **Base FHIR model and other versions.** Generate the FHIR model itself from the core package, including primitive conversions, enum classes for required bindings and context info. Then support R5 and later.
@@ -226,11 +227,11 @@ Each phase lands as its own PR. The first one is checked against the model infos
 - **Backbone class names.** Backbone classes are named per profile (`USCore.BloodPressureProfile.Component`). Otherwise two profiles of the same resource would produce clashing classes. Libraries that name `USCore.Observation.Component` must change.
 - **Version.** The model's version is taken as given from the settings. If the settings don't give one, it comes from the configuration extensions, and failing that from the package version. No `-derived` suffix is added.
 - **Extensions in Derived mode.** Classes have no extension elements. Each model carries a generated Common library whose fluent functions reach extensions.
+- **Common library.** The generator always produces a `<modelName>Common` library. As with the model, a Common library published in the package is used instead. At first, generated libraries are compared with the published `USCoreCommon` and `QICoreCommon` to find gaps and further automation.
 - **FHIR base model.** This tooling generates the base FHIR model in phase 5. It replaces cqf-tooling's model info generation entirely, and builds model infos for future versions of base FHIR and of the IGs.
 
 ## Open questions
 
-- **Common library name.** us-cql-ig already publishes hand-written `USCoreCommon` and `QICoreCommon` libraries with other helpers. Should the generated library take a different default name? Or should it replace the extension functions in those libraries and be included by them?
 - **Complex extension return type.** One option is the extension's own class (`USCore.USCoreRaceExtension`), which needs a cast the engine checks by profile. The other is `FHIR.Extension`. Which should the functions return?
 
 ## Sources

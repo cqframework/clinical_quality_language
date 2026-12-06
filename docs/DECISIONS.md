@@ -29,11 +29,11 @@ Template:
   - Snapshots are read. By default every element is restated; a new `emitChangedOnly` setting (default false) emits only the elements a profile changes.
   - BackboneElement classes are named per profile.
   - The version is used as given by the settings, the extensions, or the package version.
-  - Extensions are not class elements. Each model ships with a generated Common library of fluent functions, one per extension.
+  - Extensions are not class elements. Each model ships with a generated Common library of fluent functions, one per extension. A published Common library in the package is used instead, as with the model. Generated libraries are first compared with the published `USCoreCommon` and `QICoreCommon` to find gaps.
   - The translator loads conversions and labels transitively from required models.
   - The builder is a new KMP module, `modelinfo-fhir`. The JVM provider in `cqf-fhir-npm` loads packages and fills in missing snapshots. A CLI command writes the model as XML and its Common library as CQL.
   - The tooling replaces cqf-tooling's model info generation entirely. A later phase generates the base FHIR model and future FHIR versions.
-- Consequences: Model infos are built from published packages, so new IG versions need no tooling changes. Models are layered rather than flattened, which avoids duplicating the classes of each dependency. JS and Wasm consumers can generate models too. Two changes may break existing libraries: per-profile backbone names break libraries that name `USCore.Observation.Component`, and Derived models move extension access from elements to fluent functions. Open questions are the default name of the generated Common library, given the existing hand-written `USCoreCommon` and `QICoreCommon`, and the return type for complex extensions.
+- Consequences: Model infos are built from published packages, so new IG versions need no tooling changes. Models are layered rather than flattened, which avoids duplicating the classes of each dependency. JS and Wasm consumers can generate models too. Two changes may break existing libraries: per-profile backbone names break libraries that name `USCore.Observation.Component`, and Derived models move extension access from elements to fluent functions. One question is still open: the return type for complex extensions.
 - Alternatives:
   - Keep generating with cqf-tooling: Rejected because of its per-IG code, because it can't run in the translator at `using` time, and because it can't target JS.
   - Read the differential only: Rejected because it omits inherited constraints, slice types and narrowed choices.
