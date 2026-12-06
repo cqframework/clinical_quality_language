@@ -1,0 +1,244 @@
+# Proposal: ModelInfo from FHIR StructureDefinitions
+
+- Status: Proposed
+- Date: 2026-12-06
+- Related ADR: [ADR 006](../DECISIONS.md#adr-006-generate-modelinfo-from-fhir-structuredefinitions)
+- Issue: [#842](https://github.com/cqframework/clinical_quality_language/issues/842)
+
+The translator should build a CQL ModelInfo directly from an IG's StructureDefinitions. Each IG gets one model, which requires the models of the IGs it depends on. Each model also comes with a generated Common library of fluent functions for the IG's extensions.
+
+For now, the base is the FHIR model from the Using CQL IG. The US Core and US Quality Core models are generated on top of it as Derived ModelInfo. This tooling replaces cqf-tooling's model info generation. In a later phase, that includes the base FHIR model itself.
+
+## Goals and scope
+
+The generator turns a set of StructureDefinitions into an ordinary `ModelInfo`. Nothing downstream of `ModelManager` has to know where a model came from.
+
+- **One model per IG.** Each IG's profiles, extensions and complex types become one model. The model is named and versioned per Using CQL CR 6.1.
+- **Derived ModelInfo first.** Profiles derive from the class of their `baseDefinition`, and element types stay FHIR types. FHIRHelpers conversions come from the FHIR model. us-cql-ig adopted this style for `USCore 6.1.0-derived`, and US Quality Core 0.5.0 builds on it.
+- **Layered.** A model lists the models of its dependency IGs in `requiredModelInfo`. It refers to their classes by qualified name.
+- **Same code at runtime and offline.** The translator can generate a model on `using`. A CLI command writes the same model as XML for an IG to publish.
+- **No per-IG code.** Everything an IG needs to say goes in `cqf-modelInfo-*` extensions or a `cql-modelinfosettings` Parameters resource. The Using CQL IG already defines both.
+- **Extensions through a Common library.** Each model ships with a generated CQL library of fluent functions, one per extension the IG defines. This makes `Patient.race()` work without extension elements on the class.
+- **Replaces cqf-tooling.** The same tooling builds model infos for future versions of base FHIR and of each IG. cqf-tooling's generator and its per-IG code can then be retired.
+
+The first release targets R4 IGs on top of the published FHIR 4.0.1 model. These follow in later phases:
+
+- Profile-informed (flattened) ModelInfo;
+- generating the base FHIR model from the core package;
+- other FHIR versions.
+
+## At a glance
+
+```mermaid
+flowchart LR
+  subgraph IGs["IG packages (StructureDefinitions + settings)"]
+    CQLIG["Using CQL IG<br/>(HL7/cql-ig)"]
+    USCQL["US CQL<br/>(HL7/us-cql-ig)"]
+    USQC["US Quality Core<br/>(FHIR/us-quality-core)"]
+  end
+  B["ModelInfoBuilder<br/>+ CommonLibraryBuilder"]
+  subgraph Models["Model chain (requiredModelInfo)"]
+    FHIR["FHIR 4.0.1<br/>(published; generated in phase 5)"]
+    USCore["USCore + USCoreCommon"]
+    USQCM["USQualityCore + USQualityCoreCommon"]
+  end
+  CQLIG -.-> FHIR
+  USCQL --> B
+  USQC --> B
+  B --> USCore
+  B --> USQCM
+  USQCM -- requires --> USCore
+  USCore -- requires --> FHIR
+  USQCM -- requires --> FHIR
+```
+
+The builder turns each IG's StructureDefinitions into two things:
+
+- a model that requires the models of the IGs it depends on;
+- that model's Common library.
+
+The FHIR model at the bottom is the Using CQL IG's published model until phase 5 generates it too.
+
+## Inputs and model identity
+
+The input is an IG's NPM package plus the packages it depends on. `cqf-fhir-npm` already loads these through HAPI's package cache.
+
+- **Classes.** One class for each StructureDefinition the IG defines with:
+  - `derivation = constraint` (profiles and extensions), or
+  - `kind = complex-type`.
+
+  A StructureDefinition is skipped when `cqf-modelInfo-isIncluded` is false.
+- **Settings.** The builder reads settings from:
+  - a `cql-modelinfosettings` Parameters resource in the package, if there is one;
+  - otherwise, the `cqf-modelInfoSettings` and `cqf-modelInfo-*` extensions on the ImplementationGuide and StructureDefinitions.
+
+  Settings win over extensions, so an IG can configure profiles it does not own.
+- **Model identity** follows CR 6.1:
+
+| ModelInfo attribute | Source | US Quality Core example |
+| --- | --- | --- |
+| `name` | settings `modelName`, else the IG's `name` | `USQualityCore` |
+| `url` | IG `canonicalBase` (`modelUrl` overrides) | `http://fhir.org/guides/onc/us-quality-core` |
+| `version` | settings `modelVersion`, else the `cqf-modelInfoSettings` extension, else the package version; used as given, with no suffix added | `0.5.0` |
+| `targetUrl`, `targetQualifier` | the FHIR model's url; settings, else lower-cased name | `http://hl7.org/fhir`, `usqualitycore` |
+| `patientClassName` | settings, else the included profile of Patient | `Patient` |
+| `requiredModelInfo` | one per dependency IG that contributes a base type (see Layering) | `FHIR 4.0.1`, `USCore 6.1.0-derived` |
+
+If the package contains a prebuilt `Library/<Name>-ModelInfo`, it is always used instead of generating one. An IG that publishes its own model keeps full control.
+
+## Snapshot vs differential
+
+The builder reads snapshots. By default it restates every element of each profile, as the published derived models do. A new `emitChangedOnly` setting (boolean, default false) instead emits only what a profile changes relative to its base class.
+
+- **Why not the differential alone.** The differential is missing three things:
+  - constraints inherited from intermediate profiles;
+  - the types of slices;
+  - choices narrowed in a parent profile.
+
+  SUSHI output without `-s` broke cqf-tooling for exactly this reason.
+- **Restated by default.** Some tools read a class's own elements, such as the language server's completion and documentation pages. With restated elements they see every element. The output also matches the published models: `USQualityCore.Patient` has 27 elements, all identical to US Core's.
+- **`emitChangedOnly`.** An element of the snapshot is emitted only if:
+  - it is new, or
+  - its CQL type differs from the type of the same element on the base class.
+
+  Type here means the element type after cardinality, choice narrowing and `type.profile` are applied. The translator inherits the other elements through `baseType`. The model is smaller and compiles the same. `emitChangedOnly` is a `cql-modelinfosettings` parameter next to `flatten` and `useCqlPrimitives`, to be proposed to the Using CQL IG.
+- **Check.** An element that redeclares an inherited one, whether restated or changed, must be a subtype of the inherited type. `ClassType` already enforces this and throws `InvalidRedeclarationException`. A bad profile therefore fails at build time, not in an author's library.
+- **Differential-only packages.** The JVM provider fills in a missing snapshot with HAPI's `ProfileUtilities.generateSnapshot`, using the dependency packages it has already loaded. The core builder never sees a differential.
+
+## Mapping rules
+
+The rules are the Using CQL IG's Derived ModelInfo rules. The cqf-tooling special cases are replaced by settings or general rules.
+
+| ModelInfo | From | Change from cqf-tooling |
+| --- | --- | --- |
+| Class `name` | `sd.name`, model-name prefix stripped, no underscores | none |
+| `identifier` | `sd.url` | none |
+| `label` | `cqf-modelInfo-label`, else `sd.title` | none |
+| `retrievable` | `kind = resource` and not abstract, unless `cqf-modelInfo-isRetrievable` says otherwise | none |
+| Class `target` | `sd.type`, always emitted | USQualityCore omits it when the name equals the type |
+| `baseType` | the class built for `sd.baseDefinition`, in whichever model owns it | resolved by canonical, not a hard-coded URL-to-model map |
+| `primaryCodePath` | `cqf-modelInfo-primaryCodePath`, else the base class's | the ~100-entry per-IG maps go away |
+| Element `name` | last path segment, `[x]` removed | none |
+| Element type | `type.code`, or the class of `type.profile`; several types give a `ChoiceTypeSpecifier`; max > 1 gives a `ListTypeSpecifier` | none |
+| BackboneElement classes | named `<Class>.<Path>`, e.g. `USCore.BloodPressureProfile.Component` | named by resource path, so two profiles of one resource clash; per-profile names are required |
+| Required `code` bindings | the FHIR model's existing enum class, e.g. `FHIR.AdministrativeGender` | new classes written into the FHIR namespace |
+| `contentReference` | the class of the referenced path in the same profile, at any depth | only one level deep |
+| Extension definitions | one class per extension, `baseType` = its base class | none |
+| Slices and extension elements | not emitted in Derived mode; extensions are reached through the Common library, and Profile-informed mode adds slices later | none |
+
+A class cannot drop an inherited element, so an element with `max = 0` is not removed. It is recorded with `prohibited="true"`, which the translator already reads.
+
+## Common library
+
+Every generated model comes with a generated CQL library of fluent functions, one per extension the IG defines. Derived classes carry no extension elements, so these functions are how an author reaches race, ethnicity or birth sex: `Patient.race()`.
+
+| Part | Rule | US Core example |
+| --- | --- | --- |
+| Library identity | `<modelName>Common`, same version as the model; `using` the model and FHIR, `include FHIRHelpers` | `USCoreCommon` 6.1.0 |
+| One function per | extension × each `element` context it declares, with the context's FHIR type as the argument, so every profile of that type can call it | `race(patient FHIR.Patient)` |
+| Function name | extension `name`, model prefix and `Extension` suffix removed, lower camel case; settings `label` overrides | `USCoreRaceExtension` → `race` |
+| Simple extension | returns its `value[x]`, typed from the extension's allowed value types (a choice if several) | `birthsex()` returns `FHIR.code` |
+| Complex extension | returns the extension, plus a fluent function on it per sub-extension | `race().ombCategory()` |
+| Cardinality | a single value when every profile in the IG that slices the extension caps it at 1; a list otherwise | `race()` is single |
+| Body | `singleton from (X.extension E where E.url = '<canonical>')`, then `.value` for simple extensions | |
+
+The library is delivered three ways:
+
+- The provider serves it to the translator through a `LibrarySourceProvider`.
+- The CLI writes it as `.cql` next to the model XML.
+- An IG can publish it as `Library/<modelName>Common`.
+
+As with the model, a published library in the package is used instead of generating one.
+
+## Layering
+
+A model requires exactly the models that own its base types, found by canonical URL. US Quality Core's profiles derive from US Core's and FHIR's, so it requires both.
+
+1. Index every StructureDefinition in the IG and its dependency packages by canonical URL, keeping the package each came from. This replaces cqf-tooling's index by URL tail, which breaks when two IGs reuse an id.
+2. For each included class, resolve `baseDefinition` and each `type.profile` to a canonical.
+   - If the canonical belongs to this IG, use the class being built.
+   - If it belongs to a dependency package, ask `ModelManager` for that package's model.
+3. The dependency's model comes from the normal provider chain. That is the package's published `Library/<Name>-ModelInfo` if it has one; otherwise the model is generated the same way. A hand-built model and a generated one can sit in the same chain.
+4. Core FHIR canonicals (`http://hl7.org/fhir/StructureDefinition/*`) map to the FHIR model.
+   - Until phase 5, that is the Using CQL IG's published `FHIR 4.0.1` model info.
+   - After phase 5, it is a model generated from the core package by the same builder.
+5. Each model that supplied a type becomes a `requiredModelInfo` entry with name, url and version. Types are written qualified, e.g. `baseType="USCore.PatientProfile"`.
+
+The translator allows one version of a model per library. Suppose two dependencies require different versions of US Core. The builder fails and names both paths, instead of the late conflict the language server logs today.
+
+## Translator changes
+
+Today, a library that says only `using USQualityCore` cannot compare a FHIR-typed element. Layered models need the translator to load conversions from required models.
+
+These results were compiled against the published US Quality Core 0.5.0 and USCore 6.1.0-derived model infos:
+
+| CQL | Result |
+| --- | --- |
+| `using USQualityCore` then `Patient.active = true` | error: Could not resolve call to operator Equal with signature (FHIR.boolean, System.Boolean) |
+| the same with `using FHIR version '4.0.1'` added | compiles, with `FHIRHelpers.ToBoolean` applied |
+| `["US Quality Core Patient"]` | compiles: `dataType` `{http://hl7.org/fhir}Patient`, `templateId` the profile URL |
+
+Changes, all in `cql-to-elm`:
+
+- **Conversions.** `LibraryBuilder.loadModel` adds a model's `conversionInfo` to the conversion map, but only for models named in a `using`. It should also add, transitively, the conversions of every model in `requiredModelInfo`.
+- **Labels.** `resolveLabel` only searches used models. A label from a required model should resolve too, with the same ambiguity error.
+- **Well-known names.** `ModelManager` lets FHIR, USCore and QICore resolve without a namespace. A generated model is resolved by namespace (`IG.packageId`). This works today but needs a test.
+- **Provider order.** The generating provider must be registered ahead of the bundled `quick` providers, as the CLI already does for `NpmModelInfoProvider`. Otherwise `using USCore version '6.1.0'` gets the bundled flattened model, not the IG's.
+
+## Code layout
+
+The builder is a pure multiplatform module with no HAPI dependency, so the JS and Wasm translator can use it too. Only package loading and snapshot generation are JVM-only.
+
+| Piece | Module | Depends on |
+| --- | --- | --- |
+| StructureDefinition and ElementDefinition views: the fields the rules read, parsed from FHIR JSON with kotlinx.serialization | new `modelinfo-fhir`, `commonMain` | `:cql` |
+| `ModelInfoBuilder`: SDs + settings + a resolver for other models' classes in, `org.hl7.elm_modelinfo.r1.ModelInfo` out | `modelinfo-fhir`, `commonMain` | `:cql` |
+| `CommonLibraryBuilder`: extension SDs + the built model in, Common library CQL source out | `modelinfo-fhir`, `commonMain` | `:cql` |
+| `StructureDefinitionModelInfoProvider`: a `ModelInfoProvider` and `NamespaceAware`; maps a model identifier to a package, prefers a published model, else generates; fills missing snapshots; caches per package version; also a `LibrarySourceProvider` for the Common library | `cqf-fhir-npm` | `modelinfo-fhir`, HAPI |
+| CLI command that writes a package's model as XML and its Common library as CQL | `cql-to-elm-cli` | `cqf-fhir-npm` |
+
+The builder resolves classes from other models through a small resolver interface. The provider backs that interface with `ModelManager`, so the builder never parses another model's XML. The generated Kotlin `ModelInfo` classes already serialize to XML and JSON, so the CLI needs no new writer.
+
+The new module replaces cqf-tooling's generator for every model, including base FHIR once phase 5 lands. In the meantime, cqf-tooling can call the CLI or depend on the module.
+
+## Phases
+
+Each phase lands as its own PR. The first one is checked against the model infos the IGs already publish.
+
+1. **Translator support for layered models.** Load conversions and labels transitively from required models.
+   - Test: with only `using USQualityCore`, `Patient.active = true` compiles against the published 0.5.0 and 6.1.0-derived files.
+2. **Builder core.** The SD views and the Derived rules in `modelinfo-fhir`, including `emitChangedOnly`.
+   - Test: build US Core 6.1.0 and US Quality Core 0.5.0 from their packages and compare them with the published files, class by class.
+   - With the default settings, the only expected differences are per-profile backbone names and a class `target` that is always present.
+   - With `emitChangedOnly`, every class must resolve through `ModelManager` to the same elements, inherited ones included.
+3. **Provider, Common library and CLI.** `StructureDefinitionModelInfoProvider` with snapshot filling, `CommonLibraryBuilder` and its library source provider, and the CLI command.
+   - Test: compile the QICore and US Core test libraries in `cql-to-elm` with generated models in place of the bundled ones.
+   - Test: compile `Patient.race()` against the generated US Core Common library.
+4. **Profile-informed mode.** Slice and extension elements with `target` maps, CQL primitives, and the `cqf-notDoneValueSet` choice.
+   - Test: compare with the bundled flattened `uscore-modelinfo-6.1.0.xml`.
+5. **Base FHIR model and other versions.** Generate the FHIR model itself from the core package, including primitive conversions, enum classes for required bindings and context info. Then support R5 and later.
+   - Test: compare with the Using CQL IG's `fhir-modelinfo-4.0.1.xml`.
+   - After this phase, cqf-tooling's generator can be retired.
+
+## Decisions
+
+- **Elements.** By default, profiles restate every element. With the `emitChangedOnly` setting (default false), only changed elements are emitted.
+- **Backbone class names.** Backbone classes are named per profile (`USCore.BloodPressureProfile.Component`). Otherwise two profiles of the same resource would produce clashing classes. Libraries that name `USCore.Observation.Component` must change.
+- **Version.** The model's version is taken as given from the settings. If the settings don't give one, it comes from the configuration extensions, and failing that from the package version. No `-derived` suffix is added.
+- **Extensions in Derived mode.** Classes have no extension elements. Each model carries a generated Common library whose fluent functions reach extensions.
+- **FHIR base model.** This tooling generates the base FHIR model in phase 5. It replaces cqf-tooling's model info generation entirely, and builds model infos for future versions of base FHIR and of the IGs.
+
+## Open questions
+
+- **Common library name.** us-cql-ig already publishes hand-written `USCoreCommon` and `QICoreCommon` libraries with other helpers. Should the generated library take a different default name? Or should it replace the extension functions in those libraries and be included by them?
+- **Complex extension return type.** One option is the extension's own class (`USCore.USCoreRaceExtension`), which needs a cast the engine checks by profile. The other is `FHIR.Extension`. Which should the functions return?
+
+## Sources
+
+- [Issue #842: Add dynamic modelinfo provider](https://github.com/cqframework/clinical_quality_language/issues/842)
+- [Using CQL with FHIR: Using ModelInfo](https://build.fhir.org/ig/HL7/cql-ig/en/using-modelinfo.html) (Derived and Profile-informed rules, CR 6.1, settings)
+- [HL7/cql-ig](https://github.com/HL7/cql-ig): `input/cql/fhir-modelinfo-4.0.1.xml`
+- [HL7/us-cql-ig](https://github.com/HL7/us-cql-ig): `input/cql/uscore-modelinfo-6.1.0-derived.xml`, `input/resources/parameters/Parameters-uscore-6-1-0-modelinfo-settings.json`
+- [FHIR/us-quality-core](https://github.com/FHIR/us-quality-core): `input/cql/usqualitycore-modelinfo-0.5.0.xml`
+- [cqframework/cqf-tooling](https://github.com/cqframework/cqf-tooling): `org.opencds.cqf.tooling.modelinfo`, and [PR #551](https://github.com/cqframework/cqf-tooling/pull/551) (flatten option)
+- In this repo: `ModelImporter.kt`, `LibraryBuilder.kt` (`loadModel`, `resolveLabel`), `ClassType.kt` (element redeclaration check), `cqf-fhir-npm/.../NpmModelInfoProvider.kt`, `schemas/model/modelinfo.xsd`

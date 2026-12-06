@@ -20,6 +20,25 @@ Template:
 
 # Architecture Decision Record
 
+## ADR 006: Generate ModelInfo from FHIR StructureDefinitions
+- Status: Proposed
+- Date: 2026-12-06
+- Context: FHIR model infos for CQL (FHIR, US Core, QI-Core, US Quality Core) are generated offline by cqf-tooling. That tool has hard-coded per-IG maps, needs snapshots, and produces flattened models that each require only `System`. Newer IGs publish Derived model infos that layer on one another through `requiredModelInfo`: US Quality Core requires US Core, which requires FHIR. The translator does not fully support these layered models yet: with only `using USQualityCore`, `Patient.active = true` fails because conversions are only loaded for models named in a `using`. Issue #842 asks for model infos to be built dynamically from an IG's StructureDefinitions.
+- Decision: Build ModelInfo directly from an IG's StructureDefinitions in this repository, one model per IG, layered through `requiredModelInfo`. The Using CQL IG's Derived ModelInfo rules apply, and the model identity follows CR 6.1.
+  - Configuration comes only from the `cql-modelinfosettings` Parameters resource or the `cqf-modelInfo-*` extensions. There is no per-IG code.
+  - Snapshots are read. By default every element is restated; a new `emitChangedOnly` setting (default false) emits only the elements a profile changes.
+  - BackboneElement classes are named per profile.
+  - The version is used as given by the settings, the extensions, or the package version.
+  - Extensions are not class elements. Each model ships with a generated Common library of fluent functions, one per extension.
+  - The translator loads conversions and labels transitively from required models.
+  - The builder is a new KMP module, `modelinfo-fhir`. The JVM provider in `cqf-fhir-npm` loads packages and fills in missing snapshots. A CLI command writes the model as XML and its Common library as CQL.
+  - The tooling replaces cqf-tooling's model info generation entirely. A later phase generates the base FHIR model and future FHIR versions.
+- Consequences: Model infos are built from published packages, so new IG versions need no tooling changes. Models are layered rather than flattened, which avoids duplicating the classes of each dependency. JS and Wasm consumers can generate models too. Two changes may break existing libraries: per-profile backbone names break libraries that name `USCore.Observation.Component`, and Derived models move extension access from elements to fluent functions. Open questions are the default name of the generated Common library, given the existing hand-written `USCoreCommon` and `QICoreCommon`, and the return type for complex extensions.
+- Alternatives:
+  - Keep generating with cqf-tooling: Rejected because of its per-IG code, because it can't run in the translator at `using` time, and because it can't target JS.
+  - Read the differential only: Rejected because it omits inherited constraints, slice types and narrowed choices.
+- References: [ModelInfo from StructureDefinitions proposal](proposals/modelinfo-from-structuredefinitions.md); [#842](https://github.com/cqframework/clinical_quality_language/issues/842); [Using CQL with FHIR: Using ModelInfo](https://build.fhir.org/ig/HL7/cql-ig/en/using-modelinfo.html)
+
 ## ADR 005: CQL value representation in the KMP engine
 - Status: Proposed
 - Date: 2026-06-09
