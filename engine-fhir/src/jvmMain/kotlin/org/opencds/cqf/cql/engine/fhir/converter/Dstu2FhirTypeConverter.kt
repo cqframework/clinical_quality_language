@@ -197,12 +197,18 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
         }
 
         val period = Period()
+        // A missing boundary is a missing start or end, and cqf-cqlType says whether the
+        // boundaries are Dates or DateTimes, since a date-only boundary could be either.
         if (value.pointType == dateTimeTypeName) {
-            if (value.start != null) {
+            period
+                .addExtension()
+                .setUrl(CQL_TYPE_EXT_URL)
+                .setValue(StringType("Interval<System.DateTime>"))
+            if (value.low != null) {
                 period.startElement = toFhirDateTime(value.start as DateTime?) as DateTimeType?
             }
 
-            if (value.end != null) {
+            if (value.high != null) {
                 period.endElement = toFhirDateTime(value.end as DateTime?) as DateTimeType?
             }
 
@@ -215,7 +221,7 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
                 .addExtension()
                 .setUrl(CQL_TYPE_EXT_URL)
                 .setValue(StringType("Interval<System.Date>"))
-            if (value.start != null) {
+            if (value.low != null) {
                 period.startElement =
                     DateTimeType(
                         toFhirDate(value.start as org.opencds.cqf.cql.engine.runtime.Date?)!!
@@ -223,7 +229,7 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
                     )
             }
 
-            if (value.end != null) {
+            if (value.high != null) {
                 period.endElement =
                     DateTimeType(
                         toFhirDate(value.end as org.opencds.cqf.cql.engine.runtime.Date?)!!
@@ -407,9 +413,9 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
         } else if (value.fhirType() == "Period") {
             val period = value as Period
             return Interval(
-                toCqlTemporal(period.startElement),
+                toCqlPeriodBoundary(period, period.startElement),
                 true,
-                toCqlTemporal(period.endElement),
+                toCqlPeriodBoundary(period, period.endElement),
                 true,
             )
         } else {

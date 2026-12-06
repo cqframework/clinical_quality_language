@@ -427,6 +427,66 @@ internal class Dstu2TypeConverterTests {
         }
     }
 
+    @Test
+    fun periodCqlTypeTellsDatesFromDateTimes() {
+        // A day-precision DateTime boundary is written date-only, like a Date, so the Period's
+        // cqf-cqlType decides which it reads back as
+        val offset = ZonedDateTime.of(2020, 1, 1, 0, 0, 0, 0, ZoneId.systemDefault()).offset
+        val dateTimes =
+            Interval(DateTime("2020-01-01", offset), true, DateTime("2020-01-02", offset), true)
+        val dateTimePeriod = typeConverter.toFhirPeriod(dateTimes) as Period
+        Assertions.assertEquals("2020-01-01", dateTimePeriod.startElement.valueAsString)
+        Assertions.assertEquals(
+            "Interval<System.DateTime>",
+            (dateTimePeriod.extension.single { it.url == FhirTypeConverter.CQL_TYPE_EXT_URL }.value
+                    as StringType)
+                .value,
+        )
+        val dateTimesBack = typeConverter.toCqlInterval(dateTimePeriod)!!
+        Assertions.assertInstanceOf(DateTime::class.java, dateTimesBack.low)
+        Assertions.assertInstanceOf(DateTime::class.java, dateTimesBack.high)
+        Assertions.assertTrue(equal(dateTimes, dateTimesBack)?.value == true)
+
+        val dates =
+            Interval(
+                org.opencds.cqf.cql.engine.runtime.Date(2018, 1, 1),
+                true,
+                org.opencds.cqf.cql.engine.runtime.Date(2018, 1, 4),
+                true,
+            )
+        val datesBack = typeConverter.toCqlInterval(typeConverter.toFhirPeriod(dates))!!
+        Assertions.assertInstanceOf(
+            org.opencds.cqf.cql.engine.runtime.Date::class.java,
+            datesBack.low,
+        )
+        Assertions.assertInstanceOf(
+            org.opencds.cqf.cql.engine.runtime.Date::class.java,
+            datesBack.high,
+        )
+        Assertions.assertTrue(equal(dates, datesBack)?.value == true)
+    }
+
+    @Test
+    fun missingIntervalBoundaryIsAMissingPeriodElement() {
+        val date = org.opencds.cqf.cql.engine.runtime.Date(2018, 1, 1)
+        val datePeriod = typeConverter.toFhirPeriod(Interval(date, true, null, true)) as Period
+        Assertions.assertEquals("2018-01-01", datePeriod.startElement.valueAsString)
+        Assertions.assertFalse(datePeriod.hasEnd())
+        val datesBack = typeConverter.toCqlInterval(datePeriod)!!
+        Assertions.assertTrue(equal(date, datesBack.low)?.value == true)
+        Assertions.assertNull(datesBack.high)
+
+        val offset = ZonedDateTime.of(2020, 1, 1, 0, 0, 0, 0, ZoneId.systemDefault()).offset
+        val dateTime = DateTime("2020-01-01T10:30:00", offset)
+        val dateTimePeriod =
+            typeConverter.toFhirPeriod(Interval(null, true, dateTime, true)) as Period
+        Assertions.assertFalse(dateTimePeriod.hasStart())
+        Assertions.assertTrue(dateTimePeriod.hasEnd())
+        val dateTimesBack = typeConverter.toCqlInterval(dateTimePeriod)!!
+        Assertions.assertNull(dateTimesBack.low)
+        Assertions.assertTrue(equal(dateTime, dateTimesBack.high)?.value == true)
+    }
+
     @ParameterizedTest
     @MethodSource("dateTimes")
     fun intervalToFhirPeriodTimestampWithOffsets(
@@ -449,6 +509,10 @@ internal class Dstu2TypeConverterTests {
         val dateTimeTypeStart = DateTimeType(startTimeWithOffset)
         val dateTimeTypeEnd = DateTimeType(endTimeWithOffset)
         val expected = Period().setStartElement(dateTimeTypeStart).setEndElement(dateTimeTypeEnd)
+        expected
+            .addExtension()
+            .setUrl(FhirTypeConverter.CQL_TYPE_EXT_URL)
+            .setValue(StringType("Interval<System.DateTime>"))
 
         val dateTimeStart = DateTime(startTimeNoOffset, defaultOffset)
         val dateTimeEnd = DateTime(endTimeNoOffset, defaultOffset)
@@ -468,6 +532,10 @@ internal class Dstu2TypeConverterTests {
             Period()
                 .setStartElement(DateTimeType("$startYear-01-01T00:00:00$defaultOffset"))
                 .setEndElement(DateTimeType("$endYear-01-01T00:00:00$defaultOffset"))
+        expected
+            .addExtension()
+            .setUrl(FhirTypeConverter.CQL_TYPE_EXT_URL)
+            .setValue(StringType("Interval<System.DateTime>"))
         val actual =
             typeConverter.toFhirPeriod(
                 Interval(
