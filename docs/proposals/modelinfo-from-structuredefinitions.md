@@ -123,7 +123,7 @@ The rules are the Using CQL IG's Derived ModelInfo rules. The cqf-tooling specia
 | BackboneElement classes | named `<Class>.<Path>`, e.g. `USCore.BloodPressureProfile.Component` | named by resource path, so two profiles of one resource clash; per-profile names are required |
 | Required `code` bindings | the FHIR model's existing enum class, e.g. `FHIR.AdministrativeGender` | new classes written into the FHIR namespace |
 | `contentReference` | the class of the referenced path in the same profile, at any depth | only one level deep |
-| Extension definitions | one class per extension, `baseType` = its base class | none |
+| Extension definitions | none in Derived mode, since no element is typed by one; Profile-informed mode emits one class per extension and uses it as the element's type | the published US Core derived model has 6 extension classes that nothing references; `USCore.RaceExtension` has only `url` |
 | Slices and extension elements | not emitted in Derived mode; extensions are reached through the Common library, and Profile-informed mode adds slices later | none |
 
 A class cannot drop an inherited element, so an element with `max = 0` is not removed. It is recorded with `prohibited="true"`, which the translator already reads.
@@ -138,7 +138,7 @@ Every generated model comes with a generated CQL library of fluent functions, on
 | One function per | extension × each `element` context it declares, with the context's FHIR type as the argument, so every profile of that type can call it | `race(patient FHIR.Patient)` |
 | Function name | extension `name`, model prefix and `Extension` suffix removed, lower camel case; settings `label` overrides | `USCoreRaceExtension` → `race` |
 | Simple extension | returns its `value[x]`, typed from the extension's allowed value types (a choice if several) | `birthsex()` returns `FHIR.code` |
-| Complex extension | returns the extension, plus a fluent function on it per sub-extension | `race().ombCategory()` |
+| Complex extension | returns the extension as `FHIR.Extension`, plus a fluent function on `FHIR.Extension` per sub-extension that filters by its relative url; no extension class or cast is needed | `race().ombCategory()` |
 | Cardinality | a single value when every profile in the IG that slices the extension caps it at 1; a list otherwise | `race()` is single |
 | Body | `singleton from (X.extension E where E.url = '<canonical>')`, then `.value` for simple extensions | |
 
@@ -209,13 +209,13 @@ Each phase lands as its own PR. The first one is checked against the model infos
    - Test: with only `using USQualityCore`, `Patient.active = true` compiles against the published 0.5.0 and 6.1.0-derived files.
 2. **Builder core.** The SD views and the Derived rules in `modelinfo-fhir`, including `emitChangedOnly`.
    - Test: build US Core 6.1.0 and US Quality Core 0.5.0 from their packages and compare them with the published files, class by class.
-   - With the default settings, the only expected differences are per-profile backbone names and a class `target` that is always present.
+   - With the default settings, the only expected differences are per-profile backbone names, a class `target` that is always present, and no extension classes.
    - With `emitChangedOnly`, every class must resolve through `ModelManager` to the same elements, inherited ones included.
 3. **Provider, Common library and CLI.** `StructureDefinitionModelInfoProvider` with snapshot filling, `CommonLibraryBuilder` and its library source provider, and the CLI command.
    - Test: compile the QICore and US Core test libraries in `cql-to-elm` with generated models in place of the bundled ones.
    - Test: compile `Patient.race()` against the generated US Core Common library.
    - Report how the generated US Core and QI-Core Common libraries differ from the published ones.
-4. **Profile-informed mode.** Slice and extension elements with `target` maps, CQL primitives, and the `cqf-notDoneValueSet` choice.
+4. **Profile-informed mode.** Extension classes, slice and extension elements with `target` maps, CQL primitives, and the `cqf-notDoneValueSet` choice.
    - Test: compare with the bundled flattened `uscore-modelinfo-6.1.0.xml`.
 5. **Base FHIR model and other versions.** Generate the FHIR model itself from the core package, including primitive conversions, enum classes for required bindings and context info. Then support R5 and later.
    - Test: compare with the Using CQL IG's `fhir-modelinfo-4.0.1.xml`.
@@ -228,11 +228,8 @@ Each phase lands as its own PR. The first one is checked against the model infos
 - **Version.** The model's version is taken as given from the settings. If the settings don't give one, it comes from the configuration extensions, and failing that from the package version. No `-derived` suffix is added.
 - **Extensions in Derived mode.** Classes have no extension elements. Each model carries a generated Common library whose fluent functions reach extensions.
 - **Common library.** The generator always produces a `<modelName>Common` library. As with the model, a Common library published in the package is used instead. At first, generated libraries are compared with the published `USCoreCommon` and `QICoreCommon` to find gaps and further automation.
+- **Extension classes.** Derived models emit no classes for extension definitions. Nothing in a Derived model is typed by one, and the Common library works on `FHIR.Extension`. A complex extension's function returns `FHIR.Extension`, with a fluent accessor per sub-extension, e.g. `Patient.race().ombCategory()`. An accessor can be called on any extension, but it only matches a sub-extension with the same relative url. Profile-informed models emit extension classes and use them as element types.
 - **FHIR base model.** This tooling generates the base FHIR model in phase 5. It replaces cqf-tooling's model info generation entirely, and builds model infos for future versions of base FHIR and of the IGs.
-
-## Open questions
-
-- **Complex extension return type.** One option is the extension's own class (`USCore.USCoreRaceExtension`), which needs a cast the engine checks by profile. The other is `FHIR.Extension`. Which should the functions return?
 
 ## Sources
 
