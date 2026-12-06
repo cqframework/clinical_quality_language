@@ -59,4 +59,29 @@ class IntervalTest {
             Interval(Quantity(BigDecimal("1"), "g"), true, Quantity(BigDecimal("2"), "mg"), true)
         assertEquals("g", (interval.low as Quantity).unit)
     }
+
+    /**
+     * Boundaries of different precisions can't always be ordered, such as a FHIR Period from a
+     * month to a day in that month. An unknown order doesn't show that the start is after the end.
+     */
+    @Test
+    fun anUnknownOrderIsAllowed() {
+        val month = Date(2020, 1)
+        val day = Date(2020, 1, 15)
+        assertEquals(month, Interval(month, true, day, true).start)
+        val dayStart = DateTime(BigDecimal("0"), 2012, 1, 1)
+        val hour = DateTime(BigDecimal("0"), 2012, 1, 1, 12)
+        assertEquals(hour, Interval(dayStart, true, hour, true).end)
+        // A start that is known to be after the end is still rejected
+        assertFailsWith<InvalidInterval> { Interval(Date(2020, 2), true, day, true) }
+    }
+
+    /**
+     * The start of (maximum Integer, maximum Integer] can't be represented, so it isn't compared.
+     */
+    @Test
+    fun aStartThatCannotBeRepresentedIsNotCompared() {
+        val max = Int.MAX_VALUE.toCqlInteger()
+        assertEquals(max, Interval(max, false, max, true).high)
+    }
 }

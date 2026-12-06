@@ -12,6 +12,8 @@ import org.opencds.cqf.cql.engine.elm.executing.SubtractEvaluator.subtract
 import org.opencds.cqf.cql.engine.elm.executing.SuccessorEvaluator.successor
 import org.opencds.cqf.cql.engine.exception.InvalidInterval
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument
+import org.opencds.cqf.cql.engine.exception.TypeOverflow
+import org.opencds.cqf.cql.engine.exception.TypeUnderflow
 import org.opencds.cqf.cql.engine.execution.State
 
 @JsOnlyExport
@@ -63,12 +65,9 @@ constructor(
         pointType = if (low == null) highNamedType else lowNamedType
 
         // Make sure the start is not after the end. Without a state, Quantities in different units
-        // can't be compared (no UCUM service), so leave those to the constructor that takes one.
+        // can't be compared (no UCUM service), so the constructor that takes one checks those.
         if (low != null && high != null) {
-            val isStartGreater = greater(this.start, this.end, null)
-            if (isStartGreater != null || low !is Quantity) {
-                checkStartNotGreater(isStartGreater)
-            }
+            checkStartNotAfterEnd(null)
         }
     }
 
@@ -81,14 +80,28 @@ constructor(
         isUncertain: kotlin.Boolean = false,
         state: State? = null,
     ) : this(low, lowClosed, high, highClosed, isUncertain) {
-        // The primary constructor has already checked every other point type without a state.
-        if (low is Quantity && high != null) {
-            checkStartNotGreater(greater(this.start, this.end, state))
+        // The primary constructor has already checked everything that can be compared without a
+        // state, which leaves Quantities in different units.
+        if (low is Quantity && high is Quantity && low.unit != high.unit) {
+            checkStartNotAfterEnd(state)
         }
     }
 
-    private fun checkStartNotGreater(isStartGreater: Boolean?) {
-        if (isStartGreater == null || isStartGreater.value) {
+    /**
+     * Throws if the start is after the end. An order that is unknown, such as between boundaries of
+     * different precisions, or a start or end that can't be represented, doesn't show that the
+     * start is after the end, so it is allowed.
+     */
+    private fun checkStartNotAfterEnd(state: State?) {
+        val isStartAfterEnd =
+            try {
+                greater(this.start, this.end, state)
+            } catch (_: TypeOverflow) {
+                null
+            } catch (_: TypeUnderflow) {
+                null
+            }
+        if (isStartAfterEnd?.value == true) {
             throw InvalidInterval(
                 "Invalid Interval - the ending boundary ($high) must be greater than or equal to the starting boundary ($low)."
             )

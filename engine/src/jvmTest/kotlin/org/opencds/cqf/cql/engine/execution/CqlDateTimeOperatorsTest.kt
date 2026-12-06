@@ -54,26 +54,31 @@ internal class CqlDateTimeOperatorsTest : CqlTestBase() {
         assertEquals(34.toCqlInteger(), value.start)
         assertEquals(88.toCqlInteger(), value.end)
 
+        // The result of arithmetic on uncertainties ranges over every pair of values from the two
+        // operands: [17, 44] - [5, 16] is [17 - 16, 44 - 5]
         value = engine.expression(library, "DateTimeDurationBetweenUncertainSubtract")
         assertIs<Interval>(value)
-        assertEquals(12.toCqlInteger(), value.start)
-        assertEquals(28.toCqlInteger(), value.end)
+        assertEquals(1.toCqlInteger(), value.start)
+        assertEquals(39.toCqlInteger(), value.end)
+        assertTrue(value.isUncertain)
 
         value = engine.expression(library, "DateTimeDurationBetweenUncertainMultiply")
         assertIs<Interval>(value)
         assertEquals(289.toCqlInteger(), value.start)
         assertEquals(1936.toCqlInteger(), value.end)
 
-        // Interval[17, 44] div Interval[5, 16] pairs the boundaries into Interval[3, 2], and
-        // Interval[17, 44] - Interval[59, 89] into Interval[-42, -45]; neither is a valid interval.
-        for (name in
-            listOf(
-                "DateTimeDurationBetweenUncertainDiv",
-                "DateTimeDurationBetweenUncertainSubtractInverted",
-            )) {
-            val e = assertFailsWith<CqlException> { engine.expression(library, name) }
-            assertTrue(e.message!!.contains("Invalid Interval"), "$name: ${e.message}")
-        }
+        // [17, 44] div [5, 16] is [17 div 16, 44 div 5]
+        value = engine.expression(library, "DateTimeDurationBetweenUncertainDiv")
+        assertIs<Interval>(value)
+        assertEquals(1.toCqlInteger(), value.start)
+        assertEquals(8.toCqlInteger(), value.end)
+        assertTrue(value.isUncertain)
+
+        // [17, 44] - [59, 89] is [17 - 89, 44 - 59]
+        value = engine.expression(library, "DateTimeDurationBetweenUncertainSubtractInverted")
+        assertIs<Interval>(value)
+        assertEquals((-72).toCqlInteger(), value.start)
+        assertEquals((-15).toCqlInteger(), value.end)
 
         value = engine.expression(library, "DurationInDaysA")
         assertEquals(Integer.ONE, value)
