@@ -1893,7 +1893,61 @@ class LibraryBuilder(
             return constantFoldIntervalConversion(interval, conversion)
         }
 
-        // For non-literal intervals, extract bounds via Property access at runtime
+        // A null interval converts to a null interval, not to an interval with null boundaries
+        // (#1871). When the operand is a null literal, retype it directly.
+        val nullLiteral = unwrapNullLiteral(expression)
+        if (nullLiteral != null) {
+            return buildAs(nullLiteral, conversion.toType)
+        }
+
+        // For conditional expressions, convert each branch so that literal and null branches are
+        // converted directly, and the conditional is not duplicated in each boundary access
+        val branched = convertIntervalBranches(expression, conversion)
+        if (branched != null) {
+            return branched
+        }
+
+        // For non-literal intervals, extract bounds via Property access at runtime, guarded so
+        // that a null operand produces null rather than an interval with null boundaries
+        val converted = buildIntervalFromBoundaries(expression, conversion)
+        val result = objectFactory.createIf()
+        result.condition = buildIsNull(expression)
+        result.then = buildNull(conversion.toType)
+        result.`else` = converted
+        result.resultType = conversion.toType
+        return result
+    }
+
+    /**
+     * Applies an interval conversion to each branch of an If or Case expression, in place so that
+     * the expression keeps its localId and trackbacks. Returns null when the expression is neither.
+     */
+    private fun convertIntervalBranches(
+        expression: Expression?,
+        conversion: Conversion.IntervalConversion,
+    ): Expression? {
+        fun convertBranch(branch: Expression?): Expression? =
+            branch?.let { convertIntervalExpression(it, conversion) }
+
+        when (expression) {
+            is If -> {
+                expression.then = convertBranch(expression.then)
+                expression.`else` = convertBranch(expression.`else`)
+            }
+            is Case -> {
+                expression.caseItem.forEach { it.then = convertBranch(it.then) }
+                expression.`else` = convertBranch(expression.`else`)
+            }
+            else -> return null
+        }
+        expression.resultType = conversion.toType
+        return expression
+    }
+
+    private fun buildIntervalFromBoundaries(
+        expression: Expression?,
+        conversion: Conversion.IntervalConversion,
+    ): Expression {
         return objectFactory
             .createInterval()
             .withLow(
@@ -1938,6 +1992,14 @@ class LibraryBuilder(
         when (expression) {
             is org.hl7.elm.r1.Interval -> expression
             is org.hl7.elm.r1.As -> expression.operand as? org.hl7.elm.r1.Interval
+            else -> null
+        }
+
+    /** Unwrap an expression to find a null literal, including through As casts. */
+    private fun unwrapNullLiteral(expression: Expression?): Null? =
+        when (expression) {
+            is Null -> expression
+            is org.hl7.elm.r1.As -> unwrapNullLiteral(expression.operand)
             else -> null
         }
 
