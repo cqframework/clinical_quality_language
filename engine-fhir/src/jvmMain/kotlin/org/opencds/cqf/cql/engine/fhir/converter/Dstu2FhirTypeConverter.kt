@@ -38,6 +38,7 @@ import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.DAT
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_LIST_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_TUPLE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.NATIVE_STACK_TRACE_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIME_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
@@ -110,8 +111,11 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
-        val result = DateTimeType(value.toDateString())
+        val result = DateTimeType(zeroFilled(value).toDateString())
         result.precision = toFhirPrecision(value.precision)
+        toTimePrecisionCode(value.precision)?.let {
+            result.addExtension(TIME_PRECISION_EXT_URL, CodeType(it))
+        }
         return result
     }
 
@@ -120,7 +124,11 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
-        return TimeType(value.toStringInner())
+        val result = TimeType(toFhirTimeString(value))
+        toTimePrecisionCode(value.precision)?.let {
+            result.addExtension(TIME_PRECISION_EXT_URL, CodeType(it))
+        }
+        return result
     }
 
     override fun toFhirString(value: String?): IPrimitiveType<kotlin.String>? {
@@ -440,7 +448,10 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
 
         if (value.fhirType() == "instant" || value.fhirType() == "dateTime") {
             val baseDateTime = value as BaseDateTimeType
-            return toDateTime(toCalendar(baseDateTime)!!, baseDateTime.precision.calendarConstant)
+            return withTimePrecision(
+                toDateTime(toCalendar(baseDateTime)!!, baseDateTime.precision.calendarConstant),
+                baseDateTime,
+            )
         } else {
             throw IllegalArgumentException("value is not a FHIR Instant or DateTime")
         }
@@ -469,15 +480,21 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
                 TemporalPrecisionEnum.SECOND,
                 TemporalPrecisionEnum.MILLI,
                 TemporalPrecisionEnum.MINUTE ->
-                    return toDateTime(
-                        toCalendar(baseDateTime)!!,
-                        baseDateTime.precision.calendarConstant,
+                    return withTimePrecision(
+                        toDateTime(
+                            toCalendar(baseDateTime)!!,
+                            baseDateTime.precision.calendarConstant,
+                        ),
+                        baseDateTime,
                     )
 
                 else ->
-                    return toDateTime(
-                        toCalendar(baseDateTime)!!,
-                        baseDateTime.precision.calendarConstant,
+                    return withTimePrecision(
+                        toDateTime(
+                            toCalendar(baseDateTime)!!,
+                            baseDateTime.precision.calendarConstant,
+                        ),
+                        baseDateTime,
                     )
             }
         } else {
