@@ -13,10 +13,12 @@ import org.hl7.fhir.instance.model.api.ICompositeType
 import org.hl7.fhir.instance.model.api.IIdType
 import org.hl7.fhir.instance.model.api.IPrimitiveType
 import org.opencds.cqf.cql.engine.exception.InvalidPrecision
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TYPE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIME_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
 import org.opencds.cqf.cql.engine.runtime.Concept
+import org.opencds.cqf.cql.engine.runtime.Constants
 import org.opencds.cqf.cql.engine.runtime.Date
 import org.opencds.cqf.cql.engine.runtime.DateTime
 import org.opencds.cqf.cql.engine.runtime.Decimal
@@ -34,6 +36,9 @@ import org.opencds.cqf.cql.engine.runtime.Tuple
 import org.opencds.cqf.cql.engine.runtime.Value
 import org.opencds.cqf.cql.engine.runtime.dateTimeTypeName
 import org.opencds.cqf.cql.engine.runtime.dateTypeName
+import org.opencds.cqf.cql.engine.runtime.decimalTypeName
+import org.opencds.cqf.cql.engine.runtime.integerTypeName
+import org.opencds.cqf.cql.engine.runtime.longTypeName
 import org.opencds.cqf.cql.engine.runtime.quantityTypeName
 import org.opencds.cqf.cql.engine.runtime.toCqlBoolean
 import org.opencds.cqf.cql.engine.runtime.toCqlDecimal
@@ -209,9 +214,119 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
         return when (value.pointType) {
             dateTypeName,
             dateTimeTypeName -> toFhirPeriod(value)
-            quantityTypeName -> toFhirRange(value)
+            quantityTypeName,
+            integerTypeName,
+            longTypeName,
+            decimalTypeName -> toFhirRange(value)
             else -> toCqlText(value)
         }
+    }
+
+    /** A closed bound of a FHIR Range built from an Interval of Integer, Long or Decimal. */
+    protected class RangeBound(
+        val value: BigDecimal,
+        /** Decimal places of a Decimal point, for the quantity-precision extension. */
+        val precision: Int?,
+    )
+
+    /**
+     * Returns the closed low and high bounds of an Interval of Integer, Long or Decimal, for a FHIR
+     * Range. Using CQL with FHIR (3.0.0-ballot, Conformance Requirement 4.3) maps these intervals
+     * to FHIR.Range. A Range has no open boundaries, so an open boundary is moved in by one step at
+     * the point's precision: 1 for Integer and Long, and the last decimal place for Decimal, so
+     * Interval[1.0, 1.4) gives 1.0 to 1.3, each with a precision of 1. A null boundary gives no
+     * bound.
+     */
+    protected fun toRangeBounds(value: Interval): Pair<RangeBound?, RangeBound?> {
+        var bounds = toRangeBounds(value, null)
+        // Moving both open boundaries in at the last decimal place can cross them, e.g.
+        // Interval(1.0, 1.1) would give 1.1 to 1.0. Move them in at the next decimal place
+        // instead, down to CQL's Decimal step, so Interval(1.0, 1.1) gives 1.01 to 1.09.
+        var places = maxOf(bounds.first?.precision ?: 0, bounds.second?.precision ?: 0)
+        while (isCrossedDecimalRange(bounds) && places < Constants.MAX_DECIMAL.scale()) {
+            places++
+            bounds = toRangeBounds(value, places)
+        }
+        return bounds
+    }
+
+    private fun toRangeBounds(value: Interval, places: Int?): Pair<RangeBound?, RangeBound?> {
+        return Pair(
+            toRangeBound(value.low, value.lowClosed, true, places),
+            toRangeBound(value.high, value.highClosed, false, places),
+        )
+    }
+
+    private fun isCrossedDecimalRange(bounds: Pair<RangeBound?, RangeBound?>): kotlin.Boolean {
+        val (low, high) = bounds
+        return low?.precision != null && high?.precision != null && low.value > high.value
+    }
+
+    /**
+     * The closed bound for an Interval boundary. An open Decimal boundary moves in at its last
+     * decimal place, or at [places] decimal places when given.
+     */
+    private fun toRangeBound(
+        point: Value?,
+        closed: kotlin.Boolean,
+        isLow: kotlin.Boolean,
+        places: Int?,
+    ): RangeBound? {
+        if (point == null) {
+            return null
+        }
+
+        val (number, scale) =
+            when (point) {
+                is Integer -> Pair(BigDecimal(point.value), null)
+                is Long -> Pair(BigDecimal(point.value), null)
+                is Decimal -> Pair(point.value, maxOf(point.value.scale(), 0))
+                else ->
+                    throw IllegalArgumentException(
+                        "FHIR Range can only be created from an Interval of Integer, Long, Decimal or Quantity type"
+                    )
+            }
+
+        val step =
+            when {
+                closed -> BigDecimal.ZERO
+                scale == null -> BigDecimal.ONE
+                else -> BigDecimal.ONE.movePointLeft(maxOf(scale, places ?: scale))
+            }
+        val bound = if (isLow) number.add(step) else number.subtract(step)
+        return RangeBound(bound, scale?.let { bound.scale() })
+    }
+
+    /**
+     * The Interval of Integer, Long or Decimal that a FHIR Range written by [toFhirRange] gives:
+     * one whose cqf-cqlType is Interval<System.Integer>, Interval<System.Long> or
+     * Interval<System.Decimal>. Null for any other Range, which is an Interval of Quantity.
+     */
+    protected fun toCqlNumericInterval(
+        range: IBase,
+        low: IPrimitiveType<BigDecimal>?,
+        high: IPrimitiveType<BigDecimal>?,
+    ): Interval? {
+        val cqlType =
+            (range as? IBaseHasExtensions)
+                ?.extension
+                ?.firstOrNull { it.url == CQL_TYPE_EXT_URL }
+                ?.let { (it.value as? IPrimitiveType<*>)?.valueAsString }
+        val toPoint: (BigDecimal) -> Value =
+            when (cqlType) {
+                "Interval<System.Integer>" -> { number -> number.intValueExact().toCqlInteger() }
+                "Interval<System.Long>" -> { number -> number.longValueExact().toCqlLong() }
+                "Interval<System.Decimal>" -> { number -> number.toCqlDecimal() }
+                else -> return null
+            }
+        return Interval(low?.value?.let(toPoint), true, high?.value?.let(toPoint), true)
+    }
+
+    /**
+     * The cqf-cqlType of an Interval of Integer, Long or Decimal, e.g. Interval<System.Integer>.
+     */
+    protected fun toRangeCqlType(value: Interval): kotlin.String {
+        return "Interval<System.${value.pointType.getLocalPart()}>"
     }
 
     override fun isCqlType(value: Any): kotlin.Boolean {
