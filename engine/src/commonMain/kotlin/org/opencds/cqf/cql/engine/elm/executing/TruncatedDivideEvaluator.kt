@@ -66,15 +66,9 @@ object TruncatedDivideEvaluator {
                 .withUnit(left.unit)
                 .withValue(left.value!!.divideAndRemainder(right.value!!)[0])
         } else if (left is Interval && right is Interval) {
-            val leftInterval = left
-            val rightInterval = right
-
-            return Interval(
-                div(leftInterval.start, rightInterval.start, state),
-                true,
-                div(leftInterval.end, rightInterval.end, state),
-                true,
-            )
+            return UncertaintyArithmetic.combineDivision(left, right, state) { l, r ->
+                div(l, r, state)
+            }
         }
 
         throw InvalidOperatorArgument(

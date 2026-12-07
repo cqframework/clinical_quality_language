@@ -92,12 +92,7 @@ object AddEvaluator {
                 )
             }
         } else if (left is Interval && right is Interval) {
-            return Interval(
-                add(left.start, right.start, state),
-                true,
-                add(left.end, right.end, state),
-                true,
-            )
+            return UncertaintyArithmetic.combine(left, right, state) { l, r -> add(l, r, state) }
         } else if (left is String && right is String) {
             return (left.value + right.value).toCqlString()
         }

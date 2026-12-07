@@ -83,13 +83,9 @@ object MultiplyEvaluator {
             val value = DecimalHelper.verifyPrecision((left.value)!!.multiply(right.value), null)
             return left.withValue(value)
         } else if (left is Interval && right is Interval) {
-            return Interval(
-                multiply(left.start, right.start, state),
-                true,
-                multiply(left.end, right.end, state),
-                true,
-                state = state,
-            )
+            return UncertaintyArithmetic.combine(left, right, state) { l, r ->
+                multiply(l, r, state)
+            }
         }
 
         throw InvalidOperatorArgument(

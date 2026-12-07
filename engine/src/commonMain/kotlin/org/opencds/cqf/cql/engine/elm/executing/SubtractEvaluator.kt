@@ -138,14 +138,9 @@ object SubtractEvaluator {
                 )
             }
         } else if (left is Interval && right is Interval) {
-            val leftInterval = left
-            val rightInterval = right
-            return Interval(
-                subtract(leftInterval.start, rightInterval.start, state),
-                true,
-                subtract(leftInterval.end, rightInterval.end, state),
-                true,
-            )
+            return UncertaintyArithmetic.combine(left, right, state) { l, r ->
+                subtract(l, r, state)
+            }
         }
 
         throw InvalidOperatorArgument(
