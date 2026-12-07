@@ -1,0 +1,21 @@
+{
+  "resourceType": "Library",
+  "id": "Published-ModelInfo",
+  "url": "http://example.org/fhir/published/Library/Published-ModelInfo",
+  "version": "1.0.0",
+  "name": "Published-ModelInfo",
+  "status": "draft",
+  "type": {
+    "coding": [
+      {
+        "code": "model-definition"
+      }
+    ]
+  },
+  "content": [
+    {
+      "contentType": "application/xml",
+      "data": "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPG1vZGVsSW5mbyB4bWxucz0idXJuOmhsNy1vcmc6ZWxtLW1vZGVsaW5mbzpyMSIgbmFtZT0iUHVibGlzaGVkIiB2ZXJzaW9uPSIxLjAuMCIgdXJsPSJodHRwOi8vZXhhbXBsZS5vcmcvZmhpci9wdWJsaXNoZWQiIHRhcmdldFF1YWxpZmllcj0icHViIj48cmVxdWlyZWRNb2RlbEluZm8gbmFtZT0iU3lzdGVtIiB2ZXJzaW9uPSIxLjAuMCIvPjxyZXF1aXJlZE1vZGVsSW5mbyBuYW1lPSJGSElSIiB2ZXJzaW9uPSI0LjAuMSIvPjwvbW9kZWxJbmZvPgo="
+    }
+  ]
+}

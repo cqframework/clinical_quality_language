@@ -1,0 +1,11 @@
+{
+  "resourceType": "ImplementationGuide",
+  "id": "example.fhir.differential",
+  "url": "http://example.org/fhir/differential/ImplementationGuide/example.fhir.differential",
+  "name": "Differential",
+  "status": "draft",
+  "packageId": "example.fhir.differential",
+  "fhirVersion": [
+    "4.0.1"
+  ]
+}

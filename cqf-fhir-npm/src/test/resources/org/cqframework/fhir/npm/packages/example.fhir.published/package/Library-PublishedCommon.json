@@ -1,0 +1,21 @@
+{
+  "resourceType": "Library",
+  "id": "PublishedCommon",
+  "url": "http://example.org/fhir/published/Library/PublishedCommon",
+  "version": "1.0.0",
+  "name": "PublishedCommon",
+  "status": "draft",
+  "type": {
+    "coding": [
+      {
+        "code": "logic-library"
+      }
+    ]
+  },
+  "content": [
+    {
+      "contentType": "text/cql",
+      "data": "bGlicmFyeSBQdWJsaXNoZWRDb21tb24gdmVyc2lvbiAnMS4wLjAnCgp1c2luZyBGSElSIHZlcnNpb24gJzQuMC4xJwoKZGVmaW5lIGZsdWVudCBmdW5jdGlvbiBwdWJsaXNoZWQocGF0aWVudCBGSElSLlBhdGllbnQpOiB0cnVlCg=="
+    }
+  ]
+}
