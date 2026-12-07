@@ -1,0 +1,227 @@
+# Differences between the FHIR 4.0.1 model built from hl7.fhir.r4.core and the Using CQL IG's model (its 3.0.0 CI build),
+# with the reason for each. '- ' lines are only in the published model, '+ ' lines only in the
+# generated one. See FhirBaseModelTests.
+
+# FHIR's own profiles, such as vitalsigns and bp, get classes, as any package's profiles do.
+# A class only the generated model has is listed by its class line alone.
++ class ActualGroup baseType=FHIR.Group identifier=http://hl7.org/fhir/StructureDefinition/actualgroup label=Actual Group target=Group retrievable=true primaryCodePath=code
++ class CDSHooksGuidanceResponse baseType=FHIR.GuidanceResponse identifier=http://hl7.org/fhir/StructureDefinition/cdshooksguidanceresponse label=CDS Hooks GuidanceResponse target=GuidanceResponse retrievable=true primaryCodePath=module
++ class CDSHooksRequestGroup baseType=FHIR.RequestGroup identifier=http://hl7.org/fhir/StructureDefinition/cdshooksrequestgroup label=CDS Hooks RequestGroup target=RequestGroup retrievable=true primaryCodePath=code
++ class CDSHooksServicePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/cdshooksserviceplandefinition label=CDS Hooks Service PlanDefinition target=PlanDefinition retrievable=true
++ class CQFQuestionnaire baseType=FHIR.Questionnaire identifier=http://hl7.org/fhir/StructureDefinition/cqf-questionnaire label=CQF-Questionnaire target=Questionnaire retrievable=true primaryCodePath=name
++ class CQLLibrary baseType=FHIR.Library identifier=http://hl7.org/fhir/StructureDefinition/cqllibrary label=CQL Library target=Library retrievable=true primaryCodePath=topic
++ class ClinicalDocument baseType=FHIR.Composition identifier=http://hl7.org/fhir/StructureDefinition/clinicaldocument label=Clinical Document target=Composition retrievable=true primaryCodePath=type
++ class ComputablePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/computableplandefinition label=Computable PlanDefinition target=PlanDefinition retrievable=true
++ class DataElementConstraintOnElementDefinitionDataType baseType=FHIR.ElementDefinition identifier=http://hl7.org/fhir/StructureDefinition/elementdefinition-de label=DataElement constraint on ElementDefinition data type target=ElementDefinition retrievable=false
++ class DeviceMetricObservationProfile baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/devicemetricobservation label=Device Metric Observation Profile target=Observation retrievable=true primaryCodePath=code
++ class DiagnosticReportGenetics baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/diagnosticreport-genetics label=DiagnosticReport-Genetics target=DiagnosticReport retrievable=true primaryCodePath=code
++ class EHRSFMRecordLifecycleEventAuditEvent baseType=FHIR.AuditEvent identifier=http://hl7.org/fhir/StructureDefinition/ehrsrle-auditevent label=EHRS FM Record Lifecycle Event - Audit Event target=AuditEvent retrievable=true
++ class EHRSFMRecordLifecycleEventProvenance baseType=FHIR.Provenance identifier=http://hl7.org/fhir/StructureDefinition/ehrsrle-provenance label=EHRS FM Record Lifecycle Event - Provenance target=Provenance retrievable=true
++ class EvidenceSynthesisProfile baseType=FHIR.Evidence identifier=http://hl7.org/fhir/StructureDefinition/synthesis label=Evidence Synthesis Profile target=Evidence retrievable=true
++ class FamilyMemberHistoryForGeneticsAnalysis baseType=FHIR.FamilyMemberHistory identifier=http://hl7.org/fhir/StructureDefinition/familymemberhistory-genetic label=Family member history for genetics analysis target=FamilyMemberHistory retrievable=true
++ class GroupDefinition baseType=FHIR.Group identifier=http://hl7.org/fhir/StructureDefinition/groupdefinition label=Group Definition target=Group retrievable=true primaryCodePath=code
++ class ObservationBmi baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bmi label=Observation Body Mass Index Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationBodyheight baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bodyheight label=Observation Body Height Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationBodytemp baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bodytemp label=Observation Body Temperature Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationBodyweight baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bodyweight label=Observation Body Weight Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationBp baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bp label=Observation Blood Pressure Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationGenetics baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/observation-genetics label=Observation-genetics target=Observation retrievable=true primaryCodePath=code
++ class ObservationHeadcircum baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/headcircum label=Observation Head Circumference Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationHeartrate baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/heartrate label=Observation Heart Rate Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationOxygensat baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/oxygensat label=Observation Oxygen Saturation Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationResprate baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/resprate label=Observation Respiratory Rate Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationVitalsigns baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/vitalsigns label=Vital Signs Profile target=Observation retrievable=true primaryCodePath=code
++ class ObservationVitalspanel baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/vitalspanel label=Observation Vital Signs Panel Profile target=Observation retrievable=true primaryCodePath=code
++ class PICOElementProfile baseType=FHIR.EvidenceVariable identifier=http://hl7.org/fhir/StructureDefinition/picoelement label=PICO Element Profile target=EvidenceVariable retrievable=true
++ class ProfileForCatalog baseType=FHIR.Composition identifier=http://hl7.org/fhir/StructureDefinition/catalog label=Profile for Catalog target=Composition retrievable=true primaryCodePath=type
++ class ProfileForHLAGenotypingResults baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/hlaresult label=Profile for HLA Genotyping Results target=DiagnosticReport retrievable=true primaryCodePath=code
++ class ProvenanceRelevantHistory baseType=FHIR.Provenance identifier=http://hl7.org/fhir/StructureDefinition/provenance-relevant-history label=Provenance Relevant History target=Provenance retrievable=true
++ class ServiceRequestGenetics baseType=FHIR.ServiceRequest identifier=http://hl7.org/fhir/StructureDefinition/servicerequest-genetics label=ServiceRequest-Genetics target=ServiceRequest retrievable=true primaryCodePath=code
++ class ShareableActivityDefinition baseType=FHIR.ActivityDefinition identifier=http://hl7.org/fhir/StructureDefinition/shareableactivitydefinition label=Shareable ActivityDefinition target=ActivityDefinition retrievable=true primaryCodePath=topic
++ class ShareableCodeSystem baseType=FHIR.CodeSystem identifier=http://hl7.org/fhir/StructureDefinition/shareablecodesystem label=Shareable CodeSystem target=CodeSystem retrievable=true
++ class ShareableLibrary baseType=FHIR.Library identifier=http://hl7.org/fhir/StructureDefinition/shareablelibrary label=Shareable Library target=Library retrievable=true primaryCodePath=topic
++ class ShareableMeasure baseType=FHIR.Measure identifier=http://hl7.org/fhir/StructureDefinition/shareablemeasure label=Shareable Measure target=Measure retrievable=true primaryCodePath=topic
++ class ShareablePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/shareableplandefinition label=Shareable PlanDefinition target=PlanDefinition retrievable=true
++ class ShareableValueSet baseType=FHIR.ValueSet identifier=http://hl7.org/fhir/StructureDefinition/shareablevalueset label=Shareable ValueSet target=ValueSet retrievable=true
++ class cholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/cholesterol label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
++ class hdlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/hdlcholesterol label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
++ class ldlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/ldlcholesterol label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
++ class lipidprofile baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/lipidprofile label=Example Lipid Profile target=DiagnosticReport retrievable=true primaryCodePath=code
++ class triglyceride baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/triglyceride label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
+
+# SimpleQuantity and MoneyQuantity are profiles of Quantity, so like any profile they restate its
+# elements and have it as their target.
+- class MoneyQuantity baseType=FHIR.Quantity identifier=http://hl7.org/fhir/StructureDefinition/MoneyQuantity label=MoneyQuantity retrievable=false
++ class MoneyQuantity baseType=FHIR.Quantity identifier=http://hl7.org/fhir/StructureDefinition/MoneyQuantity label=MoneyQuantity target=Quantity retrievable=false
+- class SimpleQuantity baseType=FHIR.Quantity identifier=http://hl7.org/fhir/StructureDefinition/SimpleQuantity label=SimpleQuantity retrievable=false
++ class SimpleQuantity baseType=FHIR.Quantity identifier=http://hl7.org/fhir/StructureDefinition/SimpleQuantity label=SimpleQuantity target=Quantity retrievable=false
++ element MoneyQuantity.code : FHIR.code
++ element MoneyQuantity.comparator : FHIR.QuantityComparator
++ element MoneyQuantity.system : FHIR.uri
++ element MoneyQuantity.unit : FHIR.string
++ element MoneyQuantity.value : FHIR.decimal
++ element SimpleQuantity.code : FHIR.code
++ element SimpleQuantity.comparator : FHIR.QuantityComparator prohibited
++ element SimpleQuantity.system : FHIR.uri
++ element SimpleQuantity.unit : FHIR.string
++ element SimpleQuantity.value : FHIR.decimal
+
+# A relationship's key is the element the compartment's search parameter searches, its path cut at
+# the first function: Condition's patient is 'subject', AuditEvent's agent 'agent.who'. The
+# published models use the parameter's name for some ('patient') and the last step of its path for
+# others ('who', 'where(resolve() is Patient)', 'code as Reference)'). The translator reads
+# neither.
+- relationship Appointment Device actor
++ relationship Appointment Device participant.actor
+- relationship Appointment Patient actor
++ relationship Appointment Patient participant.actor
+- relationship Appointment Practitioner actor
++ relationship Appointment Practitioner participant.actor
+- relationship Appointment RelatedPerson actor
++ relationship Appointment RelatedPerson participant.actor
++ relationship AuditEvent Device agent.who
+- relationship AuditEvent Device who
++ relationship AuditEvent Patient agent.who;entity.what
+- relationship AuditEvent Patient patient
++ relationship AuditEvent Practitioner agent.who
+- relationship AuditEvent Practitioner who
+- relationship Basic Patient patient
++ relationship Basic Patient subject
++ relationship CarePlan Patient activity.detail.performer
+- relationship CarePlan Patient patient
+- relationship CarePlan Patient performer
++ relationship CarePlan Patient subject
++ relationship CarePlan Practitioner activity.detail.performer
+- relationship CarePlan Practitioner performer
++ relationship CarePlan RelatedPerson activity.detail.performer
+- relationship CarePlan RelatedPerson performer
+- relationship CareTeam Patient member
++ relationship CareTeam Patient participant.member
+- relationship CareTeam Patient patient
++ relationship CareTeam Patient subject
+- relationship CareTeam Practitioner member
++ relationship CareTeam Practitioner participant.member
+- relationship CareTeam RelatedPerson member
++ relationship CareTeam RelatedPerson participant.member
+- relationship ChargeItem Device actor
++ relationship ChargeItem Device performer.actor
+- relationship ChargeItem Practitioner actor
++ relationship ChargeItem Practitioner performer.actor
+- relationship ChargeItem RelatedPerson actor
++ relationship ChargeItem RelatedPerson performer.actor
++ relationship Claim Device item.detail.subDetail.udi
++ relationship Claim Device item.detail.udi
++ relationship Claim Device item.udi
++ relationship Claim Device procedure.udi
+- relationship Claim Device udi
+- relationship Claim Encounter encounter
++ relationship Claim Encounter item.encounter
+- relationship Claim Patient party
++ relationship Claim Patient payee.party
++ relationship Claim Practitioner careTeam.provider
+- relationship Claim Practitioner party
++ relationship Claim Practitioner payee.party
+- relationship Claim RelatedPerson party
++ relationship Claim RelatedPerson payee.party
++ relationship Composition Patient attester.party
+- relationship Composition Patient party
++ relationship Composition Practitioner attester.party
+- relationship Composition Practitioner party
+- relationship Condition Patient patient
++ relationship Condition Patient subject
+- relationship DocumentManifest Encounter ref
++ relationship DocumentManifest Encounter related.ref
++ relationship DocumentReference Encounter context.encounter
+- relationship DocumentReference Encounter encounter
+- relationship Encounter Patient patient
++ relationship Encounter Patient subject
+- relationship Encounter Practitioner individual
++ relationship Encounter Practitioner participant.individual
+- relationship Encounter Practitioner practitioner
+- relationship Encounter RelatedPerson individual
++ relationship Encounter RelatedPerson participant.individual
+- relationship EpisodeOfCare Practitioner care-manager
++ relationship EpisodeOfCare Practitioner careManager
++ relationship ExplanationOfBenefit Device item.detail.subDetail.udi
++ relationship ExplanationOfBenefit Device item.detail.udi
++ relationship ExplanationOfBenefit Device item.udi
++ relationship ExplanationOfBenefit Device procedure.udi
+- relationship ExplanationOfBenefit Device udi
+- relationship ExplanationOfBenefit Encounter encounter
++ relationship ExplanationOfBenefit Encounter item.encounter
+- relationship ExplanationOfBenefit Patient party
++ relationship ExplanationOfBenefit Patient payee.party
++ relationship ExplanationOfBenefit Practitioner careTeam.provider
+- relationship ExplanationOfBenefit Practitioner party
++ relationship ExplanationOfBenefit Practitioner payee.party
+- relationship ExplanationOfBenefit RelatedPerson party
++ relationship ExplanationOfBenefit RelatedPerson payee.party
+- relationship Flag Patient patient
++ relationship Flag Patient subject
+- relationship Goal Patient patient
++ relationship Goal Patient subject
+- relationship Group Device entity
++ relationship Group Device member.entity
+- relationship Group Patient entity
++ relationship Group Patient member.entity
+- relationship Group Practitioner entity
++ relationship Group Practitioner member.entity
+- relationship ImagingStudy Patient patient
++ relationship ImagingStudy Patient subject
+- relationship Immunization Practitioner actor
++ relationship Immunization Practitioner performer.actor
+- relationship Invoice Device actor
++ relationship Invoice Device participant.actor
+- relationship Invoice Patient patient
+- relationship Invoice Practitioner actor
++ relationship Invoice Practitioner participant.actor
+- relationship MeasureReport Patient patient
++ relationship MeasureReport Patient subject
+- relationship MedicationAdministration Patient actor
+- relationship MedicationAdministration Patient patient
++ relationship MedicationAdministration Patient performer.actor
+- relationship MedicationAdministration Practitioner actor
++ relationship MedicationAdministration Practitioner performer.actor
+- relationship MedicationAdministration RelatedPerson actor
++ relationship MedicationAdministration RelatedPerson performer.actor
+- relationship MedicationDispense Patient patient
+- relationship MedicationDispense Practitioner actor
++ relationship MedicationDispense Practitioner performer.actor
++ relationship MessageHeader Device destination.target
+- relationship MessageHeader Device target
++ relationship MessageHeader Practitioner destination.receiver
+- relationship MessageHeader Practitioner receiver
++ relationship Patient Patient link.other
+- relationship Patient Patient other
++ relationship Patient RelatedPerson link.other
+- relationship Patient RelatedPerson other
++ relationship Person Patient link.target
+- relationship Person Patient patient
++ relationship Person Practitioner link.target
+- relationship Person Practitioner practitioner
++ relationship Person RelatedPerson link.target
+- relationship Person RelatedPerson target
+- relationship Procedure Patient actor
+- relationship Procedure Patient patient
++ relationship Procedure Patient performer.actor
++ relationship Procedure Patient subject
+- relationship Procedure Practitioner actor
++ relationship Procedure Practitioner performer.actor
+- relationship Procedure RelatedPerson actor
++ relationship Procedure RelatedPerson performer.actor
++ relationship Provenance Device agent.who
+- relationship Provenance Device who
+- relationship Provenance Patient patient
++ relationship Provenance Patient target
++ relationship Provenance Practitioner agent.who
+- relationship Provenance Practitioner who
++ relationship Provenance RelatedPerson agent.who
+- relationship Provenance RelatedPerson who
++ relationship RequestGroup Patient action.participant
+- relationship RequestGroup Patient participant
++ relationship RequestGroup Practitioner action.participant
+- relationship RequestGroup Practitioner participant
++ relationship RequestGroup RelatedPerson action.participant
+- relationship RequestGroup RelatedPerson participant
++ relationship Specimen Practitioner collection.collector
+- relationship Specimen Practitioner collector

@@ -301,7 +301,7 @@ constructor(
 }
 
 /** A resource in a package's index: enough to find it, and to tell what it defines. */
-private class IndexEntry(
+internal class IndexEntry(
     val filename: String,
     val url: String?,
     val derivation: String?,
@@ -312,7 +312,7 @@ private class IndexEntry(
  * The resources of this type in the package's own `package` folder, from its index. Examples are
  * left out: the Using CQL IG's examples include model info settings for QI-Core 7.0.0, for one.
  */
-private fun NpmPackage.packageResources(resourceType: String): List<IndexEntry> =
+internal fun NpmPackage.packageResources(resourceType: String): List<IndexEntry> =
     getFolders()["package"]
         ?.index()
         ?.getJsonObjects("files")
@@ -327,7 +327,7 @@ private fun NpmPackage.packageResources(resourceType: String): List<IndexEntry> 
             )
         }
 
-private fun NpmPackage.read(entry: IndexEntry): String =
+internal fun NpmPackage.read(entry: IndexEntry): String =
     load("package", entry.filename).use { it.readBytes().decodeToString() }
 
 private fun NpmPackage.implementationGuide(): JsonObject? =
@@ -336,7 +336,7 @@ private fun NpmPackage.implementationGuide(): JsonObject? =
     }
 
 /** The content of this type of the package's Library with this url, decoded. */
-private fun NpmPackage.libraryContent(url: String, contentType: String): String? =
+internal fun NpmPackage.libraryContent(url: String, contentType: String): String? =
     packageResources("Library")
         .firstOrNull { it.url == url }
         ?.let { JsonParser.parseString(read(it)).asJsonObject.getAsJsonArray("content") }
