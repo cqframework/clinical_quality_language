@@ -124,6 +124,22 @@
 			<expression>LastPositionOf('hi', 'Say hi to Ohio!')</expression>
 			<output>11</output>
 		</test>
+		<test name="LastPositionOfEmptyIsStringLength">
+			<expression>LastPositionOf('', 'ABCDE')</expression>
+			<output>5</output>
+		</test>
+		<test name="LastPositionOfEmptyIsStringLength15">
+			<expression>LastPositionOf('', 'Say hi to Ohio!')</expression>
+			<output>15</output>
+		</test>
+		<test name="LastPositionOfEmptyInEmpty">
+			<expression>LastPositionOf('', '')</expression>
+			<output>0</output>
+		</test>
+		<test name="LastPositionOfAtEnd">
+			<expression>LastPositionOf('E', 'ABCDE')</expression>
+			<output>4</output>
+		</test>
 	</group>
 	<group name="Length">
 		<test name="LengthNullString">
@@ -276,6 +292,28 @@
 		<test name="SplitEmptyStringEmptySeparator">
 			<expression>Split('', '')</expression>
 			<output>{ '' }</output>
+		</test>
+	</group>
+	<group name="SplitOnMatches">
+		<test name="SplitOnMatchesNull">
+			<expression>SplitOnMatches(null, ',')</expression>
+			<output>null</output>
+		</test>
+		<test name="SplitOnMatchesNotFound">
+			<expression>SplitOnMatches('ABC', ',')</expression>
+			<output>{'ABC'}</output>
+		</test>
+		<test name="SplitOnMatchesNotFoundLength">
+			<expression>Length(SplitOnMatches('ABC', ',')[0])</expression>
+			<output>3</output>
+		</test>
+		<test name="SplitOnMatchesFound">
+			<expression>SplitOnMatches('A,B', ',')</expression>
+			<output>{'A', 'B'}</output>
+		</test>
+		<test name="SplitOnMatchesPattern">
+			<expression>SplitOnMatches('A1B22C', '[0-9]+')</expression>
+			<output>{'A', 'B', 'C'}</output>
 		</test>
 	</group>
 	<group name="StartsWith">
