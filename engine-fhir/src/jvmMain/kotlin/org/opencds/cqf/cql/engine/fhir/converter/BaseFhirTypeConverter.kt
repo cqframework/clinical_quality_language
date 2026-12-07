@@ -14,6 +14,7 @@ import org.hl7.fhir.instance.model.api.IIdType
 import org.hl7.fhir.instance.model.api.IPrimitiveType
 import org.opencds.cqf.cql.engine.exception.InvalidPrecision
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TYPE_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIME_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
 import org.opencds.cqf.cql.engine.runtime.Concept
@@ -436,7 +437,7 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
             return null
         }
 
-        return Time(value.getValue())
+        return withTimePrecision(Time(value.getValue()), value)
     }
 
     override fun toCqlString(value: IPrimitiveType<kotlin.String>?): String? {
@@ -567,12 +568,89 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
         }
     }
 
+    /**
+     * The code of the time-precision extension for a DateTime or Time at hour or minute precision,
+     * or null for any other precision.
+     *
+     * FHIR dateTime and time values need minutes and seconds once they have an hour, so Using CQL
+     * with FHIR (conformance requirement 4.3, FHIR Type Mapping) maps these values to FHIR values
+     * zero-filled to seconds, with the time-precision extension giving their actual precision.
+     */
+    protected fun toTimePrecisionCode(precision: Precision): kotlin.String? {
+        return when (precision) {
+            Precision.HOUR -> "h"
+            Precision.MINUTE -> "min"
+            else -> null
+        }
+    }
+
+    /**
+     * The precision the time-precision extension gives a FHIR dateTime, instant or time (HOUR for
+     * `h`, MINUTE for `min`), or null when it has no such extension. This reads back what
+     * [toTimePrecisionCode] writes.
+     */
+    protected fun toTimePrecision(value: IBase): Precision? {
+        val extension =
+            (value as? IBaseHasExtensions)?.extension?.firstOrNull {
+                it.url == TIME_PRECISION_EXT_URL
+            }
+        return when ((extension?.value as? IPrimitiveType<*>)?.valueAsString) {
+            "h" -> Precision.HOUR
+            "min" -> Precision.MINUTE
+            else -> null
+        }
+    }
+
+    /**
+     * The DateTime at the precision the time-precision extension on [fhirValue] gives, when that
+     * precision is coarser than the one the FHIR value was read at.
+     */
+    protected fun withTimePrecision(value: DateTime, fhirValue: IBase): DateTime {
+        val precision = toTimePrecision(fhirValue) ?: return value
+        return if (precision.toDateTimeIndex() < value.precision.toDateTimeIndex()) {
+            value.withPrecision(precision)
+        } else {
+            value
+        }
+    }
+
+    /**
+     * The Time at the precision the time-precision extension on [fhirValue] gives, when that
+     * precision is coarser than the one the FHIR value was read at.
+     */
+    protected fun withTimePrecision(value: Time, fhirValue: IBase): Time {
+        val precision = toTimePrecision(fhirValue) ?: return value
+        return if (precision.toTimeIndex() < value.precision.toTimeIndex()) {
+            value.withPrecision(precision)
+        } else {
+            value
+        }
+    }
+
+    /** The DateTime with the components below its precision set to their minimum (zero). */
+    protected fun zeroFilled(value: DateTime): DateTime {
+        return value.expandPartialMinFromPrecision(value.precision)
+    }
+
+    /**
+     * The FHIR time string for a Time: at hour or minute precision, zero-filled to seconds (see
+     * [toTimePrecisionCode]).
+     */
+    protected fun toFhirTimeString(value: Time): kotlin.String {
+        if (toTimePrecisionCode(value.precision) == null) {
+            return value.toStringInner()
+        }
+        return Time(value.expandPartialMinFromPrecision(value.precision).time, Precision.SECOND)
+            .toStringInner()
+    }
+
     protected fun toFhirPrecision(precision: Precision): TemporalPrecisionEnum {
         val name =
             when (precision) {
-                Precision.WEEK,
+                Precision.WEEK -> TemporalPrecisionEnum.DAY.name
+                // Zero-filled to seconds, see toTimePrecisionCode
                 Precision.HOUR,
-                Precision.MINUTE -> TemporalPrecisionEnum.DAY.name
+                Precision.MINUTE -> TemporalPrecisionEnum.SECOND.name
                 Precision.MILLISECOND -> TemporalPrecisionEnum.MILLI.name
                 else -> precision.name
             }
