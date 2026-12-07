@@ -1,6 +1,7 @@
 plugins {
     id("cql.kotlin-conventions")
     id("application")
+    id("cql.fhir-package-cache-conventions")
 }
 
 application { mainClass = "org.cqframework.cql.cql2elm.cli.Main" }
