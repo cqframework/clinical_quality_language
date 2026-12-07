@@ -18,6 +18,22 @@
 			<expression>Combine({'a', 'b', 'c'}, '-')</expression>
 			<output>'a-b-c'</output>
 		</test>
+		<test name="CombineWithNulls">
+			<expression>Combine({'a', 'b', 'c', null})</expression>
+			<output>'abc'</output>
+		</test>
+		<test name="CombineWithNullsSepDash">
+			<expression>Combine({'a', null, 'c'}, '-')</expression>
+			<output>'a-c'</output>
+		</test>
+		<test name="CombineNullSeparator">
+			<expression>Combine({'a', 'b', 'c'}, null)</expression>
+			<output>'abc'</output>
+		</test>
+		<test name="CombineAllNulls">
+			<expression>Combine({null as String, null as String})</expression>
+			<output>null</output>
+		</test>
 	</group>
 	<group name="Concatenate">
 		<test name="ConcatenateNullNull">
@@ -260,6 +276,28 @@
 		<test name="SplitEmptyStringEmptySeparator">
 			<expression>Split('', '')</expression>
 			<output>{ '' }</output>
+		</test>
+	</group>
+	<group name="SplitOnMatches">
+		<test name="SplitOnMatchesNull">
+			<expression>SplitOnMatches(null, ',')</expression>
+			<output>null</output>
+		</test>
+		<test name="SplitOnMatchesNotFound">
+			<expression>SplitOnMatches('ABC', ',')</expression>
+			<output>{'ABC'}</output>
+		</test>
+		<test name="SplitOnMatchesNotFoundLength">
+			<expression>Length(SplitOnMatches('ABC', ',')[0])</expression>
+			<output>3</output>
+		</test>
+		<test name="SplitOnMatchesFound">
+			<expression>SplitOnMatches('A,B', ',')</expression>
+			<output>{'A', 'B'}</output>
+		</test>
+		<test name="SplitOnMatchesPattern">
+			<expression>SplitOnMatches('A1B22C', '[0-9]+')</expression>
+			<output>{'A', 'B', 'C'}</output>
 		</test>
 	</group>
 	<group name="StartsWith">
