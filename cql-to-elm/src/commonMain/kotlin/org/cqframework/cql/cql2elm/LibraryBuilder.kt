@@ -276,7 +276,7 @@ class LibraryBuilder(
      * The models reachable through the `requiredModelInfo` of the used models, excluding the used
      * models themselves, in breadth-first order.
      */
-    private fun requiredModelsOfUsedModels(): List<Model> {
+    private fun requiredModelsOfUsedModels(): kotlin.collections.List<Model> {
         // Used models are only ever added, so the count tells whether the cache is current. This
         // is called for every type name written to the ELM that isn't from a used model.
         val cached = requiredModelsCache
@@ -299,7 +299,7 @@ class LibraryBuilder(
         return result
     }
 
-    private var requiredModelsCache: List<Model>? = null
+    private var requiredModelsCache: kotlin.collections.List<Model>? = null
     private var requiredModelsCacheUsedCount = -1
 
     private fun buildUsingDef(
