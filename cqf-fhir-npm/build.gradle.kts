@@ -1,4 +1,7 @@
-plugins { id("cql.fhir-conventions") }
+plugins {
+    id("cql.fhir-conventions")
+    id("cql.fhir-package-cache-conventions")
+}
 
 dependencies {
     implementation(project(":cql-to-elm"))
