@@ -97,6 +97,16 @@ class OperatorSpecConformanceTest : CqlTestBase() {
                     "{ Interval[-2147483648, -2147483647] } | true",
                 "(expand Interval[-2147483648, -2147483647] per 1 '1') = " +
                     "{ -2147483648, -2147483647 } | true",
+                // Time arithmetic wraps past midnight, so an interval that would end after
+                // midnight does not fit, whether it is the first interval or a later one
+                "(expand { Interval[@T20:00, @T23:00] } per 3 hours) = " +
+                    "{ Interval[@T20, @T22] } | true",
+                "(expand { Interval[@T20:00, @T23:59] } per 3 hours) = " +
+                    "{ Interval[@T20, @T22] } | true",
+                "Count(expand { Interval[@T22:00, @T23:30] } per 3 hours) | 0",
+                "(expand { Interval[@T20:00, @T23:59:59.999] } per 1 hour) = " +
+                    "{ Interval[@T20, @T20], Interval[@T21, @T21], Interval[@T22, @T22], " +
+                    "Interval[@T23, @T23] } | true",
                 // The size of the whole Integer range cannot be represented
                 "Size(Interval[-2147483648, 2147483647]) | null",
                 // Truncated division and power that overflow are null
