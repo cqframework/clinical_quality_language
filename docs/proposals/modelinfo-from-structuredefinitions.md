@@ -133,6 +133,23 @@ A class cannot drop an inherited element, so an element with `max = 0` is not re
 
 A profile that caps a list-valued element at 1 still gets a list. The translator would accept a singular element there, since a redeclared `List<T>` may narrow to `T`. But a profile constrains a resource without changing its structure: a retrieve still returns the base resource, whose property is a list. The data access layer can't yet unwrap a list capped at 1, so an expression typed against a singular element would fail at run time. Once it can, the element can be singular.
 
+## Type definitions
+
+There is no separate mode for the base FHIR model. Each StructureDefinition is either a type definition (a specialization: a resource, data type or primitive) or a profile (a constraint), and the rules follow from which it is. FHIR core is a package of type definitions and profiles. An IG that defines resources of its own gets classes for them alongside its profiles.
+
+- **Classes.** Every type definition and profile gets a class, FHIR's own profiles (`vitalsigns`, `bp`, `ShareableLibrary`) included. Extensions and logical models get none. A class with no `baseDefinition` (`Element`, `Resource`) derives from `System.Any`.
+- **Names.** A class is named for its StructureDefinition's name if that is an identifier (`string`, `USCorePatientProfile`). Otherwise the name's words are joined in upper camel case (`observation-bp` gives `ObservationBp`). Where two names give the same class name, as R4's five profiles called "Example Lipid Profile" do, each takes its id. The label is the title, else the name.
+- **Elements.** A type definition has the elements it defines (`base.path` is its own path), not those it inherits. A profile restates the elements of the type it constrains, as before.
+- **Primitives.** A primitive's `value` has the CQL type of the primitive it specializes, so `positiveInt.value` is a `System.Integer`, though R4's snapshot types it as a string. An element of a type definition with a FHIRPath type has the FHIR type it has in instances (`Extension.url` is a `uri`), except an element's own id. `Resource.id` is an `id`, which R4's snapshot gets wrong.
+- **Enums.** A `code` element of a type definition with a required binding gets an enum class named for the binding (`AdministrativeGender`, `Messageheader_Response_Request`). It derives from `Element` and has a `value` string.
+- **Retrievable.** A resource is retrievable unless it is abstract. `Resource` itself is the exception, since `[Resource]` retrieves every resource. Settings override.
+- **Conversions.** The model declares the FHIRHelpers conversions the published FHIR models declare, a fixed table, for the types it defines, then `ToString` for each enum class. A model that defines none of those types, such as an IG with resources of its own, declares no conversions, and its enums are read through `value`.
+- **Contexts.** A package that defines resources takes a context from each CompartmentDefinition whose resource it defines. There is one per code: R4 also ships an example Device compartment. Each resource gets its relationships to those contexts. A relationship's key is the element the compartment's search parameter searches (`subject`, `agent.who`). The patient class and birth date come from the settings, else from the Patient context, with `.value` when the birth date is one of the model's own primitives.
+- **Target.** A profile's class has the type it constrains as its target, so a retrieve of `ObservationBp` asks for an Observation. This includes SimpleQuantity, so `FHIR.SimpleQuantity { ... }` is written as a Quantity in ELM. That is the one ELM difference from the published model across the libraries tested.
+- **Metadata.** With `includeMetadata`, elements carry their short description, definition, comment and binding, and the invariants their definition declares. Resources carry a search for each SearchParameter, with its path for the resource, typed by the parameter's type or targets. Experimental and composite parameters, and those whose expression does not start from the resource, give none.
+- **Labels.** The translator resolves type names through labels, so a configured label that names another class, or that another class has, is ignored with a warning. The Using CQL IG 2.0.0 settings for FHIR label CommunicationRequest `AllergyIntolerance`, which sent `[AllergyIntolerance]` to the wrong class. The 3.0.0 settings fix this and the primary code paths.
+- **Target URL.** A `targetUrl` equal to the model's own url is dropped. Otherwise the translator would rewrite each `using` of the model to it, without a version.
+
 ## Common library
 
 Every generated model comes with a generated CQL library of fluent functions, one per extension the IG defines. Derived classes carry no extension elements, so these functions are how an author reaches race, ethnicity or birth sex: `Patient.race()`.
@@ -231,11 +248,11 @@ Each phase lands as its own PR. The first one is checked against the model infos
 3. **Common library, then provider and CLI**, in two PRs.
    - First, `CommonLibraryBuilder` in `modelinfo-fhir`. Test: build the US Core and QI-Core Common libraries, compile them, and compile `Patient.race().ombCategory` against the generated US Core. Compare them with us-cql-ig's `USCoreCommon` and `QICoreCommon`, listing every difference with its reason.
    - Then `StructureDefinitionModelInfoProvider` with snapshot filling, its library source provider, and the CLI command. Test: compile us-cql-ig's `USCoreCommon`, `USCoreElements`, `USCoreTests`, `QICoreCommon` and `QICoreCommonTests` against generated US Core 6.1.0 and QI-Core 6.0.0.
-4. **Profile-informed mode.** Extension classes, slice and extension elements with `target` maps, CQL primitives, and the `cqf-notDoneValueSet` choice.
-   - Test: compare with the bundled flattened `uscore-modelinfo-6.1.0.xml`.
-   - Test: compile the QICore and US Core test libraries in `cql-to-elm`, which are written against the flattened models, with generated models in place of the bundled ones.
-5. **Base FHIR model and other versions.** Generate the FHIR model itself from the core package, including primitive conversions, enum classes for required bindings and context info. Then support R5 and later.
-   - Test: compare with the Using CQL IG's `fhir-modelinfo-4.0.1.xml`.
+4. **Profile-informed mode (on hold).** Profile-informed authoring flattens the hierarchy, which prevents reuse, and it makes difficulties for the translator. CQL 2.0 offers better ways to get the same result, so this phase is deferred and phase 5 comes next.
+   - The planned scope was extension classes, slice and extension elements with `target` maps, CQL primitives, and the `cqf-notDoneValueSet` choice.
+5. **Base FHIR model and other versions**, in two PRs.
+   - First, the type definition rules (see [Type definitions](#type-definitions)), so the builder builds the FHIR model from the core package, with metadata when asked. Test: compare FHIR 4.0.1 built from `hl7.fhir.r4.core` with the Using CQL IG 3.0.0 CI build's model, and with metadata against the translator's bundled model, listing every difference with its reason. Then translate FHIRHelpers, FHIRCommon, their tests and CumulativeMedicationDuration against both models, and require the same ELM.
+   - Then provider and CLI support for core packages, R5 and later, and a generated FHIRHelpers for each version, checked against the published FHIRHelpers 4.0.1.
    - After this phase, cqf-tooling's generator can be retired.
 
 ## Decisions
@@ -247,7 +264,9 @@ Each phase lands as its own PR. The first one is checked against the model infos
 - **Common library.** The generator always produces a `<modelName>Common` library. As with the model, a Common library published in the package is used instead. At first, generated libraries are compared with the published `USCoreCommon` and `QICoreCommon` to find gaps and further automation.
 - **Published models.** The provider uses a model or Common library the package publishes, unless `usePublished` is false. The CLI generates unless given `--use-published`. A published flattened model cannot stand in for a derived one, so tests and tools that need the derived model turn it off.
 - **Extension classes.** Derived models emit no classes for extension definitions. Nothing in a Derived model is typed by one, and the Common library works on `FHIR.Extension`. A complex extension's function returns a tuple with an element per sub-extension, as the published `USCoreCommon` does, e.g. `Patient.race().ombCategory`. Profile-informed models emit extension classes and use them as element types.
-- **FHIR base model.** This tooling generates the base FHIR model in phase 5. It replaces cqf-tooling's model info generation entirely, and builds model infos for future versions of base FHIR and of the IGs.
+- **FHIR base model.** This tooling generates the base FHIR model in phase 5, by the same rules as any package. There is no separate mode: type definitions and profiles alike, and FHIR's own profiles get classes. It replaces cqf-tooling's model info generation entirely, and builds model infos for future versions of base FHIR and of the IGs.
+- **Profile-informed mode.** On hold. It flattens the hierarchy, which prevents reuse, and complicates the translator. CQL 2.0 offers better ways to the same result.
+- **Reference FHIR model.** Generated FHIR models are compared with the Using CQL IG 3.0.0 CI build's model and settings, which correct 2.0.0's labels and primary code paths, until 3.0.0 is published.
 
 ## Sources
 
