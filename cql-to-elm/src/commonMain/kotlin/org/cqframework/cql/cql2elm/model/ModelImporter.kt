@@ -57,6 +57,9 @@ class ModelImporter(val modelInfo: ModelInfo, val modelManager: ModelManager?) {
     val contexts: MutableList<ModelContext> = ArrayList()
     private var defaultContext: ModelContext? = null
 
+    /** The models listed in this model's `requiredModelInfo`, in declaration order. */
+    val requiredModels: MutableList<Model> = ArrayList()
+
     init {
         if (modelManager != null) {
             // Import required models
@@ -70,6 +73,7 @@ class ModelImporter(val modelInfo: ModelInfo, val modelManager: ModelManager?) {
                         )
                     )
                 modelIndex[requiredModel.name!!] = model
+                requiredModels.add(model)
             }
 
             // Ensure System model is registered

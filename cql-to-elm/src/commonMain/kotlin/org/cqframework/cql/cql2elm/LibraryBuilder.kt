@@ -242,11 +242,65 @@ class LibraryBuilder(
         }
     }
 
-    private fun loadConversionMap(model: Model?) {
-        for (conversion in model!!.getConversions()) {
+    /** Models whose conversions have already been added to the conversion map. */
+    private val modelsWithConversionsLoaded: MutableSet<String> = HashSet()
+
+    /**
+     * Adds the conversions of [model] to the conversion map, along with those of every model it
+     * requires, transitively. A layered model such as US Quality Core declares no conversions of
+     * its own; its FHIR-typed elements rely on the conversions of the FHIR model it requires, so
+     * those must be available even when the library does not name FHIR in a `using`. Each model's
+     * conversions are added once, however many times it is reached.
+     */
+    private fun loadConversionMap(model: Model) {
+        if (!modelsWithConversionsLoaded.add(modelKey(model))) {
+            return
+        }
+        for (conversion in model.getConversions()) {
             conversionMap.add(conversion)
         }
+        for (requiredModel in model.requiredModels) {
+            loadConversionMap(requiredModel)
+        }
     }
+
+    /**
+     * Identifies a model by url, name and version. The model manager caches models by path, so the
+     * same model can be reached as more than one instance, e.g. through a `using` and through a
+     * `requiredModelInfo` that names its url.
+     */
+    private fun modelKey(model: Model): String =
+        "${model.modelInfo.url}|${model.modelInfo.name}|${model.modelInfo.version}"
+
+    /**
+     * The models reachable through the `requiredModelInfo` of the used models, excluding the used
+     * models themselves, in breadth-first order.
+     */
+    private fun requiredModelsOfUsedModels(): List<Model> {
+        // Used models are only ever added, so the count tells whether the cache is current. This
+        // is called for every type name written to the ELM that isn't from a used model.
+        val cached = requiredModelsCache
+        if (cached != null && requiredModelsCacheUsedCount == models.size) {
+            return cached
+        }
+        val used = models.values.filterNotNull()
+        val visited = used.map { modelKey(it) }.toHashSet()
+        val result = ArrayList<Model>()
+        val queue = ArrayDeque(used.flatMap { it.requiredModels })
+        while (queue.isNotEmpty()) {
+            val model = queue.removeFirst()
+            if (visited.add(modelKey(model))) {
+                result.add(model)
+                queue.addAll(model.requiredModels)
+            }
+        }
+        requiredModelsCache = result
+        requiredModelsCacheUsedCount = models.size
+        return result
+    }
+
+    private var requiredModelsCache: List<Model>? = null
+    private var requiredModelsCacheUsedCount = -1
 
     private fun buildUsingDef(
         modelIdentifier: ModelIdentifier,
@@ -292,6 +346,22 @@ class LibraryBuilder(
                         "Label $label is ambiguous between ${(result as ClassType).label} and ${modelResult.label}."
                     }
                     result = modelResult
+                }
+            }
+
+            // Fall back to the models the used models require, so that a label defined in, e.g.,
+            // US Core resolves in a library that only says `using USQualityCore`. These are only
+            // searched when no used model defines the label, so a label that resolved before
+            // can't become ambiguous.
+            if (result == null) {
+                for (model in requiredModelsOfUsedModels()) {
+                    val modelResult: ClassType? = model.resolveLabel(label)
+                    if (modelResult != null) {
+                        require(result == null) {
+                            "Label $label is ambiguous between ${(result as ClassType).label} and ${modelResult.label}."
+                        }
+                        result = modelResult
+                    }
                 }
             }
         } else {
@@ -441,6 +511,16 @@ class LibraryBuilder(
     @JsExport.Ignore
     fun getModel(modelName: String): Model {
         val usingDef = resolveUsingRef(modelName)
+        if (usingDef == null) {
+            // A model required by a used model, e.g. USCore for a library that says only `using
+            // USQualityCore`. Types and labels from it can reach the library through the used
+            // model's classes, so it has to resolve here even though the library never names it.
+            val requiredModel =
+                requiredModelsOfUsedModels().firstOrNull { it.modelInfo.name == modelName }
+            if (requiredModel != null) {
+                return requiredModel
+            }
+        }
         if (usingDef == null && modelName == "FHIR") {
             // Special case for FHIR-derived models that include FHIR Helpers
             return modelManager.resolveModelByUri("http://hl7.org/fhir")
