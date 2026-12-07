@@ -84,7 +84,9 @@ The input is an IG's NPM package plus the packages it depends on. `cqf-fhir-npm`
 | `patientClassName` | settings, else the included profile of Patient | `Patient` |
 | `requiredModelInfo` | one per dependency IG that contributes a base type (see Layering) | `FHIR 4.0.1`, `USCore 6.1.0-derived` |
 
-If the package contains a prebuilt `Library/<Name>-ModelInfo`, it is always used instead of generating one. An IG that publishes its own model keeps full control.
+By default, a prebuilt `Library/<Name>-ModelInfo` in the package is used instead of generating one, so an IG that publishes its own model keeps full control. Turning off the provider's `usePublished` flag generates the model anyway, and the CLI generates unless given `--use-published`. QI-Core 6.0.0 is the case for this: it publishes its flattened model, which us-cql-ig's derived QI-Core libraries cannot compile against.
+
+Settings and prebuilt resources are read only from a package's own `package` folder, never from `example`. The Using CQL IG 2.0.0 ships settings for QI-Core 7.0.0 as an example, which would otherwise rename QI-Core 6.0.0's model.
 
 ## Snapshot vs differential
 
@@ -104,6 +106,7 @@ The builder reads snapshots. By default it restates every element of each profil
   Type here means the element type after cardinality, choice narrowing and `type.profile` are applied. The translator inherits the other elements through `baseType`. The model is smaller and compiles the same. `emitChangedOnly` is a `cql-modelinfosettings` parameter next to `flatten` and `useCqlPrimitives`, to be proposed to the Using CQL IG.
 - **Check.** An element that redeclares an inherited one, whether restated or changed, must be a subtype of the inherited type. `ClassType` already enforces this and throws `InvalidRedeclarationException`. A bad profile therefore fails at build time, not in an author's library.
 - **Differential-only packages.** The JVM provider fills in a missing snapshot with HAPI's `ProfileUtilities.generateSnapshot`, using the dependency packages it has already loaded. The core builder never sees a differential.
+- **Runtime dependencies.** Snapshot generation needs `commons-collections4` at runtime. HAPI's package cache needs `jackson-databind` whenever `~/.fhir/fhir-settings.json` exists, as it does for IG Publisher users. Both are now declared; before, the existing `NpmPackageManagerTests` failed on any machine with that settings file.
 
 ## Mapping rules
 
@@ -152,6 +155,8 @@ The library is delivered three ways:
 
 As with the model, a Common library published in the package is used instead of generating one. The generator must still be able to produce a Common library for every model, even though it won't always be used. During initial development, generated libraries are compared with the published ones, such as us-cql-ig's `USCoreCommon` and `QICoreCommon`. The comparison shows gaps in the generator and what else could be automated.
 
+Libraries that include a Common library without a version must be compiled in their own namespace. us-cql-ig's `QICoreCommonTests` says `include QICoreCommon`. Compiled in `hl7.fhir.us.cql`, it gets us-cql-ig's library; compiled outside any namespace, it gets the generated QI-Core Common library. The provider registers each IG's package id and canonical as a namespace, unless one is already registered.
+
 ## Layering
 
 A model requires exactly the models that own its base types, found by canonical URL. US Quality Core's profiles derive from US Core's and FHIR's, so it requires both.
@@ -167,6 +172,8 @@ A model requires exactly the models that own its base types, found by canonical 
 5. Each model that supplied a type becomes a `requiredModelInfo` entry with name, url and version. Types are written qualified, e.g. `baseType="USCore.PatientProfile"`.
 
 The translator allows one version of a model per library. Suppose two dependencies require different versions of US Core. The builder fails and names both paths, instead of the late conflict the language server logs today.
+
+Layering follows the packages that are loaded. US Core 6.1.0's QuestionnaireResponse profile is based on SDC's, so the generated US Core requires `StructuredDataCapture 3.0.0`. SDC's package must then be available wherever a library using US Core is compiled.
 
 ## Translator changes
 
@@ -201,6 +208,14 @@ The builder is a pure multiplatform module with no HAPI dependency, so the JS an
 
 The builder resolves classes from other models through a small resolver interface. The provider backs that interface with `ModelManager`, so the builder never parses another model's XML. The generated Kotlin `ModelInfo` classes already serialize to XML and JSON, so the CLI needs no new writer.
 
+The CLI writes a model and its Common library from an IG's package:
+
+```
+cql-to-elm-cli modelinfo --ig hl7.fhir.us.core#6.1.0 --package hl7.fhir.us.cql#2.0.0 --output out
+```
+
+`--ig` and `--package` take `id#version` from the package cache, or a package folder. `--settings` takes a `cql-modelinfosettings` Parameters file. The IG's dependencies come from the cache. The CLI writes indented `<Model>-ModelInfo.xml` and `<Model>Common.cql`, and prints warnings to stderr.
+
 The new module replaces cqf-tooling's generator for every model, including base FHIR once phase 5 lands. In the meantime, cqf-tooling can call the CLI or depend on the module.
 
 ## Phases
@@ -230,7 +245,8 @@ Each phase lands as its own PR. The first one is checked against the model infos
 - **Version.** The model's version is taken as given from the settings. If the settings don't give one, it comes from the configuration extensions, and failing that from the package version. No `-derived` suffix is added.
 - **Extensions in Derived mode.** Classes have no extension elements. Each model carries a generated Common library whose fluent functions reach extensions.
 - **Common library.** The generator always produces a `<modelName>Common` library. As with the model, a Common library published in the package is used instead. At first, generated libraries are compared with the published `USCoreCommon` and `QICoreCommon` to find gaps and further automation.
-- **Extension classes.** Derived models emit no classes for extension definitions. Nothing in a Derived model is typed by one, and the Common library works on `FHIR.Extension`. A complex extension's function returns `FHIR.Extension`, with a fluent accessor per sub-extension, e.g. `Patient.race().ombCategory()`. An accessor can be called on any extension, but it only matches a sub-extension with the same relative url. Profile-informed models emit extension classes and use them as element types.
+- **Published models.** The provider uses a model or Common library the package publishes, unless `usePublished` is false. The CLI generates unless given `--use-published`. A published flattened model cannot stand in for a derived one, so tests and tools that need the derived model turn it off.
+- **Extension classes.** Derived models emit no classes for extension definitions. Nothing in a Derived model is typed by one, and the Common library works on `FHIR.Extension`. A complex extension's function returns a tuple with an element per sub-extension, as the published `USCoreCommon` does, e.g. `Patient.race().ombCategory`. Profile-informed models emit extension classes and use them as element types.
 - **FHIR base model.** This tooling generates the base FHIR model in phase 5. It replaces cqf-tooling's model info generation entirely, and builds model infos for future versions of base FHIR and of the IGs.
 
 ## Sources
