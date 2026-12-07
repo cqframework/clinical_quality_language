@@ -36,13 +36,13 @@ object TruncatedDivideEvaluator {
                 return null
             }
 
-            return (left.value / right.value).toCqlInteger()
+            return CheckedArithmetic.divide(left.value, right.value)?.toCqlInteger()
         } else if (left is Long && right is Long) {
             if (right.value == 0L) {
                 return null
             }
 
-            return (left.value / right.value).toCqlLong()
+            return CheckedArithmetic.divide(left.value, right.value)?.toCqlLong()
         } else if (left is Decimal && right is Decimal) {
             if (
                 EqualEvaluator.equal(right, BigDecimal("0.0").toCqlDecimal(), state)?.value == true
