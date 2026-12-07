@@ -1,0 +1,73 @@
+# Generated QICoreCommon 6.0.0 vs us-cql-ig's hand-written QICoreCommon 2.0.0.
+# Functions are matched by the extension url they read and the type they take; a generated
+# function on a FHIR type covers a published one on a type that derives from it.
+# doNotPerformReason and notDoneReason match in name and result type.
+# One expected difference per line; blank lines and lines starting with # are ignored.
+
+# The published library names functions for the profile they are written for (recorded on
+# Procedure, reasonRefused on ServiceNotRequested); the generated ones take the type the
+# extension's context names (Resource, so DomainResource) and are named after the extension.
+[name] published reasonRefused(QICore.ServiceNotRequested), generated doNotPerformReason(FHIR.DomainResource)
+[name] published recorded(QICore.CommunicationNotDone), generated notDoneRecorded(FHIR.DomainResource)
+[name] published recorded(QICore.MedicationAdministrationNotDone), generated notDoneRecorded(FHIR.DomainResource)
+[name] published recorded(QICore.MedicationDispenseDeclined), generated notDoneRecorded(FHIR.DomainResource)
+[name] published recorded(QICore.Procedure), generated notDoneRecorded(FHIR.DomainResource)
+
+# The published toActivityExtent reads qicore-notDoneValueSet and converts the canonical to a
+# ValueSet; the generated function returns the value as it is.
+[name] published toActivityExtent(FHIR.CodeableConcept), generated notDoneValueSet(FHIR.CodeableConcept)
+[result type] notDoneValueSet(FHIR.CodeableConcept): published choice<FHIR.CodeableConcept,System.ValueSet>, generated FHIR.canonical
+
+# Extensions QI-Core uses but doesn't define are hand-written in the published library.
+[other extension] doNotPerform(QICore.DeviceNotRequested): http://hl7.org/fhir/5.0/StructureDefinition/extension-DeviceRequest.doNotPerform
+
+# Functions that read no extension, or read profile elements: out of scope for generation.
+[hand-written] abatement(QICore.FamilyMemberHistory.Condition)
+[hand-written] actual(list<FHIR.AdverseEvent>)
+[hand-written] ccn(FHIR.Organization)
+[hand-written] ccn(FHIR.Organization, System.Date)
+[hand-written] ccn(list<FHIR.Identifier>)
+[hand-written] ccn(list<FHIR.Identifier>, System.Date)
+[hand-written] ccnIdentifier(list<FHIR.Identifier>)
+[hand-written] ccnIdentifier(list<FHIR.Identifier>, System.Date)
+[hand-written] code(QICore.DeviceNotRequested)
+[hand-written] code(QICore.ObservationCancelled)
+[hand-written] code(QICore.ProcedureNotDone)
+[hand-written] code(QICore.ServiceNotRequested)
+[hand-written] code(QICore.TaskRejected)
+[hand-written] daysInPeriod(interval<System.DateTime>)
+[hand-written] ein(FHIR.Organization)
+[hand-written] ein(FHIR.Organization, System.Date)
+[hand-written] ein(FHIR.Practitioner)
+[hand-written] ein(FHIR.Practitioner, System.Date)
+[hand-written] ein(list<FHIR.Identifier>)
+[hand-written] ein(list<FHIR.Identifier>, System.Date)
+[hand-written] einIdentifier(list<FHIR.Identifier>)
+[hand-written] einIdentifier(list<FHIR.Identifier>, System.Date)
+[hand-written] getId(System.String)
+[hand-written] isActual(FHIR.AdverseEvent)
+[hand-written] isPotential(FHIR.AdverseEvent)
+[hand-written] medication(QICore.MedicationAdministrationNotDone)
+[hand-written] medication(QICore.MedicationDispenseDeclined)
+[hand-written] medication(QICore.MedicationNotRequested)
+[hand-written] npi(FHIR.Practitioner)
+[hand-written] npi(FHIR.Practitioner, System.Date)
+[hand-written] npi(list<FHIR.Identifier>)
+[hand-written] npi(list<FHIR.Identifier>, System.Date)
+[hand-written] npiIdentifier(list<FHIR.Identifier>)
+[hand-written] npiIdentifier(list<FHIR.Identifier>, System.Date)
+[hand-written] potential(list<FHIR.AdverseEvent>)
+[hand-written] severity(QICore.FamilyMemberHistory.Condition)
+[hand-written] toDayNumbers(interval<System.DateTime>)
+[hand-written] toValueSet(FHIR.canonical)
+[hand-written] topic(QICore.CommunicationNotDone)
+[hand-written] vaccineCode(QICore.ImmunizationNotDone)
+
+# Extensions the published library has no function for. The keyElement contexts are
+# ElementDefinition: a tooling extension on QI-Core's own profiles.
+[only generated] diagnosisPresentOnAdmission(FHIR.Encounter.Diagnosis)
+[only generated] isElective(FHIR.ServiceRequest)
+[only generated] keyElement(FHIR.ElementDefinition)
+[only generated] keyElement(FHIR.ElementDefinition.Type)
+[only generated] keyElement(FHIR.canonical)
+[only generated] serviceRequestAppropriatenessScore(FHIR.ServiceRequest)
