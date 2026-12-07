@@ -39,13 +39,13 @@ object TruncatedDivideEvaluator {
                 return null
             }
 
-            return (left.value / right.value).toCqlInteger()
+            return CheckedArithmetic.divide(left.value, right.value)?.toCqlInteger()
         } else if (left is Long && right is Long) {
             if (right.value == 0L) {
                 return null
             }
 
-            return (left.value / right.value).toCqlLong()
+            return CheckedArithmetic.divide(left.value, right.value)?.toCqlLong()
         } else if (left is Decimal && right is Decimal) {
             if (
                 EqualEvaluator.equal(right, BigDecimal("0.0").toCqlDecimal(), state)?.value == true
@@ -67,15 +67,9 @@ object TruncatedDivideEvaluator {
             }
             return divideQuantities(left, right, state)
         } else if (left is Interval && right is Interval) {
-            val leftInterval = left
-            val rightInterval = right
-
-            return Interval(
-                div(leftInterval.start, rightInterval.start, state),
-                true,
-                div(leftInterval.end, rightInterval.end, state),
-                true,
-            )
+            return UncertaintyArithmetic.combineDivision(left, right, state) { l, r ->
+                div(l, r, state)
+            }
         }
 
         throw InvalidOperatorArgument(

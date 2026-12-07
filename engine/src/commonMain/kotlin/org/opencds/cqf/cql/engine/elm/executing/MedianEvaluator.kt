@@ -53,15 +53,11 @@ object MedianEvaluator {
                 return values[values.size / 2]
             } else {
                 if (values[0] is Integer) { // size of list is even
-                    return TruncatedDivideEvaluator.div(
-                        AddEvaluator.add(
-                            values[values.size / 2],
-                            values[(values.size / 2) - 1],
-                            state,
-                        ),
-                        (2).toCqlInteger(),
-                        state,
-                    )
+                    // Add the two middle values as Longs so the sum cannot overflow. Their
+                    // truncated mean always fits in an Integer.
+                    val upper = (values[values.size / 2] as Integer).value.toLong()
+                    val lower = (values[(values.size / 2) - 1] as Integer).value.toLong()
+                    return ((upper + lower) / 2L).toInt().toCqlInteger()
                 } else if (values[0] is Decimal || values[0] is Quantity) {
                     return DivideEvaluator.divide(
                         AddEvaluator.add(
