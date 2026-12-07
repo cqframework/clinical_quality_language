@@ -117,9 +117,9 @@ The rules are the Using CQL IG's Derived ModelInfo rules. The cqf-tooling specia
 | `retrievable` | `kind = resource` and not abstract, unless `cqf-modelInfo-isRetrievable` says otherwise | none |
 | Class `target` | `sd.type`, always emitted | USQualityCore omits it when the name equals the type |
 | `baseType` | the class built for `sd.baseDefinition`, in whichever model owns it | resolved by canonical, not a hard-coded URL-to-model map |
-| `primaryCodePath` | `cqf-modelInfo-primaryCodePath`, else the base class's | the ~100-entry per-IG maps go away |
+| `primaryCodePath` | the settings, then `cqf-modelInfo-primaryCodePath`, else the base class's; a path whose first step names no element of the class is ignored, with a warning | the ~100-entry per-IG maps go away; a profile no longer ends up with none, which the translator doesn't inherit, so it couldn't be retrieved by code |
 | Element `name` | last path segment, `[x]` removed | none |
-| Element type | `type.code`, or the class of `type.profile`; several types give a `ChoiceTypeSpecifier`; max > 1 gives a `ListTypeSpecifier` | none |
+| Element type | `type.code`, or the class of `type.profile`; several types give a `ChoiceTypeSpecifier`; the element it profiles decides list-ness, so `base.max` > 1 gives a `ListTypeSpecifier` even when the profile caps it at 1 (see below) | uses the profile's `max`, so published models declare some list elements singular, e.g. US Core's `Coverage.payor` |
 | BackboneElement classes | named `<Class>.<Path>`, e.g. `USCore.BloodPressureProfile.Component` | named by resource path, so two profiles of one resource clash; per-profile names are required |
 | Required `code` bindings | the FHIR model's existing enum class, e.g. `FHIR.AdministrativeGender` | new classes written into the FHIR namespace |
 | `contentReference` | the class of the referenced path in the same profile, at any depth | only one level deep |
@@ -127,6 +127,8 @@ The rules are the Using CQL IG's Derived ModelInfo rules. The cqf-tooling specia
 | Slices and extension elements | not emitted in Derived mode; extensions are reached through the Common library, and Profile-informed mode adds slices later | none |
 
 A class cannot drop an inherited element, so an element with `max = 0` is not removed. It is recorded with `prohibited="true"`, which the translator already reads.
+
+A profile that caps a list-valued element at 1 still gets a list. The translator would accept a singular element there, since a redeclared `List<T>` may narrow to `T`. But a profile constrains a resource without changing its structure: a retrieve still returns the base resource, whose property is a list. The data access layer can't yet unwrap a list capped at 1, so an expression typed against a singular element would fail at run time. Once it can, the element can be singular.
 
 ## Common library
 
@@ -209,7 +211,7 @@ Each phase lands as its own PR. The first one is checked against the model infos
    - Test: with only `using USQualityCore`, `Patient.active = true` compiles against the published 0.5.0 and 6.1.0-derived files.
 2. **Builder core.** The SD views and the Derived rules in `modelinfo-fhir`, including `emitChangedOnly`.
    - Test: build US Core 6.1.0 and US Quality Core 0.5.0 from their packages and compare them with the published files, class by class.
-   - With the default settings, the only expected differences are per-profile backbone names, a class `target` that is always present, and no extension classes.
+   - Every difference is listed with its reason in an expected-differences file: per-profile backbone names, a class `target` that is always present, no extension or slice classes, `primaryCodePath` from the settings or the base class, list elements kept as lists where a profile caps them at 1, and elements the published models are missing.
    - With `emitChangedOnly`, every class must resolve through `ModelManager` to the same elements, inherited ones included.
 3. **Provider, Common library and CLI.** `StructureDefinitionModelInfoProvider` with snapshot filling, `CommonLibraryBuilder` and its library source provider, and the CLI command.
    - Test: compile the QICore and US Core test libraries in `cql-to-elm` with generated models in place of the bundled ones.
