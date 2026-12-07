@@ -191,7 +191,7 @@ internal class CommonLibraryRulesTests {
 
     private class SubExtension(val name: String, val max: String, val valueTypes: List<String>)
 
-    @Suppress("LongParameterList")
+    @Suppress("LongParameterList", "LongMethod")
     private fun extension(
         id: String,
         name: String = "Test${id.replaceFirstChar { it.uppercaseChar() }}Extension",
