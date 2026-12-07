@@ -76,9 +76,9 @@ object SubtractEvaluator {
 
         // -(Integer, Integer)
         if (left is Integer && right is Integer) {
-            return (left.value - right.value).toCqlInteger()
+            return CheckedArithmetic.subtract(left.value, right.value)?.toCqlInteger()
         } else if (left is Long && right is Long) {
-            return (left.value - right.value).toCqlLong()
+            return CheckedArithmetic.subtract(left.value, right.value)?.toCqlLong()
         } else if (left is Decimal && right is Decimal) {
             return left.value.subtract(right.value).toCqlDecimal()
         } else if (left is Quantity && right is Quantity) {
@@ -138,14 +138,9 @@ object SubtractEvaluator {
                 )
             }
         } else if (left is Interval && right is Interval) {
-            // Uncertainties: a value in [a, b] minus a value in [c, d] is anywhere in [a - d, b -
-            // c]
-            return Interval(
-                subtract(left.start, right.end, state),
-                true,
-                subtract(left.end, right.start, state),
-                true,
-            )
+            return UncertaintyArithmetic.combine(left, right, state) { l, r ->
+                subtract(l, r, state)
+            }
         }
 
         throw InvalidOperatorArgument(
