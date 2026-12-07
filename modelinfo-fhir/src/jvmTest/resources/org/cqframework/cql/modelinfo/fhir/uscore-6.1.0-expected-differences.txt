@@ -1,0 +1,96 @@
+# Generated US Core 6.1.0 vs us-cql-ig's published USCore 6.1.0-derived (built by cqf-tooling).
+# One expected difference per line; blank lines and lines starting with # are ignored.
+
+# A class's target is always written. cqf-tooling omits it when the class name equals the type.
+[target] AllergyIntolerance: published null, generated AllergyIntolerance
+[target] CareTeam: published null, generated CareTeam
+[target] Location: published null, generated Location
+[target] Provenance: published null, generated Provenance
+
+# primaryCodePath: the translator does not inherit it, so a profile with none in the published
+# model cannot be retrieved by code. The generator writes the setting, else the base class's.
+# Goal: the settings say category; cqf-tooling's own map says description.
+[primaryCodePath] BMIProfile: published null, generated code
+[primaryCodePath] BloodPressureProfile: published null, generated code
+[primaryCodePath] BodyHeightProfile: published null, generated code
+[primaryCodePath] BodyTemperatureProfile: published null, generated code
+[primaryCodePath] BodyWeightProfile: published null, generated code
+[primaryCodePath] CarePlanProfile: published null, generated category
+[primaryCodePath] DocumentReferenceProfile: published type, generated null
+[primaryCodePath] GoalProfile: published description, generated category
+[primaryCodePath] HeadCircumferenceProfile: published null, generated code
+[primaryCodePath] HeartRateProfile: published null, generated code
+[primaryCodePath] ObservationPregnancyIntentProfile: published null, generated code
+[primaryCodePath] ObservationPregnancyStatusProfile: published null, generated code
+[primaryCodePath] ObservationSexualOrientationProfile: published null, generated code
+[primaryCodePath] OrganizationProfile: published type, generated null
+[primaryCodePath] PediatricBMIforAgeObservationProfile: published null, generated code
+[primaryCodePath] PediatricHeadOccipitalFrontalCircumferencePercentileProfile: published null, generated code
+[primaryCodePath] PediatricWeightForHeightObservationProfile: published null, generated code
+[primaryCodePath] PulseOximetryProfile: published null, generated code
+[primaryCodePath] RespiratoryRateProfile: published null, generated code
+[primaryCodePath] SmokingStatusProfile: published null, generated code
+
+# us-cql-ig's settings give primaryCodePath 'code' for profiles whose resource has no code element.
+# The generator ignores those, falls back to the base class's, and warns.
+[warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-documentreference: DocumentReferenceProfile has no element 'code'
+[warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-location: Location has no element 'code'; using 'type' from FHIR.Location
+[warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-organization: OrganizationProfile has no element 'code'
+[warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient: PatientProfile has no element 'code'
+[warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-practitioner: PractitionerProfile has no element 'code'
+[warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-provenance: Provenance has no element 'code'
+[warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-questionnaireresponse: QuestionnaireResponseProfile has no element 'code'
+[warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-relatedperson: RelatedPersonProfile has no element 'code'; using 'relationship' from FHIR.RelatedPerson
+
+# Backbone classes are named per profile. A profile of a profile (e.g. Blood Pressure of Vital Signs)
+# gets backbone classes that derive from its base profile's, not from FHIR's.
+[baseType] Observation.Component: published FHIR.Observation.Component, generated USCore.Observation.Component
+[baseType] Observation.ReferenceRange: published FHIR.Observation.ReferenceRange, generated USCore.Observation.ReferenceRange
+
+# A profile that caps a list-valued element at 1 doesn't make it singular: the data a retrieve
+# returns is still the base resource, whose property is a list, and the data access layer can't
+# yet unwrap it, so a singular element fails at run time. The element keeps the base element's
+# list-ness. cqf-tooling used the profile's max, so the published model declares these singular.
+[element type] CareTeam.Participant: role: published FHIR.CodeableConcept, generated List<FHIR.CodeableConcept>
+[element type] CoverageProfile: payor: published FHIR.Reference, generated List<FHIR.Reference>
+[element type] DocumentReference.Context: encounter: published FHIR.Reference, generated List<FHIR.Reference>
+[element type] ImplantableDeviceProfile: udiCarrier: published USCore.Device.UdiCarrier, generated List<USCore.Device.UdiCarrier>
+
+# Derived models have no classes for extension definitions; extensions are reached through the
+# model's Common library.
+[extension class] BirthSexExtension:
+[extension class] EthnicityExtension:
+[extension class] GenderIdentityExtension:
+[extension class] RaceExtension:
+[extension class] SexExtension:
+[extension class] TribalAffiliationExtension:
+
+# Derived models do not emit slices, as classes or as elements.
+[element only published] Coverage.Class: group
+[element only published] Coverage.Class: plan
+[element only published] Provenance.Agent: ProvenanceAuthor
+[element only published] Provenance.Agent: ProvenanceTransmitter
+[only published] Observation.Component.Concentration:
+[only published] Observation.Component.FlowRate:
+[only published] Provenance.Agent.ProvenanceAuthor:
+[only published] Provenance.Agent.ProvenanceTransmitter:
+[slice class] Coverage.Class.group:
+[slice class] Coverage.Class.plan:
+[slice class] Observation.Component.diastolic:
+[slice class] Observation.Component.industry:
+[slice class] Observation.Component.systolic:
+
+# The published QuestionnaireResponseProfile has no elements and no backbone classes.
+[element only generated] QuestionnaireResponseProfile: author
+[element only generated] QuestionnaireResponseProfile: authored
+[element only generated] QuestionnaireResponseProfile: basedOn
+[element only generated] QuestionnaireResponseProfile: encounter
+[element only generated] QuestionnaireResponseProfile: identifier
+[element only generated] QuestionnaireResponseProfile: item
+[element only generated] QuestionnaireResponseProfile: partOf
+[element only generated] QuestionnaireResponseProfile: questionnaire
+[element only generated] QuestionnaireResponseProfile: source
+[element only generated] QuestionnaireResponseProfile: status
+[element only generated] QuestionnaireResponseProfile: subject
+[only generated] QuestionnaireResponseProfile.Item.Answer:
+[only generated] QuestionnaireResponseProfile.Item:

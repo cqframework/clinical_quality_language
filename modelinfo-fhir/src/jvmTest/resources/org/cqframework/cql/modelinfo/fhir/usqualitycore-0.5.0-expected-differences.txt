@@ -1,0 +1,100 @@
+# Generated US Quality Core 0.5.0, built on the published USCore 6.1.0-derived, vs the published
+# USQualityCore 0.5.0 model info.
+# One expected difference per line; blank lines and lines starting with # are ignored.
+
+# A class's target is always written. The published model omits it when the class name equals the type.
+[target] AdverseEvent: published null, generated AdverseEvent
+[target] AllergyIntolerance: published null, generated AllergyIntolerance
+[target] BodyStructure: published null, generated BodyStructure
+[target] CarePlan: published null, generated CarePlan
+[target] CareTeam: published null, generated CareTeam
+[target] Claim: published null, generated Claim
+[target] ClaimResponse: published null, generated ClaimResponse
+[target] Communication: published null, generated Communication
+[target] CommunicationRequest: published null, generated CommunicationRequest
+[target] Coverage: published null, generated Coverage
+[target] Device: published null, generated Device
+[target] DeviceRequest: published null, generated DeviceRequest
+[target] DeviceUseStatement: published null, generated DeviceUseStatement
+[target] Encounter: published null, generated Encounter
+[target] FamilyMemberHistory: published null, generated FamilyMemberHistory
+[target] Flag: published null, generated Flag
+[target] Goal: published null, generated Goal
+[target] ImagingStudy: published null, generated ImagingStudy
+[target] Immunization: published null, generated Immunization
+[target] ImmunizationEvaluation: published null, generated ImmunizationEvaluation
+[target] ImmunizationRecommendation: published null, generated ImmunizationRecommendation
+[target] Location: published null, generated Location
+[target] Medication: published null, generated Medication
+[target] MedicationAdministration: published null, generated MedicationAdministration
+[target] MedicationDispense: published null, generated MedicationDispense
+[target] MedicationRequest: published null, generated MedicationRequest
+[target] MedicationStatement: published null, generated MedicationStatement
+[target] NutritionOrder: published null, generated NutritionOrder
+[target] Organization: published null, generated Organization
+[target] Patient: published null, generated Patient
+[target] Practitioner: published null, generated Practitioner
+[target] PractitionerRole: published null, generated PractitionerRole
+[target] Procedure: published null, generated Procedure
+[target] QuestionnaireResponse: published null, generated QuestionnaireResponse
+[target] RelatedPerson: published null, generated RelatedPerson
+[target] ServiceRequest: published null, generated ServiceRequest
+[target] Substance: published null, generated Substance
+[target] Task: published null, generated Task
+
+# The package carries no modelinfo settings or cqf-modelInfo-primaryCodePath extensions; the
+# published values come from a per-IG map in cqf-tooling. The generator uses the base class's.
+[primaryCodePath] ClaimResponse: published type, generated null
+[primaryCodePath] Communication: published topic, generated reasonCode
+[primaryCodePath] CommunicationNotDone: published topic, generated reasonCode
+[primaryCodePath] DeviceUseStatement: published device.type, generated device.code
+[primaryCodePath] FamilyMemberHistory: published relationship, generated null
+[primaryCodePath] Goal: published category, generated description
+[primaryCodePath] ImagingStudy: published procedureCode, generated null
+[primaryCodePath] ImmunizationEvaluation: published targetDisease, generated null
+[primaryCodePath] ImmunizationRecommendation: published vaccineCode, generated null
+[primaryCodePath] NutritionOrder: published code, generated null
+
+# Backbone classes are named per profile, so each derives from its own base profile's backbone class.
+# The published model shares one Observation.Component across profiles.
+[baseType] Observation.Component: published USCore.Observation.Component, generated FHIR.Observation.Component
+[baseType] Observation.ReferenceRange: published USCore.Observation.ReferenceRange, generated FHIR.Observation.ReferenceRange
+
+# A profile that caps a list-valued element at 1 doesn't make it singular: the data a retrieve
+# returns is still the base resource, whose property is a list, and the data access layer can't
+# yet unwrap it, so a singular element fails at run time. The element keeps the base element's
+# list-ness. cqf-tooling used the profile's max, so the published model declares these singular.
+[element type] AdverseEvent.SuspectEntity: causality: published USQualityCore.AdverseEvent.SuspectEntity.Causality, generated List<USQualityCore.AdverseEvent.SuspectEntity.Causality>
+[element type] CareTeam.Participant: role: published FHIR.CodeableConcept, generated List<FHIR.CodeableConcept>
+[element type] Coverage: payor: published FHIR.Reference, generated List<FHIR.Reference>
+
+# Derived models have no classes for extension definitions.
+[extension class] DiagnosisPresentOnAdmission:
+[extension class] DoNotPerformReason:
+[extension class] IsElective:
+[extension class] NotDoneReason:
+[extension class] NotDoneRecorded:
+[extension class] NotDoneValueSet:
+[extension class] ServiceRequestAppropriatenessScore:
+[extension class] USCDIQualityExtension:
+
+# Derived models do not emit slices, as classes or as elements.
+[element only published] Coverage.Class: group
+[element only published] Coverage.Class: plan
+[only published] Coverage.Class.group:
+[only published] Coverage.Class.plan:
+
+# Elements the published model omits: QuestionnaireResponse has no elements there, and its
+# MedicationRequest.DispenseRequest has no initialFill.
+[element only generated] MedicationRequest.DispenseRequest: initialFill
+[element only generated] QuestionnaireResponse: author
+[element only generated] QuestionnaireResponse: authored
+[element only generated] QuestionnaireResponse: basedOn
+[element only generated] QuestionnaireResponse: encounter
+[element only generated] QuestionnaireResponse: identifier
+[element only generated] QuestionnaireResponse: item
+[element only generated] QuestionnaireResponse: partOf
+[element only generated] QuestionnaireResponse: questionnaire
+[element only generated] QuestionnaireResponse: source
+[element only generated] QuestionnaireResponse: status
+[element only generated] QuestionnaireResponse: subject
