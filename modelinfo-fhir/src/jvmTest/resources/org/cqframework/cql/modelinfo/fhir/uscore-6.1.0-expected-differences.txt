@@ -8,7 +8,8 @@
 [target] Provenance: published null, generated Provenance
 
 # primaryCodePath: the translator does not inherit it, so a profile with none in the published
-# model cannot be retrieved by code. The generator writes the setting, else the base class's.
+# model cannot be retrieved by code. The generator writes the setting, else the base class's,
+# else the first of code, type and category that is coded.
 # Goal: the settings say category; cqf-tooling's own map says description.
 [primaryCodePath] BMIProfile: published null, generated code
 [primaryCodePath] BloodPressureProfile: published null, generated code
@@ -16,14 +17,12 @@
 [primaryCodePath] BodyTemperatureProfile: published null, generated code
 [primaryCodePath] BodyWeightProfile: published null, generated code
 [primaryCodePath] CarePlanProfile: published null, generated category
-[primaryCodePath] DocumentReferenceProfile: published type, generated null
 [primaryCodePath] GoalProfile: published description, generated category
 [primaryCodePath] HeadCircumferenceProfile: published null, generated code
 [primaryCodePath] HeartRateProfile: published null, generated code
 [primaryCodePath] ObservationPregnancyIntentProfile: published null, generated code
 [primaryCodePath] ObservationPregnancyStatusProfile: published null, generated code
 [primaryCodePath] ObservationSexualOrientationProfile: published null, generated code
-[primaryCodePath] OrganizationProfile: published type, generated null
 [primaryCodePath] PediatricBMIforAgeObservationProfile: published null, generated code
 [primaryCodePath] PediatricHeadOccipitalFrontalCircumferencePercentileProfile: published null, generated code
 [primaryCodePath] PediatricWeightForHeightObservationProfile: published null, generated code

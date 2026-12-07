@@ -174,7 +174,20 @@ class ModelInfoBuilder(
         } else DEFAULT_BIRTH_DATE_PROPERTY
     }
 
-    private fun defaultLabel(sd: StructureDefinition): String? = sd.title ?: sd.name
+    /**
+     * The label without a configured one. A profile of a type another model defines is labelled
+     * with its title, as published IG models are. A class in the model that defines its type is
+     * labelled with its name, as the published FHIR models are: the translator resolves labels
+     * across every model a library uses, and FHIR's vitalsigns profile has the title "Vital Signs
+     * Profile", which US Core's settings give its own vital signs profile.
+     */
+    private fun defaultLabel(sd: StructureDefinition): String =
+        (if (sd.type in localTypes) null else sd.title) ?: className(sd)
+
+    /** The types this package defines, such as `Patient` in FHIR core. */
+    private val localTypes: Set<String> by lazy {
+        definitions.values.filter { it.isSpecialization }.map { it.type }.toSet()
+    }
 
     /**
      * The translator resolves a type name through labels too, so a label that names another class,
@@ -262,12 +275,12 @@ class ModelInfoBuilder(
                         ?: defaultLabel(sd)
                 // A type is its own target
                 if (!sd.isSpecialization) it.target = sd.type
-                // A resource is retrievable unless it is abstract, but for Resource itself:
-                // [Resource] retrieves every resource
+                // A resource is retrievable unless it is abstract, but for Resource itself, the
+                // root of the resources: [Resource] retrieves every resource
                 it.retrievable =
                     profile?.isRetrievable
                         ?: sd.modelInfoExtensions["isRetrievable"]?.asBoolean()
-                        ?: (sd.kind == "resource" && (!sd.isAbstract || sd.baseDefinition == null))
+                        ?: (sd.kind == "resource" && (!sd.isAbstract || isRootResource(sd)))
                 it.baseType = baseType
             }
         require(classes.put(name, classInfo) == null) {
@@ -279,6 +292,11 @@ class ModelInfoBuilder(
         pendingElements.addLast { buildMembers(sd, classInfo, base) }
         return classInfo
     }
+
+    /** True for Resource, whose base (none in R4, `Base` in R5) is not a resource. */
+    private fun isRootResource(sd: StructureDefinition): Boolean =
+        sd.isSpecialization &&
+            (sd.baseDefinition?.let { definitions[it] ?: dependencies[it] }?.kind != "resource")
 
     private fun buildMembers(sd: StructureDefinition, classInfo: ClassInfo, base: ResolvedClass?) {
         val root = sd.elements.firstOrNull()?.path ?: sd.type
@@ -298,10 +316,13 @@ class ModelInfoBuilder(
 
     /**
      * The path a retrieve filters by code: from the settings or the `cqf-modelInfo-primaryCodePath`
-     * extension, else the base class's (the translator does not inherit it). A configured path
-     * whose first step names no element of the class is reported in [warnings] and not used.
+     * extension, else the base class's (the translator does not inherit it), else, for a resource,
+     * the first of `code`, `type` and `category` that is coded (see [defaultCodePath]).
+     *
+     * A configured path whose first step names no element of the class is reported in [warnings]
+     * and not used. A configured path to a CodeableReference, as R4's
+     * `MedicationRequest.medication` is in R5, reads through its `concept`.
      */
-    @Suppress("ReturnCount")
     private fun primaryCodePath(
         sd: StructureDefinition,
         classInfo: ClassInfo,
@@ -311,20 +332,49 @@ class ModelInfoBuilder(
         val configured =
             profileSettings(sd)?.primaryCodePath
                 ?: sd.modelInfoExtensions["primaryCodePath"]?.asString()
-                ?: return inherited
-        val element = configured.substringBefore('.')
-        if (
-            classInfo.element.none { it.name == element } &&
-                base?.let { local.inheritedElement(it.qualifiedName, element) } == null
-        ) {
+        val element = configured?.substringBefore('.')
+        val type = element?.let { elementType(classInfo, base, it) }
+        if (configured != null && type == null) {
             warnings +=
                 "Ignored primaryCodePath '$configured' for ${sd.url}: ${classInfo.name} has no " +
                     "element '$element'" +
                     (inherited?.let { "; using '$it' from ${base?.qualifiedName}" } ?: "")
-            return inherited
         }
-        return configured
+        val path =
+            when {
+                type == null -> null
+                configured == element && type.itemType() == named("CodeableReference") ->
+                    "$configured.concept"
+                else -> configured
+            }
+        return path ?: inherited ?: defaultCodePath(sd, classInfo)
     }
+
+    /** The type of [classInfo]'s element called [name], its own or inherited. */
+    private fun elementType(
+        classInfo: ClassInfo,
+        base: ResolvedClass?,
+        name: String,
+    ): ElementType? =
+        classInfo.element.firstOrNull { it.name == name }?.let { ElementType.of(it, modelName) }
+            ?: base?.let { local.inheritedElement(it.qualifiedName, name)?.type }
+
+    /**
+     * For a retrievable resource with no configured path, the first of `code`, `type` and
+     * `category` that is a CodeableConcept, Coding or code (or a list of them). Settings for the
+     * resource override it.
+     */
+    private fun defaultCodePath(sd: StructureDefinition, classInfo: ClassInfo): String? {
+        if (sd.kind != "resource" || classInfo.retrievable != true) return null
+        val coded = CODED_TYPES.map { named(it) }.toSet()
+        return DEFAULT_CODE_PATHS.firstOrNull { name ->
+            classInfo.element
+                .firstOrNull { it.name == name }
+                ?.let { ElementType.of(it, modelName)?.itemType() in coded } == true
+        }
+    }
+
+    private fun named(fhirType: String): ElementType = ElementType.Named(fhirType(fhirType))
 
     /**
      * The class [sd] derives from. A base with no class of its own, such as FHIR's `vitalsigns`
@@ -492,7 +542,14 @@ class ModelInfoBuilder(
         val binding = ed.binding ?: return null
         if (ed.types.map { it.code } != listOf("code") || binding.strength != "required")
             return null
-        val name = enumClassName(binding.name ?: return null)
+        // R5 binds Subscription.status to `SubscriptionStatus`, which is also a resource
+        val name =
+            enumClassName(binding.name ?: return null)
+                // A binding name with no letters or digits gives no class
+                .ifEmpty {
+                    return null
+                }
+                .let { if (it in classNames.values) "${it}Code" else it }
         if (enumClasses.add(name)) {
             require(classes.put(name, enumClass(modelName, name, fhirType("Element"))) == null) {
                 "The enum class for binding ${binding.name} clashes with class $modelName.$name"
@@ -507,7 +564,9 @@ class ModelInfoBuilder(
     /**
      * The CQL type of a primitive's value: that of the primitive it specializes, all the way down.
      * A snapshot can say otherwise (R4 gives `positiveInt.value` a `System.String` with a regex),
-     * but the published models give every integer a `System.Integer`.
+     * but the published models give every integer a `System.Integer`. R5's snapshot types
+     * `integer64.value` as a `System.Integer` too, though FHIRPath and CQL both have `Long` for a
+     * 64-bit integer.
      */
     private fun primitiveValueType(sd: StructureDefinition): ElementType {
         val root =
@@ -517,6 +576,9 @@ class ModelInfoBuilder(
                         ?.takeIf { it.kind == "primitive-type" }
                 }
                 .last()
+        LONG_PRIMITIVES[root.type]?.let {
+            return ElementType.Named(it)
+        }
         val value = root.elements.first { it.path == "${root.type}.$VALUE" }
         return ElementType.Named(
             "System.${value.types.single().code.removePrefix(SYSTEM_TYPE_PREFIX)}"
@@ -637,5 +699,10 @@ class ModelInfoBuilder(
         private val INHERITED_ROOTS =
             setOf("Resource", "DomainResource", "Element", "BackboneElement")
         private val SINGLE = setOf("0", "1")
+        private val DEFAULT_CODE_PATHS = listOf("code", "type", "category")
+        private val CODED_TYPES = listOf("CodeableConcept", "Coding", "code")
+
+        /** Primitives whose value CQL types more precisely than FHIRPath does. */
+        private val LONG_PRIMITIVES = mapOf("integer64" to "System.Long")
     }
 }

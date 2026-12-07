@@ -19,10 +19,12 @@ import org.hl7.fhir.utilities.npm.NpmPackage
 
 /**
  * `modelinfo`: writes the model an IG's StructureDefinitions define, as `<Model>-ModelInfo.xml`,
- * and its Common library, as `<Model>Common.cql`.
+ * and its Common library, as `<Model>Common.cql`. Given a FHIR core package, it writes the FHIR
+ * model and FHIRHelpers instead.
  *
  * ```
  * cql-to-elm-cli modelinfo --ig hl7.fhir.us.core#6.1.0 --package hl7.fhir.us.cql#2.0.0 --output out
+ * cql-to-elm-cli modelinfo --ig hl7.fhir.r5.core#5.0.0 --output out
  * ```
  *
  * `--ig` and `--package` take a package id and version, loaded from the FHIR package cache, or a
@@ -31,6 +33,7 @@ import org.hl7.fhir.utilities.npm.NpmPackage
  */
 object ModelInfoCommand {
     const val NAME = "modelinfo"
+    private const val FHIR_CANONICAL = "http://hl7.org/fhir"
 
     @Suppress("LongMethod", "ReturnCount")
     fun run(
@@ -41,7 +44,11 @@ object ModelInfoCommand {
         val parser = OptionParser()
         val ig =
             parser
-                .accepts("ig", "The IG to build the model for: id#version, or a package folder")
+                .accepts(
+                    "ig",
+                    "The IG, or FHIR core package, to build the model for: id#version, or a " +
+                        "package folder",
+                )
                 .withRequiredArg()
                 .required()
         val extra =
@@ -83,17 +90,68 @@ object ModelInfoCommand {
             return 0
         }
 
-        val cache = FilesystemPackageCacheManager.Builder().build()
-        val loaded = LinkedHashMap<String, NpmPackage>()
-        fun load(npm: NpmPackage): NpmPackage {
-            if (loaded.putIfAbsent(npm.name(), npm) == null) {
-                for (dependency in npm.dependencies()) {
-                    val (id, version) = dependency.split('#', limit = 2)
-                    if (id !in loaded) load(cache.loadPackage(id, version))
-                }
+        val loader = PackageLoader()
+        val target = loader.load(ig.value(options))
+        extra.values(options).forEach { loader.load(it) }
+        val settings =
+            settingsFiles.values(options).map {
+                ModelInfoSettings.fromParametersJson(it.readText())
             }
-            return npm
+
+        val provider =
+            StructureDefinitionModelInfoProvider.register(
+                ModelManager(),
+                loader.loaded.values.toList(),
+                settings = settings,
+                usePublished = options.has(usePublished),
+            )
+        val model =
+            provider.modelForPackage(target.name())
+                ?: run {
+                    err.println("${target.name()} has no ImplementationGuide resource")
+                    return 1
+                }
+        val (libraryName, library) = library(provider, target, model.name!!, err) ?: return 1
+
+        val directory = output.value(options)
+        directory.mkdirs()
+        val modelFile = File(directory, "${model.name}-ModelInfo.xml")
+        val libraryFile = File(directory, "$libraryName.cql")
+        modelFile.writeText(indented(writeModelInfoXml(model)))
+        libraryFile.writeText(library)
+        provider.warnings.forEach { err.println("warning: $it") }
+        out.println("Wrote ${model.name} ${model.version} to $modelFile and $libraryFile")
+        return 0
+    }
+
+    /**
+     * The library to write with the model, by name: FHIRHelpers for a FHIR core package, else the
+     * IG's Common library. A published FHIR model has no generated FHIRHelpers.
+     */
+    private fun library(
+        provider: StructureDefinitionModelInfoProvider,
+        target: NpmPackage,
+        modelName: String,
+        err: PrintStream,
+    ): Pair<String, String>? {
+        if (target.canonical() != FHIR_CANONICAL) {
+            return "${modelName}Common" to provider.commonLibraryForPackage(target.name())!!
         }
+        return provider.fhirHelpersForPackage(target.name())?.let { "FHIRHelpers" to it }
+            ?: null.also {
+                err.println(
+                    "${target.name()}'s model is published; leave out --use-published to " +
+                        "generate it"
+                )
+            }
+    }
+
+    /** Loads packages, and the packages they depend on, from folders or the package cache. */
+    private class PackageLoader {
+        private val cache = FilesystemPackageCacheManager.Builder().build()
+        val loaded = LinkedHashMap<String, NpmPackage>()
+
+        /** A package folder (one holding `package/package.json`), or `id#version`. */
         fun load(spec: String): NpmPackage {
             val folder = File(spec)
             return load(
@@ -105,37 +163,15 @@ object ModelInfoCommand {
             )
         }
 
-        val target = load(ig.value(options))
-        extra.values(options).forEach { load(it) }
-        val settings =
-            settingsFiles.values(options).map {
-                ModelInfoSettings.fromParametersJson(it.readText())
-            }
-
-        val provider =
-            StructureDefinitionModelInfoProvider.register(
-                ModelManager(),
-                loaded.values.toList(),
-                settings = settings,
-                usePublished = options.has(usePublished),
-            )
-        val model =
-            provider.modelForPackage(target.name())
-                ?: run {
-                    err.println("${target.name()} has no ImplementationGuide resource")
-                    return 1
+        private fun load(npm: NpmPackage): NpmPackage {
+            if (loaded.putIfAbsent(npm.name(), npm) == null) {
+                for (dependency in npm.dependencies()) {
+                    val (id, version) = dependency.split('#', limit = 2)
+                    if (id !in loaded) load(cache.loadPackage(id, version))
                 }
-        val library = provider.commonLibraryForPackage(target.name())!!
-
-        val directory = output.value(options)
-        directory.mkdirs()
-        val modelFile = File(directory, "${model.name}-ModelInfo.xml")
-        val libraryFile = File(directory, "${model.name}Common.cql")
-        modelFile.writeText(indented(writeModelInfoXml(model)))
-        libraryFile.writeText(library)
-        provider.warnings.forEach { err.println("warning: $it") }
-        out.println("Wrote ${model.name} ${model.version} to $modelFile and $libraryFile")
-        return 0
+            }
+            return npm
+        }
     }
 
     /** [xml] indented, as published model infos are, so that versions diff line by line. */

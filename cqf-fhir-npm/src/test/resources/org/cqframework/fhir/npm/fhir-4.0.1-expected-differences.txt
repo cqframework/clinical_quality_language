@@ -4,50 +4,50 @@
 
 # FHIR's own profiles, such as vitalsigns and bp, get classes, as any package's profiles do.
 # A class only the generated model has is listed by its class line alone.
-+ class ActualGroup baseType=FHIR.Group identifier=http://hl7.org/fhir/StructureDefinition/actualgroup label=Actual Group target=Group retrievable=true primaryCodePath=code
-+ class CDSHooksGuidanceResponse baseType=FHIR.GuidanceResponse identifier=http://hl7.org/fhir/StructureDefinition/cdshooksguidanceresponse label=CDS Hooks GuidanceResponse target=GuidanceResponse retrievable=true primaryCodePath=module
-+ class CDSHooksRequestGroup baseType=FHIR.RequestGroup identifier=http://hl7.org/fhir/StructureDefinition/cdshooksrequestgroup label=CDS Hooks RequestGroup target=RequestGroup retrievable=true primaryCodePath=code
-+ class CDSHooksServicePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/cdshooksserviceplandefinition label=CDS Hooks Service PlanDefinition target=PlanDefinition retrievable=true
-+ class CQFQuestionnaire baseType=FHIR.Questionnaire identifier=http://hl7.org/fhir/StructureDefinition/cqf-questionnaire label=CQF-Questionnaire target=Questionnaire retrievable=true primaryCodePath=name
-+ class CQLLibrary baseType=FHIR.Library identifier=http://hl7.org/fhir/StructureDefinition/cqllibrary label=CQL Library target=Library retrievable=true primaryCodePath=topic
-+ class ClinicalDocument baseType=FHIR.Composition identifier=http://hl7.org/fhir/StructureDefinition/clinicaldocument label=Clinical Document target=Composition retrievable=true primaryCodePath=type
-+ class ComputablePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/computableplandefinition label=Computable PlanDefinition target=PlanDefinition retrievable=true
-+ class DataElementConstraintOnElementDefinitionDataType baseType=FHIR.ElementDefinition identifier=http://hl7.org/fhir/StructureDefinition/elementdefinition-de label=DataElement constraint on ElementDefinition data type target=ElementDefinition retrievable=false
-+ class DeviceMetricObservationProfile baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/devicemetricobservation label=Device Metric Observation Profile target=Observation retrievable=true primaryCodePath=code
-+ class DiagnosticReportGenetics baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/diagnosticreport-genetics label=DiagnosticReport-Genetics target=DiagnosticReport retrievable=true primaryCodePath=code
-+ class EHRSFMRecordLifecycleEventAuditEvent baseType=FHIR.AuditEvent identifier=http://hl7.org/fhir/StructureDefinition/ehrsrle-auditevent label=EHRS FM Record Lifecycle Event - Audit Event target=AuditEvent retrievable=true
-+ class EHRSFMRecordLifecycleEventProvenance baseType=FHIR.Provenance identifier=http://hl7.org/fhir/StructureDefinition/ehrsrle-provenance label=EHRS FM Record Lifecycle Event - Provenance target=Provenance retrievable=true
-+ class EvidenceSynthesisProfile baseType=FHIR.Evidence identifier=http://hl7.org/fhir/StructureDefinition/synthesis label=Evidence Synthesis Profile target=Evidence retrievable=true
-+ class FamilyMemberHistoryForGeneticsAnalysis baseType=FHIR.FamilyMemberHistory identifier=http://hl7.org/fhir/StructureDefinition/familymemberhistory-genetic label=Family member history for genetics analysis target=FamilyMemberHistory retrievable=true
-+ class GroupDefinition baseType=FHIR.Group identifier=http://hl7.org/fhir/StructureDefinition/groupdefinition label=Group Definition target=Group retrievable=true primaryCodePath=code
-+ class ObservationBmi baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bmi label=Observation Body Mass Index Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationBodyheight baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bodyheight label=Observation Body Height Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationBodytemp baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bodytemp label=Observation Body Temperature Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationBodyweight baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bodyweight label=Observation Body Weight Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationBp baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bp label=Observation Blood Pressure Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationGenetics baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/observation-genetics label=Observation-genetics target=Observation retrievable=true primaryCodePath=code
-+ class ObservationHeadcircum baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/headcircum label=Observation Head Circumference Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationHeartrate baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/heartrate label=Observation Heart Rate Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationOxygensat baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/oxygensat label=Observation Oxygen Saturation Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationResprate baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/resprate label=Observation Respiratory Rate Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationVitalsigns baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/vitalsigns label=Vital Signs Profile target=Observation retrievable=true primaryCodePath=code
-+ class ObservationVitalspanel baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/vitalspanel label=Observation Vital Signs Panel Profile target=Observation retrievable=true primaryCodePath=code
-+ class PICOElementProfile baseType=FHIR.EvidenceVariable identifier=http://hl7.org/fhir/StructureDefinition/picoelement label=PICO Element Profile target=EvidenceVariable retrievable=true
-+ class ProfileForCatalog baseType=FHIR.Composition identifier=http://hl7.org/fhir/StructureDefinition/catalog label=Profile for Catalog target=Composition retrievable=true primaryCodePath=type
-+ class ProfileForHLAGenotypingResults baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/hlaresult label=Profile for HLA Genotyping Results target=DiagnosticReport retrievable=true primaryCodePath=code
-+ class ProvenanceRelevantHistory baseType=FHIR.Provenance identifier=http://hl7.org/fhir/StructureDefinition/provenance-relevant-history label=Provenance Relevant History target=Provenance retrievable=true
-+ class ServiceRequestGenetics baseType=FHIR.ServiceRequest identifier=http://hl7.org/fhir/StructureDefinition/servicerequest-genetics label=ServiceRequest-Genetics target=ServiceRequest retrievable=true primaryCodePath=code
-+ class ShareableActivityDefinition baseType=FHIR.ActivityDefinition identifier=http://hl7.org/fhir/StructureDefinition/shareableactivitydefinition label=Shareable ActivityDefinition target=ActivityDefinition retrievable=true primaryCodePath=topic
-+ class ShareableCodeSystem baseType=FHIR.CodeSystem identifier=http://hl7.org/fhir/StructureDefinition/shareablecodesystem label=Shareable CodeSystem target=CodeSystem retrievable=true
-+ class ShareableLibrary baseType=FHIR.Library identifier=http://hl7.org/fhir/StructureDefinition/shareablelibrary label=Shareable Library target=Library retrievable=true primaryCodePath=topic
-+ class ShareableMeasure baseType=FHIR.Measure identifier=http://hl7.org/fhir/StructureDefinition/shareablemeasure label=Shareable Measure target=Measure retrievable=true primaryCodePath=topic
-+ class ShareablePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/shareableplandefinition label=Shareable PlanDefinition target=PlanDefinition retrievable=true
-+ class ShareableValueSet baseType=FHIR.ValueSet identifier=http://hl7.org/fhir/StructureDefinition/shareablevalueset label=Shareable ValueSet target=ValueSet retrievable=true
-+ class cholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/cholesterol label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
-+ class hdlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/hdlcholesterol label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
-+ class ldlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/ldlcholesterol label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
-+ class lipidprofile baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/lipidprofile label=Example Lipid Profile target=DiagnosticReport retrievable=true primaryCodePath=code
-+ class triglyceride baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/triglyceride label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
++ class ActualGroup baseType=FHIR.Group identifier=http://hl7.org/fhir/StructureDefinition/actualgroup label=ActualGroup target=Group retrievable=true primaryCodePath=code
++ class CDSHooksGuidanceResponse baseType=FHIR.GuidanceResponse identifier=http://hl7.org/fhir/StructureDefinition/cdshooksguidanceresponse label=CDSHooksGuidanceResponse target=GuidanceResponse retrievable=true primaryCodePath=module
++ class CDSHooksRequestGroup baseType=FHIR.RequestGroup identifier=http://hl7.org/fhir/StructureDefinition/cdshooksrequestgroup label=CDSHooksRequestGroup target=RequestGroup retrievable=true primaryCodePath=code
++ class CDSHooksServicePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/cdshooksserviceplandefinition label=CDSHooksServicePlanDefinition target=PlanDefinition retrievable=true primaryCodePath=type
++ class CQFQuestionnaire baseType=FHIR.Questionnaire identifier=http://hl7.org/fhir/StructureDefinition/cqf-questionnaire label=CQFQuestionnaire target=Questionnaire retrievable=true primaryCodePath=name
++ class CQLLibrary baseType=FHIR.Library identifier=http://hl7.org/fhir/StructureDefinition/cqllibrary label=CQLLibrary target=Library retrievable=true primaryCodePath=topic
++ class ClinicalDocument baseType=FHIR.Composition identifier=http://hl7.org/fhir/StructureDefinition/clinicaldocument label=ClinicalDocument target=Composition retrievable=true primaryCodePath=type
++ class ComputablePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/computableplandefinition label=ComputablePlanDefinition target=PlanDefinition retrievable=true primaryCodePath=type
++ class DataElementConstraintOnElementDefinitionDataType baseType=FHIR.ElementDefinition identifier=http://hl7.org/fhir/StructureDefinition/elementdefinition-de label=DataElementConstraintOnElementDefinitionDataType target=ElementDefinition retrievable=false
++ class DeviceMetricObservationProfile baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/devicemetricobservation label=DeviceMetricObservationProfile target=Observation retrievable=true primaryCodePath=code
++ class DiagnosticReportGenetics baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/diagnosticreport-genetics label=DiagnosticReportGenetics target=DiagnosticReport retrievable=true primaryCodePath=code
++ class EHRSFMRecordLifecycleEventAuditEvent baseType=FHIR.AuditEvent identifier=http://hl7.org/fhir/StructureDefinition/ehrsrle-auditevent label=EHRSFMRecordLifecycleEventAuditEvent target=AuditEvent retrievable=true primaryCodePath=type
++ class EHRSFMRecordLifecycleEventProvenance baseType=FHIR.Provenance identifier=http://hl7.org/fhir/StructureDefinition/ehrsrle-provenance label=EHRSFMRecordLifecycleEventProvenance target=Provenance retrievable=true
++ class EvidenceSynthesisProfile baseType=FHIR.Evidence identifier=http://hl7.org/fhir/StructureDefinition/synthesis label=EvidenceSynthesisProfile target=Evidence retrievable=true
++ class FamilyMemberHistoryForGeneticsAnalysis baseType=FHIR.FamilyMemberHistory identifier=http://hl7.org/fhir/StructureDefinition/familymemberhistory-genetic label=FamilyMemberHistoryForGeneticsAnalysis target=FamilyMemberHistory retrievable=true
++ class GroupDefinition baseType=FHIR.Group identifier=http://hl7.org/fhir/StructureDefinition/groupdefinition label=GroupDefinition target=Group retrievable=true primaryCodePath=code
++ class ObservationBmi baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bmi label=ObservationBmi target=Observation retrievable=true primaryCodePath=code
++ class ObservationBodyheight baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bodyheight label=ObservationBodyheight target=Observation retrievable=true primaryCodePath=code
++ class ObservationBodytemp baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bodytemp label=ObservationBodytemp target=Observation retrievable=true primaryCodePath=code
++ class ObservationBodyweight baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bodyweight label=ObservationBodyweight target=Observation retrievable=true primaryCodePath=code
++ class ObservationBp baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/bp label=ObservationBp target=Observation retrievable=true primaryCodePath=code
++ class ObservationGenetics baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/observation-genetics label=ObservationGenetics target=Observation retrievable=true primaryCodePath=code
++ class ObservationHeadcircum baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/headcircum label=ObservationHeadcircum target=Observation retrievable=true primaryCodePath=code
++ class ObservationHeartrate baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/heartrate label=ObservationHeartrate target=Observation retrievable=true primaryCodePath=code
++ class ObservationOxygensat baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/oxygensat label=ObservationOxygensat target=Observation retrievable=true primaryCodePath=code
++ class ObservationResprate baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/resprate label=ObservationResprate target=Observation retrievable=true primaryCodePath=code
++ class ObservationVitalsigns baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/vitalsigns label=ObservationVitalsigns target=Observation retrievable=true primaryCodePath=code
++ class ObservationVitalspanel baseType=FHIR.ObservationVitalsigns identifier=http://hl7.org/fhir/StructureDefinition/vitalspanel label=ObservationVitalspanel target=Observation retrievable=true primaryCodePath=code
++ class PICOElementProfile baseType=FHIR.EvidenceVariable identifier=http://hl7.org/fhir/StructureDefinition/picoelement label=PICOElementProfile target=EvidenceVariable retrievable=true
++ class ProfileForCatalog baseType=FHIR.Composition identifier=http://hl7.org/fhir/StructureDefinition/catalog label=ProfileForCatalog target=Composition retrievable=true primaryCodePath=type
++ class ProfileForHLAGenotypingResults baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/hlaresult label=ProfileForHLAGenotypingResults target=DiagnosticReport retrievable=true primaryCodePath=code
++ class ProvenanceRelevantHistory baseType=FHIR.Provenance identifier=http://hl7.org/fhir/StructureDefinition/provenance-relevant-history label=ProvenanceRelevantHistory target=Provenance retrievable=true
++ class ServiceRequestGenetics baseType=FHIR.ServiceRequest identifier=http://hl7.org/fhir/StructureDefinition/servicerequest-genetics label=ServiceRequestGenetics target=ServiceRequest retrievable=true primaryCodePath=code
++ class ShareableActivityDefinition baseType=FHIR.ActivityDefinition identifier=http://hl7.org/fhir/StructureDefinition/shareableactivitydefinition label=ShareableActivityDefinition target=ActivityDefinition retrievable=true primaryCodePath=topic
++ class ShareableCodeSystem baseType=FHIR.CodeSystem identifier=http://hl7.org/fhir/StructureDefinition/shareablecodesystem label=ShareableCodeSystem target=CodeSystem retrievable=true
++ class ShareableLibrary baseType=FHIR.Library identifier=http://hl7.org/fhir/StructureDefinition/shareablelibrary label=ShareableLibrary target=Library retrievable=true primaryCodePath=topic
++ class ShareableMeasure baseType=FHIR.Measure identifier=http://hl7.org/fhir/StructureDefinition/shareablemeasure label=ShareableMeasure target=Measure retrievable=true primaryCodePath=topic
++ class ShareablePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/shareableplandefinition label=ShareablePlanDefinition target=PlanDefinition retrievable=true primaryCodePath=type
++ class ShareableValueSet baseType=FHIR.ValueSet identifier=http://hl7.org/fhir/StructureDefinition/shareablevalueset label=ShareableValueSet target=ValueSet retrievable=true
++ class cholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/cholesterol label=cholesterol target=Observation retrievable=true primaryCodePath=code
++ class hdlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/hdlcholesterol label=hdlcholesterol target=Observation retrievable=true primaryCodePath=code
++ class ldlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/ldlcholesterol label=ldlcholesterol target=Observation retrievable=true primaryCodePath=code
++ class lipidprofile baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/lipidprofile label=lipidprofile target=DiagnosticReport retrievable=true primaryCodePath=code
++ class triglyceride baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/triglyceride label=triglyceride target=Observation retrievable=true primaryCodePath=code
 
 # SimpleQuantity and MoneyQuantity are profiles of Quantity, so like any profile they restate its
 # elements and have it as their target.
@@ -65,6 +65,43 @@
 + element SimpleQuantity.system : FHIR.uri
 + element SimpleQuantity.unit : FHIR.string
 + element SimpleQuantity.value : FHIR.decimal
+
+# A retrievable resource with no primaryCodePath in the settings takes the first of code, type and
+# category that is a CodeableConcept, Coding or code.
+- class AuditEvent baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/AuditEvent label=AuditEvent retrievable=true
++ class AuditEvent baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/AuditEvent label=AuditEvent retrievable=true primaryCodePath=type
+- class CatalogEntry baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/CatalogEntry label=CatalogEntry retrievable=true
++ class CatalogEntry baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/CatalogEntry label=CatalogEntry retrievable=true primaryCodePath=type
+- class Contract baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/Contract label=Contract retrievable=true
++ class Contract baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/Contract label=Contract retrievable=true primaryCodePath=type
+- class DeviceDefinition baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/DeviceDefinition label=DeviceDefinition retrievable=true
++ class DeviceDefinition baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/DeviceDefinition label=DeviceDefinition retrievable=true primaryCodePath=type
+- class DocumentManifest baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/DocumentManifest label=DocumentManifest retrievable=true
++ class DocumentManifest baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/DocumentManifest label=DocumentManifest retrievable=true primaryCodePath=type
+- class DocumentReference baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/DocumentReference label=DocumentReference retrievable=true
++ class DocumentReference baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/DocumentReference label=DocumentReference retrievable=true primaryCodePath=type
+- class InsurancePlan baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/InsurancePlan label=InsurancePlan retrievable=true
++ class InsurancePlan baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/InsurancePlan label=InsurancePlan retrievable=true primaryCodePath=type
+- class Invoice baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/Invoice label=Invoice retrievable=true
++ class Invoice baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/Invoice label=Invoice retrievable=true primaryCodePath=type
+- class Media baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/Media label=Media retrievable=true
++ class Media baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/Media label=Media retrievable=true primaryCodePath=type
+- class MedicinalProduct baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/MedicinalProduct label=MedicinalProduct retrievable=true
++ class MedicinalProduct baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/MedicinalProduct label=MedicinalProduct retrievable=true primaryCodePath=type
+- class MedicinalProductInteraction baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/MedicinalProductInteraction label=MedicinalProductInteraction retrievable=true
++ class MedicinalProductInteraction baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/MedicinalProductInteraction label=MedicinalProductInteraction retrievable=true primaryCodePath=type
+- class NamingSystem baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/NamingSystem label=NamingSystem retrievable=true
++ class NamingSystem baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/NamingSystem label=NamingSystem retrievable=true primaryCodePath=type
+- class Organization baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/Organization label=Organization retrievable=true
++ class Organization baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/Organization label=Organization retrievable=true primaryCodePath=type
+- class OrganizationAffiliation baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/OrganizationAffiliation label=OrganizationAffiliation retrievable=true
++ class OrganizationAffiliation baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/OrganizationAffiliation label=OrganizationAffiliation retrievable=true primaryCodePath=code
+- class PlanDefinition baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/PlanDefinition label=PlanDefinition retrievable=true
++ class PlanDefinition baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/PlanDefinition label=PlanDefinition retrievable=true primaryCodePath=type
+- class ResearchStudy baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/ResearchStudy label=ResearchStudy retrievable=true
++ class ResearchStudy baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/ResearchStudy label=ResearchStudy retrievable=true primaryCodePath=category
+- class SubstanceSpecification baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/SubstanceSpecification label=SubstanceSpecification retrievable=true
++ class SubstanceSpecification baseType=FHIR.DomainResource identifier=http://hl7.org/fhir/StructureDefinition/SubstanceSpecification label=SubstanceSpecification retrievable=true primaryCodePath=type
 
 # A relationship's key is the element the compartment's search parameter searches, its path cut at
 # the first function: Condition's patient is 'subject', AuditEvent's agent 'agent.who'. The
