@@ -136,13 +136,13 @@ Every generated model comes with a generated CQL library of fluent functions, on
 
 | Part | Rule | US Core example |
 | --- | --- | --- |
-| Library identity | `<modelName>Common`, same version as the model; `using` the model and FHIR, `include FHIRHelpers` | `USCoreCommon` 6.1.0 |
-| One function per | extension × each `element` context it declares, with the context's FHIR type as the argument, so every profile of that type can call it | `race(patient FHIR.Patient)` |
+| Library identity | `<modelName>Common`, same version as the model; `using FHIR` only, and no `include`: it compares `url.value`, so it needs no `FHIRHelpers` | `USCoreCommon` 6.1.0 |
+| One function per | extension × each `element` context it declares, with the context's FHIR type as the argument, so every profile of that type can call it; a `Resource` context means `FHIR.DomainResource`, and a path such as `Encounter.diagnosis` means its type | `race(patient FHIR.Patient)` |
 | Function name | extension `name`, model prefix and `Extension` suffix removed, lower camel case; settings `label` overrides | `USCoreRaceExtension` → `race` |
-| Simple extension | returns its `value[x]`, typed from the extension's allowed value types (a choice if several) | `birthsex()` returns `FHIR.code` |
-| Complex extension | returns the extension as `FHIR.Extension`, plus a fluent function on `FHIR.Extension` per sub-extension that filters by its relative url; no extension class or cast is needed | `race().ombCategory()` |
-| Cardinality | a single value when every profile in the IG that slices the extension caps it at 1; a list otherwise | `race()` is single |
-| Body | `singleton from (X.extension E where E.url = '<canonical>')`, then `.value` for simple extensions | |
+| Simple extension | returns its `value[x]`, cast to the extension's value type, or a `Choice` if several | `birthSex()` returns `FHIR.code` |
+| Complex extension | returns a tuple with an element per sub-extension, each typed like a simple extension's value; no extension class or cast is needed | `race().ombCategory` |
+| Cardinality | a single value when every profile in the IG that slices the extension caps it at 1, a list otherwise; a sub-extension is single when the extension caps it at 1 | `race()` is single; `race().ombCategory` is a list (max 5) |
+| Body | `singleton from (X.extension E where E.url.value = '<canonical>')`, then `.value as T` or the tuple; `modifierExtension` for a modifier extension | |
 
 The library is delivered three ways:
 
@@ -213,12 +213,12 @@ Each phase lands as its own PR. The first one is checked against the model infos
    - Test: build US Core 6.1.0 and US Quality Core 0.5.0 from their packages and compare them with the published files, class by class.
    - Every difference is listed with its reason in an expected-differences file: per-profile backbone names, a class `target` that is always present, no extension or slice classes, `primaryCodePath` from the settings or the base class, list elements kept as lists where a profile caps them at 1, and elements the published models are missing.
    - With `emitChangedOnly`, every class must resolve through `ModelManager` to the same elements, inherited ones included.
-3. **Provider, Common library and CLI.** `StructureDefinitionModelInfoProvider` with snapshot filling, `CommonLibraryBuilder` and its library source provider, and the CLI command.
-   - Test: compile the QICore and US Core test libraries in `cql-to-elm` with generated models in place of the bundled ones.
-   - Test: compile `Patient.race()` against the generated US Core Common library.
-   - Report how the generated US Core and QI-Core Common libraries differ from the published ones.
+3. **Common library, then provider and CLI**, in two PRs.
+   - First, `CommonLibraryBuilder` in `modelinfo-fhir`. Test: build the US Core and QI-Core Common libraries, compile them, and compile `Patient.race().ombCategory` against the generated US Core. Compare them with us-cql-ig's `USCoreCommon` and `QICoreCommon`, listing every difference with its reason.
+   - Then `StructureDefinitionModelInfoProvider` with snapshot filling, its library source provider, and the CLI command. Test: compile us-cql-ig's `USCoreCommon`, `USCoreElements`, `USCoreTests`, `QICoreCommon` and `QICoreCommonTests` against generated US Core 6.1.0 and QI-Core 6.0.0.
 4. **Profile-informed mode.** Extension classes, slice and extension elements with `target` maps, CQL primitives, and the `cqf-notDoneValueSet` choice.
    - Test: compare with the bundled flattened `uscore-modelinfo-6.1.0.xml`.
+   - Test: compile the QICore and US Core test libraries in `cql-to-elm`, which are written against the flattened models, with generated models in place of the bundled ones.
 5. **Base FHIR model and other versions.** Generate the FHIR model itself from the core package, including primitive conversions, enum classes for required bindings and context info. Then support R5 and later.
    - Test: compare with the Using CQL IG's `fhir-modelinfo-4.0.1.xml`.
    - After this phase, cqf-tooling's generator can be retired.
