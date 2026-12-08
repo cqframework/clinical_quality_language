@@ -120,9 +120,9 @@ The rules are the Using CQL IG's Derived ModelInfo rules. The cqf-tooling specia
 | `retrievable` | `kind = resource` and not abstract, unless `cqf-modelInfo-isRetrievable` says otherwise | none |
 | Class `target` | `sd.type`, always emitted | USQualityCore omits it when the name equals the type |
 | `baseType` | the class built for `sd.baseDefinition`, in whichever model owns it | resolved by canonical, not a hard-coded URL-to-model map |
-| `primaryCodePath` | the settings, then `cqf-modelInfo-primaryCodePath`, else the base class's; a path whose first step names no element of the class is ignored, with a warning | the ~100-entry per-IG maps go away; a profile no longer ends up with none, which the translator doesn't inherit, so it couldn't be retrieved by code |
+| `primaryCodePath` | the settings, then `cqf-modelInfo-primaryCodePath`, else the base class's; a path whose first step names no element of the class is ignored, with a warning; a retrievable profile left with none is reported in the warnings | the ~100-entry per-IG maps go away; a profile no longer ends up with none, which the translator doesn't inherit, so it couldn't be retrieved by code |
 | Element `name` | last path segment, `[x]` removed | none |
-| Element type | `type.code`, or the class of `type.profile`; several types give a `ChoiceTypeSpecifier`; the element it profiles decides list-ness, so `base.max` > 1 gives a `ListTypeSpecifier` even when the profile caps it at 1 (see below) | uses the profile's `max`, so published models declare some list elements singular, e.g. US Core's `Coverage.payor` |
+| Element type | `type.code`, or the class of `type.profile`; several types, or several profiles of one type, give a `ChoiceTypeSpecifier`, so an expression can reach each of them; the element it profiles decides list-ness, so `base.max` > 1 gives a `ListTypeSpecifier` even when the profile caps it at 1, unless the inherited class already declares it singular (see below) | uses the profile's `max`, so published models declare some list elements singular, e.g. US Core's `Coverage.payor` |
 | BackboneElement classes | named `<Class>.<Path>`, e.g. `USCore.BloodPressureProfile.Component` | named by resource path, so two profiles of one resource clash; per-profile names are required |
 | Required `code` bindings | the FHIR model's existing enum class, e.g. `FHIR.AdministrativeGender` | new classes written into the FHIR namespace |
 | `contentReference` | the class of the referenced path in the same profile, at any depth | only one level deep |
@@ -132,6 +132,8 @@ The rules are the Using CQL IG's Derived ModelInfo rules. The cqf-tooling specia
 A class cannot drop an inherited element, so an element with `max = 0` is not removed. It is recorded with `prohibited="true"`, which the translator already reads.
 
 A profile that caps a list-valued element at 1 still gets a list. The translator would accept a singular element there, since a redeclared `List<T>` may narrow to `T`. But a profile constrains a resource without changing its structure: a retrieve still returns the base resource, whose property is a list. The data access layer can't yet unwrap a list capped at 1, so an expression typed against a singular element would fail at run time. Once it can, the element can be singular.
+
+The exception is an element the inherited class already declares singular, as the published USCore 6.1.0-derived does for `CareTeam.participant.role` and `Coverage.payor`. A redeclaration can't widen `T` to `List<T>`, so the element stays singular, with a warning. The model then loads in a chain with the published one, though the element fails at run time if it is reached.
 
 ## Type definitions
 
@@ -191,7 +193,7 @@ A model requires exactly the models that own its base types, found by canonical 
 4. Core FHIR canonicals (`http://hl7.org/fhir/StructureDefinition/*`) map to the FHIR model.
    - Until phase 5, that is the Using CQL IG's published `FHIR 4.0.1` model info.
    - After phase 5, it is a model generated from the core package by the same builder.
-5. Each model that supplied a type becomes a `requiredModelInfo` entry with name, url and version. Types are written qualified, e.g. `baseType="USCore.PatientProfile"`.
+5. Each model that supplied a type becomes a `requiredModelInfo` entry with name, url and version, listed after the models it requires and otherwise by name, so the output doesn't depend on the order the StructureDefinitions are read in. Types are written qualified, e.g. `baseType="USCore.PatientProfile"`.
 
 The translator allows one version of a model per library. Suppose two dependencies require different versions of US Core. The builder fails and names both paths, instead of the late conflict the language server logs today.
 
