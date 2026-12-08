@@ -43,8 +43,8 @@
 [target] Task: published null, generated Task
 
 # The package carries no modelinfo settings or cqf-modelInfo-primaryCodePath extensions; the
-# published values come from a per-IG map in cqf-tooling. The generator uses the base class's.
-[primaryCodePath] ClaimResponse: published type, generated null
+# published values come from a per-IG map in cqf-tooling. The generator uses the base class's,
+# else the first of code, type and category that is coded.
 [primaryCodePath] Communication: published topic, generated reasonCode
 [primaryCodePath] CommunicationNotDone: published topic, generated reasonCode
 [primaryCodePath] DeviceUseStatement: published device.type, generated device.code
@@ -104,7 +104,6 @@
 [warning] Coverage.payor is singular, as USCore.CoverageProfile declares it, though its data is a list
 
 # A retrievable class with no primaryCodePath can't be retrieved by code, so the builder warns.
-[warning] ClaimResponse is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] FamilyMemberHistory is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] ImagingStudy is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] ImmunizationEvaluation is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code

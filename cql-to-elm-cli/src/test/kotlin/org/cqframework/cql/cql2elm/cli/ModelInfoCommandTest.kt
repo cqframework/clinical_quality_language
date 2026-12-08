@@ -33,6 +33,28 @@ class ModelInfoCommandTest {
     }
 
     @Test
+    fun writesTheFhirModelAndFhirHelpers() {
+        val output = Files.createTempDirectory("modelinfo").toFile()
+        assertEquals(
+            0,
+            run("--ig", "hl7.fhir.r4.core#4.0.1", "--output", output.path),
+            err.toString(),
+        )
+
+        val model = parseModelInfoXml(File(output, "FHIR-ModelInfo.xml").readText())
+        assertEquals("FHIR", model.name)
+        assertEquals("4.0.1", model.version)
+        val helpers = File(output, "FHIRHelpers.cql").readText()
+        assertTrue("library FHIRHelpers version '4.0.1'" in helpers, helpers.take(500))
+
+        assertEquals(
+            1,
+            run("--ig", "hl7.fhir.r4.core#4.0.1", "--use-published", "--output", output.path),
+        )
+        assertTrue("published" in err.toString(), err.toString())
+    }
+
+    @Test
     fun printsHelp() {
         assertEquals(0, run("--help"))
         assertTrue("--ig" in out.toString())

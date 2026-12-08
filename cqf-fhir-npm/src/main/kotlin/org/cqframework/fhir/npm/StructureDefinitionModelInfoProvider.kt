@@ -36,8 +36,12 @@ import org.hl7.fhir.utilities.npm.NpmPackage
  * - A model or Common library the package publishes, as `Library/<name>-ModelInfo` or
  *   `Library/<name>Common`, is used instead of generating one.
  * - A profile whose base is in another of [packages] derives from that package's model, which is
- *   built the same way; one whose base is in FHIR core derives from the FHIR model, which comes
- *   from [baseModels]. StructureDefinitions without a snapshot get one generated.
+ *   built the same way; one whose base is in FHIR core derives from the FHIR model.
+ *   StructureDefinitions without a snapshot get one generated.
+ * - The FHIR model comes from [baseModels]. If a FHIR core package for its version is among
+ *   [packages], and [baseModels] has no model for that version (FHIR 5.0.0, for one) or
+ *   [usePublished] is false, the FHIR model is generated from the core package instead, and the
+ *   provider serves a FHIRHelpers generated for it.
  * - Each model and library is built once.
  *
  * Register it ahead of the bundled providers, or `using USCore version '6.1.0'` resolves to the
@@ -71,6 +75,8 @@ constructor(
     private val libraries = HashMap<IgPackage, String>()
     private val building = HashSet<IgPackage>()
     private val warningList = ArrayList<String>()
+    private val cores =
+        FhirCorePackages(packages, baseModels, usePublished, { packageSettings }, warningList)
 
     /** Problems found while building models and libraries. */
     val warnings: List<String>
@@ -99,18 +105,31 @@ constructor(
     }
 
     override fun load(modelIdentifier: ModelIdentifier): ModelInfo? =
-        igs.firstOrNull {
-                it.matches(modelIdentifier.id, modelIdentifier.version, modelIdentifier.system)
-            }
-            ?.let { modelFor(it) }
+        if (modelIdentifier.id == FhirBaseModel.NAME) {
+            cores.generated(modelIdentifier.version, modelIdentifier.system)?.model
+        } else {
+            igs.firstOrNull {
+                    it.matches(modelIdentifier.id, modelIdentifier.version, modelIdentifier.system)
+                }
+                ?.let { modelFor(it) }
+        }
 
     override fun getLibrarySource(libraryIdentifier: VersionedIdentifier): Source? {
-        val ig =
-            igs.firstOrNull {
-                "${it.modelName}Common" == libraryIdentifier.id &&
-                    it.matches(it.modelName, libraryIdentifier.version, libraryIdentifier.system)
-            } ?: return null
-        return Buffer().apply { writeString(commonLibraryFor(ig)) }
+        val text =
+            if (libraryIdentifier.id == FHIR_HELPERS) {
+                cores.generated(libraryIdentifier.version, null)?.fhirHelpers
+            } else {
+                igs.firstOrNull {
+                        "${it.modelName}Common" == libraryIdentifier.id &&
+                            it.matches(
+                                it.modelName,
+                                libraryIdentifier.version,
+                                libraryIdentifier.system,
+                            )
+                    }
+                    ?.let { commonLibraryFor(it) }
+            }
+        return text?.let { Buffer().apply { writeString(it) } }
     }
 
     /** Registers each IG's package id as a namespace for its canonical, as the CLI does. */
@@ -127,9 +146,17 @@ constructor(
         }
     }
 
-    /** The model for the IG whose package has this id, generated or published. */
+    /**
+     * The model for the IG, or FHIR core package, whose package has this id, generated or
+     * published.
+     */
     fun modelForPackage(packageId: String): ModelInfo? =
-        igs.firstOrNull { it.packageId == packageId }?.let { modelFor(it) }
+        cores.forPackage(packageId)?.let { cores.model(it.version) }
+            ?: igs.firstOrNull { it.packageId == packageId }?.let { modelFor(it) }
+
+    /** FHIRHelpers for the model of the FHIR core package with this id, if it is generated. */
+    fun fhirHelpersForPackage(packageId: String): String? =
+        cores.forPackage(packageId)?.takeIf { it.isGenerated }?.fhirHelpers
 
     /** The Common library source for the IG whose package has this id, generated or published. */
     fun commonLibraryForPackage(packageId: String): String? =
@@ -150,7 +177,7 @@ constructor(
             ModelInfoBuilder(
                 ImplementationGuideInfo(ig.igName, ig.packageId, ig.npm.version(), ig.canonical),
                 ig.structureDefinitions,
-                PackageClassResolver(ig, fhirModel(ig)),
+                PackageClassResolver(ig, cores.model(ig.npm.fhirVersion())),
                 ig.settings,
                 dependencyDefinitions = coreProfiles,
             )
@@ -168,7 +195,9 @@ constructor(
                         CommonLibraryBuilder(
                             model,
                             ig.structureDefinitions,
-                            ModelInfoClassResolver(listOf(fhirModel(ig), model)),
+                            ModelInfoClassResolver(
+                                listOf(cores.model(ig.npm.fhirVersion()), model)
+                            ),
                             ig.settings,
                         )
                     builder.build().also {
@@ -177,14 +206,10 @@ constructor(
                 }
         }
 
-    private fun fhirModel(ig: IgPackage): ModelInfo =
-        requireNotNull(baseModels(ModelIdentifier("FHIR", version = ig.npm.fhirVersion()))) {
-            "No FHIR ${ig.npm.fhirVersion()} model for ${ig.packageId}"
-        }
-
     /**
-     * FHIR core's own profiles, such as `vitalsigns`, which have no class in the FHIR model: a
-     * profile based on one derives from the class for its type.
+     * FHIR core's own profiles, such as `vitalsigns`, which have no class in the published FHIR
+     * models: a profile based on one derives from the class for its type. A generated FHIR model
+     * has a class for each.
      */
     private val coreProfiles: List<StructureDefinition> by lazy {
         packages
@@ -271,6 +296,8 @@ constructor(
     }
 
     companion object {
+        private const val FHIR_HELPERS = "FHIRHelpers"
+
         /**
          * Registers [provider] with [modelManager] ahead of the bundled providers, and with
          * [libraryManager], if given, for the Common libraries.

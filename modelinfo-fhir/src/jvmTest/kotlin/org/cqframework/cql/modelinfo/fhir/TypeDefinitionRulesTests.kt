@@ -11,7 +11,9 @@ import org.hl7.elm_modelinfo.r1.ChoiceTypeSpecifier
 import org.hl7.elm_modelinfo.r1.ClassInfo
 import org.hl7.elm_modelinfo.r1.ModelInfo
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -241,9 +243,16 @@ internal class TypeDefinitionRulesTests {
         assertEquals(true, widget.retrievable)
         assertNull(widget.target)
         assertEquals(
-            mapOf("status" to "Example.WidgetStatus", "size" to "FHIR.Quantity", "part" to "List"),
+            mapOf(
+                "status" to "Example.WidgetStatus",
+                "size" to "FHIR.Quantity",
+                "category" to "List",
+                "part" to "List",
+            ),
             widget.types(),
         )
+        assertEquals("category", widget.primaryCodePath, "no code or type, so its category")
+        assertEquals("category", classes.getValue("WidgetProfile").primaryCodePath, "inherited")
         assertEquals(mapOf("name" to "FHIR.string"), classes.getValue("Widget.Part").types())
         assertEquals("FHIR.Element", classes.getValue("WidgetStatus").baseType)
         assertEquals("Example.Widget", classes.getValue("WidgetProfile").baseType)
@@ -264,6 +273,28 @@ internal class TypeDefinitionRulesTests {
         )
         assertEquals("PatientProfile", model.patientClassName)
         assertEquals("birthDate", model.patientBirthDatePropertyName)
+    }
+
+    @Test
+    fun buildsFhirHelpers() {
+        val helpers = FhirHelpersBuilder(build().build()).build()
+        for (line in
+            listOf(
+                "library FHIRHelpers version '9.9.9'",
+                "using FHIR version '9.9.9'",
+                "define function ToValue(value Choice<string,\n        integer>):",
+                "      when value is string then (value as string).value",
+                "      when value is integer then (value as integer).value",
+                "      else null",
+                "define function ToString(value AdministrativeGender): value.value",
+                "define function ToInteger(value integer): value.value",
+                "define function ToDate(value date): value.value",
+                "define function getValue(primitive uri) returns String: primitive.value",
+                "define function resolve(reference String) returns Resource: external",
+            )) {
+            assertTrue(line in helpers, line)
+        }
+        assertFalse("ToInteger(value positiveInt)" in helpers, "positiveInt converts as an integer")
     }
 
     @Test
@@ -497,6 +528,7 @@ internal class TypeDefinitionRulesTests {
                     El("Widget.id", listOf("${SYSTEM}String"), base = "Resource.id"),
                     El("Widget.status", listOf("code"), binding = "required" to "WidgetStatus"),
                     El("Widget.size", listOf("Quantity")),
+                    El("Widget.category", listOf("CodeableConcept"), max = "*"),
                     El("Widget.part", listOf("BackboneElement"), max = "*"),
                     El("Widget.part.name", listOf("string")),
                     base = "DomainResource",
