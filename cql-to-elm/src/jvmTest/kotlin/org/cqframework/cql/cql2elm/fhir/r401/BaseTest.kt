@@ -33,6 +33,7 @@ import org.hl7.elm.r1.IncludeDef
 import org.hl7.elm.r1.Is
 import org.hl7.elm.r1.Last
 import org.hl7.elm.r1.Now
+import org.hl7.elm.r1.OperandRef
 import org.hl7.elm.r1.ParameterRef
 import org.hl7.elm.r1.Property
 import org.hl7.elm.r1.Query
@@ -81,6 +82,31 @@ internal class BaseTest {
             "Expected list ofType result narrowed to list<dateTime>, got: $listType",
             listType.toString().let { it.contains("dateTime") && !it.contains("choice") },
             `is`(true),
+        )
+    }
+
+    @Test
+    fun choiceOfSubtypesIsASubtype() {
+        // #1831, #1872: each type of Choice<AllergyIntolerance, Condition> is a DomainResource, so
+        // the choice is too: calls bind without a cast, and casting to the base is allowed
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestChoiceSubtyping.cql", 0)
+        val library = translator.toELM()!!
+        val functions = library.statements!!.def.associateBy { it.name }
+
+        fun call(name: String) = functions.getValue(name).expression as FunctionRef
+
+        assertThat(call("domainOnly").operand.single(), Matchers.instanceOf(OperandRef::class.java))
+        val overloaded = call("overloaded")
+        assertThat(overloaded.name, `is`("kind"))
+        assertThat(overloaded.operand.single(), Matchers.instanceOf(OperandRef::class.java))
+        // kind(DomainResource) returns a String, kind(Condition) an Integer
+        assertThat(overloaded.resultType.toString(), `is`("System.String"))
+        assertThat(functions.getValue("asBase").expression, Matchers.instanceOf(As::class.java))
+        assertThat((functions.getValue("castBase").expression as As).isStrict(), `is`(true))
+        val returned = (functions.getValue("UnionCalls").expression as Query).`return`!!.expression
+        assertThat(
+            (returned as FunctionRef).operand.single(),
+            Matchers.instanceOf(AliasRef::class.java),
         )
     }
 
