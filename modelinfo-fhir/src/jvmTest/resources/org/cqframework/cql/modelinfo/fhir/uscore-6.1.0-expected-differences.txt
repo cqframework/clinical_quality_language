@@ -93,3 +93,18 @@
 [element only generated] QuestionnaireResponseProfile: subject
 [only generated] QuestionnaireResponseProfile.Item.Answer:
 [only generated] QuestionnaireResponseProfile.Item:
+
+# A retrievable class with no primaryCodePath can't be retrieved by code, so the builder warns.
+[warning] DocumentReferenceProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] OrganizationProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] PatientProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] PractitionerProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] Provenance is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] QuestionnaireResponseProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+
+# The published model has only the Patient context. The builder gives each of FHIR's contexts the
+# profile of its resource that every other profile of it derives from.
+[context only generated] Device:
+[context only generated] Encounter:
+[context only generated] Practitioner:
+[context only generated] RelatedPerson:

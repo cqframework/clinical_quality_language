@@ -216,7 +216,7 @@ internal class TypeDefinitionRulesTests {
                 "Ignored label 'Patient' for $SD/Quantity: FHIR.Patient has that name or label; " +
                     "using 'Quantity'",
             ),
-            builder.warnings.sorted(),
+            builder.warnings.filter { it.startsWith("Ignored label") }.sorted(),
         )
     }
 
