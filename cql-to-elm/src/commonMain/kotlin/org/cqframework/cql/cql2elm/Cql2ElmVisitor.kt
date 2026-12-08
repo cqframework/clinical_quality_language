@@ -11,6 +11,7 @@ import org.cqframework.cql.cql2elm.DataTypes.verifyCast
 import org.cqframework.cql.cql2elm.DataTypes.verifyType
 import org.cqframework.cql.cql2elm.LibraryBuilder.IdentifierScope
 import org.cqframework.cql.cql2elm.model.*
+import org.cqframework.cql.cql2elm.model.Invocation
 import org.cqframework.cql.cql2elm.model.QueryContext
 import org.cqframework.cql.cql2elm.model.invocation.*
 import org.cqframework.cql.cql2elm.preprocessor.CqlPreprocessorElmCommonVisitor
@@ -29,6 +30,8 @@ import org.cqframework.cql.gen.cqlParser
 import org.cqframework.cql.gen.cqlParser.*
 import org.cqframework.cql.shared.BigDecimal
 import org.hl7.cql.model.*
+import org.hl7.cql.model.ChoiceType
+import org.hl7.cql.model.DataType
 import org.hl7.elm.r1.*
 import org.hl7.elm_modelinfo.r1.ModelInfo
 
@@ -53,6 +56,7 @@ class Cql2ElmVisitor(
     libraryInfo: LibraryInfo,
 ) : CqlPreprocessorElmCommonVisitor(libraryBuilder, tokenStream) {
     private val systemMethodResolver = SystemMethodResolver(this, libraryBuilder)
+    private val choiceDispatch = ChoiceDispatch(libraryBuilder)
     private val definedExpressionDefinitions: MutableSet<String> = HashSet()
     private val forwards = Stack<ExpressionDefinitionInfo>()
     private val functionHeaders: MutableMap<FunctionDefinitionContext, FunctionHeader> = HashMap()
@@ -4169,6 +4173,104 @@ class Cql2ElmVisitor(
         allowPromotionAndDemotion: Boolean,
         allowFluent: Boolean,
     ): Expression? {
+        fun resolve(operands: kotlin.collections.List<Expression>, mustResolve: Boolean) =
+            resolveFunctionInvocation(
+                libraryName,
+                functionName,
+                operands,
+                mustResolve,
+                allowPromotionAndDemotion,
+                allowFluent,
+            )
+        if (expressions.none { it.resultType is ChoiceType }) {
+            return resolve(expressions, mustResolve)?.expression
+        }
+        // Resolved without mustResolve, so that a call no overload takes can be dispatched; a call
+        // that resolves to a function outside the system library is checked as mustResolve would
+        val result = resolve(expressions, false)
+        if (
+            mustResolve &&
+                result?.resolution?.operator?.libraryName.let { it != null && it != "System" }
+        ) {
+            libraryBuilder.checkLiteralContext()
+        }
+        if (result == null) {
+            // No overload takes the choice, but one may take each of its types
+            expressions
+                .withIndex()
+                .singleOrNull { it.value.resultType is ChoiceType }
+                ?.takeIf { choiceDispatch.isEnabled }
+                ?.let { (i, operand) ->
+                    dispatchOnChoice(expressions, i, (operand.resultType as ChoiceType).types) {
+                        resolve(it, false)
+                    }
+                }
+                ?.let {
+                    if (mustResolve) libraryBuilder.checkLiteralContext()
+                    return it
+                }
+            return if (mustResolve) resolve(expressions, true)?.expression else null
+        }
+        val uncovered = choiceDispatch.uncovered(result, expressions)
+        if (uncovered.isEmpty()) {
+            return result.expression
+        }
+        val (i, missing) = uncovered.entries.first()
+        if (uncovered.size == 1 && choiceDispatch.isEnabled) {
+            val types = (expressions[i].resultType as ChoiceType).types
+            dispatchOnChoice(expressions, i, types) { resolve(it, false) }
+                ?.let {
+                    return it
+                }
+        }
+        choiceDispatch.warn(functionName, result, i, expressions[i], missing)
+        return result.expression
+    }
+
+    /**
+     * Resolves the call once for each of [types], with the argument at [index] cast to it, and
+     * returns a Case over them, or null if any of them doesn't resolve to a function outside the
+     * system library.
+     */
+    private fun dispatchOnChoice(
+        expressions: kotlin.collections.List<Expression>,
+        index: Int,
+        types: kotlin.collections.List<DataType>,
+        resolve: (kotlin.collections.List<Expression>) -> Invocation?,
+    ): Expression? {
+        val operand = expressions[index]
+        val branches =
+            types.map { type ->
+                val operands = expressions.toMutableList()
+                operands[index] = libraryBuilder.buildAs(operand, type)
+                val branch =
+                    try {
+                        resolve(operands)
+                    } catch (@Suppress("SwallowedException") e: IllegalArgumentException) {
+                        null
+                    } catch (@Suppress("SwallowedException") e: CqlCompilerException) {
+                        null
+                    }
+                if (
+                    branch?.resolution == null ||
+                        branch.resolution!!.operator.libraryName == "System"
+                ) {
+                    return null
+                }
+                type to branch.expression
+            }
+        return choiceDispatch.dispatch(operand, branches)
+    }
+
+    @Suppress("LongParameterList")
+    private fun resolveFunctionInvocation(
+        libraryName: String?,
+        functionName: String,
+        expressions: kotlin.collections.List<Expression>,
+        mustResolve: Boolean,
+        allowPromotionAndDemotion: Boolean,
+        allowFluent: Boolean,
+    ): Invocation? {
         var name = functionName
         if (allowFluent) {
             libraryBuilder.checkCompatibilityLevel("Fluent functions", "1.5")
@@ -4238,7 +4340,7 @@ class Cql2ElmVisitor(
                 "Internal error: could not determine result type"
             }
         }
-        return result?.expression
+        return result
     }
 
     private fun resolveFunctionOrQualifiedFunction(

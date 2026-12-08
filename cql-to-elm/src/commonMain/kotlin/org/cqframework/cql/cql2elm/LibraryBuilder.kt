@@ -1782,7 +1782,7 @@ class LibraryBuilder(
             .withResultType(conversion.toType)
     }
 
-    private fun reportWarning(message: String, expression: Element?) {
+    internal fun reportWarning(message: String, expression: Element?) {
         val trackback =
             if (expression != null && expression.trackbacks.isNotEmpty()) expression.trackbacks[0]
             else null
