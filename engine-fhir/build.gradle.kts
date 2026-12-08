@@ -20,12 +20,7 @@ kotlin {
     @OptIn(ExperimentalWasmDsl::class) wasmJs { outputModuleName = "engine-fhir" }
 
     sourceSets {
-        commonMain {
-            dependencies {
-                api(project(":engine"))
-                api(libs.cqf.fhir.api)
-            }
-        }
+        commonMain { dependencies { api(project(":engine")) } }
 
         jvmMain { dependencies { api(project(":ucum")) } }
 

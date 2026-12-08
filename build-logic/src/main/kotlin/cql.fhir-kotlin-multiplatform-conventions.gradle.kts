@@ -5,6 +5,8 @@ plugins {
 
 kotlin {
     sourceSets {
+        commonMain { dependencies { api(libs.cqf.fhir.api) } }
+
         jvmMain {
             dependencies {
                 api(project.dependencies.platform(libs.hapi.fhir.bom))
