@@ -33,11 +33,14 @@ import org.hl7.fhir.instance.model.api.IIdType
 import org.hl7.fhir.instance.model.api.IPrimitiveType
 import org.opencds.cqf.cql.engine.elm.executing.ToStringEvaluator
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TEXT_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TYPE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.DATA_ABSENT_REASON_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.DATA_ABSENT_REASON_UNKNOWN_CODE
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_LIST_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_TUPLE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.NATIVE_STACK_TRACE_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.QUANTITY_PRECISION_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIME_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
@@ -110,8 +113,11 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
-        val result = DateTimeType(value.toDateString())
+        val result = DateTimeType(zeroFilled(value).toDateString())
         result.precision = toFhirPrecision(value.precision)
+        toTimePrecisionCode(value.precision)?.let {
+            result.addExtension(TIME_PRECISION_EXT_URL, CodeType(it))
+        }
         return result
     }
 
@@ -120,7 +126,11 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
-        return TimeType(value.toStringInner())
+        val result = TimeType(toFhirTimeString(value))
+        toTimePrecisionCode(value.precision)?.let {
+            result.addExtension(TIME_PRECISION_EXT_URL, CodeType(it))
+        }
+        return result
     }
 
     override fun toFhirString(value: String?): IPrimitiveType<kotlin.String>? {
@@ -231,14 +241,14 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
     }
 
     override fun toFhirRange(value: Interval?): ICompositeType? {
-        if (value == null) {
-            return null
+        return when {
+            value == null -> null
+            value.pointType == quantityTypeName -> toFhirQuantityRange(value)
+            else -> toFhirNumericRange(value)
         }
+    }
 
-        require(value.pointType == quantityTypeName) {
-            "FHIR Range can only be created from an Interval of Quantity type"
-        }
-
+    private fun toFhirQuantityRange(value: Interval): Range {
         val range = Range()
         val start = toFhirQuantity(value.start as Quantity?) as org.hl7.fhir.dstu2.model.Quantity?
         if (start != null) {
@@ -251,6 +261,33 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
         }
 
         return range
+    }
+
+    // An Interval of Integer, Long or Decimal is a Range of unitless quantities, with cqf-cqlType
+    // giving the interval type, and quantity-precision on each Decimal bound.
+    private fun toFhirNumericRange(value: Interval): Range {
+        val (low, high) = toRangeBounds(value)
+        val range = Range()
+        range.addExtension().setUrl(CQL_TYPE_EXT_URL).setValue(StringType(toRangeCqlType(value)))
+        if (low != null) {
+            range.setLow(toFhirRangeQuantity(low))
+        }
+        if (high != null) {
+            range.setHigh(toFhirRangeQuantity(high))
+        }
+        return range
+    }
+
+    private fun toFhirRangeQuantity(bound: RangeBound): SimpleQuantity {
+        val quantity = SimpleQuantity()
+        quantity.setValue(bound.value)
+        if (bound.precision != null) {
+            quantity.valueElement
+                .addExtension()
+                .setUrl(QUANTITY_PRECISION_EXT_URL)
+                .setValue(IntegerType(bound.precision))
+        }
+        return quantity
     }
 
     private fun addElementToParameter(
@@ -389,6 +426,14 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
 
         if (value.fhirType() == "Range") {
             val range = value as Range
+            toCqlNumericInterval(
+                    range,
+                    if (range.hasLow()) range.low.valueElement else null,
+                    if (range.hasHigh()) range.high.valueElement else null,
+                )
+                ?.let {
+                    return it
+                }
             return Interval(
                 toCqlQuantity(range.getLow()),
                 true,
@@ -440,7 +485,10 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
 
         if (value.fhirType() == "instant" || value.fhirType() == "dateTime") {
             val baseDateTime = value as BaseDateTimeType
-            return toDateTime(toCalendar(baseDateTime)!!, baseDateTime.precision.calendarConstant)
+            return withTimePrecision(
+                toDateTime(toCalendar(baseDateTime)!!, baseDateTime.precision.calendarConstant),
+                baseDateTime,
+            )
         } else {
             throw IllegalArgumentException("value is not a FHIR Instant or DateTime")
         }
@@ -469,15 +517,21 @@ internal class Dstu2FhirTypeConverter : BaseFhirTypeConverter() {
                 TemporalPrecisionEnum.SECOND,
                 TemporalPrecisionEnum.MILLI,
                 TemporalPrecisionEnum.MINUTE ->
-                    return toDateTime(
-                        toCalendar(baseDateTime)!!,
-                        baseDateTime.precision.calendarConstant,
+                    return withTimePrecision(
+                        toDateTime(
+                            toCalendar(baseDateTime)!!,
+                            baseDateTime.precision.calendarConstant,
+                        ),
+                        baseDateTime,
                     )
 
                 else ->
-                    return toDateTime(
-                        toCalendar(baseDateTime)!!,
-                        baseDateTime.precision.calendarConstant,
+                    return withTimePrecision(
+                        toDateTime(
+                            toCalendar(baseDateTime)!!,
+                            baseDateTime.precision.calendarConstant,
+                        ),
+                        baseDateTime,
                     )
             }
         } else {
