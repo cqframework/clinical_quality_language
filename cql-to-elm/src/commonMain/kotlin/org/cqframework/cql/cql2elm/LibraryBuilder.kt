@@ -1890,14 +1890,19 @@ class LibraryBuilder(
         // chains where convertExpression applies a cast before the interval conversion).
         val interval = unwrapIntervalLiteral(expression)
         if (interval != null) {
-            return constantFoldIntervalConversion(interval, conversion)
+            return constantFoldIntervalConversion(interval, conversion).replacing(interval)
         }
 
         // A null interval converts to a null interval, not to an interval with null boundaries
         // (#1871). When the operand is a null literal, retype it directly.
         val nullLiteral = unwrapNullLiteral(expression)
         if (nullLiteral != null) {
-            return buildAs(nullLiteral, conversion.toType)
+            val result = buildAs(nullLiteral, conversion.toType)
+            if (expression is As) {
+                result.replacing(expression)
+                result.asTypeSpecifier?.replacing(expression.asTypeSpecifier)
+            }
+            return result
         }
 
         // For conditional expressions, convert each branch so that literal and null branches are
@@ -1985,6 +1990,25 @@ class LibraryBuilder(
                     .withResultType(resolveTypeName("System", "Boolean"))
             )
             .withResultType(conversion.toType)
+    }
+
+    /**
+     * Gives this element, which replaces [original] in the ELM, the original's localId, locator and
+     * trackbacks, so references to it from annotations, and tools that map localIds back to the
+     * source, still find it. A type specifier's point or element type is carried over too.
+     */
+    private fun <T : Element> T.replacing(original: Element?): T {
+        if (original == null || original === this) return this
+        localId = original.localId
+        locator = original.locator
+        trackbacks.addAll(original.trackbacks)
+        when {
+            this is IntervalTypeSpecifier && original is IntervalTypeSpecifier ->
+                pointType?.replacing(original.pointType)
+            this is ListTypeSpecifier && original is ListTypeSpecifier ->
+                elementType?.replacing(original.elementType)
+        }
+        return this
     }
 
     /** Unwrap an expression to find an Interval literal, including through As casts. */

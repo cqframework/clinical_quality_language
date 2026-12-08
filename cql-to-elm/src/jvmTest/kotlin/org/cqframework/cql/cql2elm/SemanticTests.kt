@@ -1009,6 +1009,31 @@ class SemanticTests {
         assertThat((branches.`else` as As).operand, Matchers.instanceOf(Null::class.java))
     }
 
+    @Test
+    @Throws(IOException::class)
+    fun issue1871KeepsAnnotationReferences() {
+        // A branch replaced by its converted form keeps the original's localId, so every reference
+        // in the annotations still names an element of the ELM
+        val translator =
+            TestUtils.runSemanticTest(
+                "LibraryTests/Issue1871.cql",
+                0,
+                CqlCompilerOptions.Options.EnableAnnotations,
+                CqlCompilerOptions.Options.EnableLocators,
+            )
+        val xml = translator.toXml()
+        val localIds =
+            Regex(""" localId="([^"]+)"""").findAll(xml).map { it.groupValues[1] }.toSet()
+        val references = Regex(""" r="([^"]+)"""").findAll(xml).map { it.groupValues[1] }.toSet()
+        // The target type of `convert ... to` has never been written to the ELM
+        val convertTargets =
+            Regex("""<a:s> to </a:s><a:s r="(\d+)"><a:s>Interval&lt;</a:s><a:s r="(\d+)">""")
+                .findAll(xml)
+                .flatMap { it.groupValues.drop(1) }
+                .toSet()
+        assertThat(references - localIds - convertTargets, Matchers.empty())
+    }
+
     @Throws(IOException::class)
     private fun runSemanticTest(testFileName: String, expectedErrors: Int = 0): CqlTranslator {
         return TestUtils.runSemanticTest(testFileName, expectedErrors)
