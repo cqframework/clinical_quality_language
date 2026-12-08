@@ -63,8 +63,12 @@ class CqlCompiler(
             }
             var versionText: String? = null
             if (ldc.versionSpecifier() != null) {
-                versionText = unescapeCql(ldc.versionSpecifier()!!.text)
-                versionText = versionText.substring(1, versionText.length - 1)
+                val text = unescapeCql(ldc.versionSpecifier()!!.text)
+                // The version string may be missing when this runs during error recovery
+                // (e.g. `library A version`), so only strip quotes that are there.
+                if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) {
+                    versionText = text.substring(1, text.length - 1)
+                }
             }
 
             return VersionedIdentifier().apply {
