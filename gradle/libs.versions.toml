@@ -27,6 +27,7 @@ openrewrite = "8.62.6"
 
 gson = "2.9.1"
 parsson = "1.1.5"
+apache-commons-collections4 = "4.4"
 apache-commons-compress = "1.24.0"
 apache-commons-text = "1.10.0"
 apache-xmlschema = "2.2.5"
@@ -76,6 +77,7 @@ hapi-fhir-structures-r5 = { module = "ca.uhn.hapi.fhir:hapi-fhir-structures-r5" 
 xpp3 = { module = "org.ogce:xpp3", version.ref = "xpp3" }
 # HAPI 9 moved to Jackson 3 (tools.jackson), but FHIR core utilities still use Jackson 2 core
 jackson2-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson2" }
+jackson2-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson2" }
 
 ucum-java = { module = "org.fhir:ucum", version.ref = "ucum-java" }
 
@@ -105,6 +107,7 @@ openrewrite-test = { module = "org.openrewrite:rewrite-test", version.ref = "ope
 
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 parsson = { module = "org.eclipse.parsson:parsson", version.ref = "parsson" }
+apache-commons-collections4 = { module = "org.apache.commons:commons-collections4", version.ref = "apache-commons-collections4" }
 apache-commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "apache-commons-compress" }
 apache-commons-text = { module = "org.apache.commons:commons-text", version.ref = "apache-commons-text" }
 apache-xmlschema-core = { module = "org.apache.ws.xmlschema:xmlschema-core", version.ref = "apache-xmlschema" }

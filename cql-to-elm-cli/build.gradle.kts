@@ -17,6 +17,7 @@ dependencies {
     implementation(project(":cql-to-elm"))
     implementation(project(":cqf-fhir"))
     implementation(project(":cqf-fhir-npm"))
+    implementation(project(":modelinfo-fhir"))
     implementation(project(":quick"))
     implementation(project(":qdm"))
     implementation(project(":ucum"))

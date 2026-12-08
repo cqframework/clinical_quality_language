@@ -168,6 +168,9 @@ object Main {
     @Throws(IOException::class, InterruptedException::class)
     @JvmStatic
     fun main(args: Array<String>) {
+        if (args.firstOrNull() == ModelInfoCommand.NAME) {
+            exitProcess(ModelInfoCommand.run(args.drop(1).toTypedArray()))
+        }
         val parser = OptionParser()
         val input: OptionSpec<File?> =
             parser
