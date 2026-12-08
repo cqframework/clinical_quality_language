@@ -7,8 +7,10 @@ import org.hl7.elm_modelinfo.r1.ModelInfo
  * Compares a generated model with a published one, class by class, and lists the differences.
  *
  * Published models name backbone classes by resource path (`Observation.Component`); generated ones
- * name them by profile (`BloodPressureProfile.Component`). Before comparing, each generated
- * backbone name is mapped to the resource-path name, so the comparison sees only real differences.
+ * name them by profile (`BloodPressureProfile.Component`). Before comparing a class, the names of
+ * its own profile's backbone classes are mapped to the resource-path names, so the comparison sees
+ * only real differences. A reference to another profile's backbone class is left as it is, so it
+ * shows as a difference.
  */
 internal class ModelComparison(
     private val published: ModelInfo,
@@ -56,7 +58,37 @@ internal class ModelComparison(
         for ((key, p) in publishedByKey) {
             if (key !in generatedByKey) result += Difference(missingCategory(p), p.name!!, "")
         }
+        compareContexts(result)
         return result
+    }
+
+    private fun compareContexts(result: MutableList<Difference>) {
+        val pContexts = published.contextInfo.associateBy { it.name!! }
+        val gContexts = generated.contextInfo.associateBy { it.name!! }
+        for (name in pContexts.keys + gContexts.keys) {
+            val p = pContexts[name]
+            val g = gContexts[name]
+            if (p == null || g == null) {
+                result +=
+                    Difference(
+                        "context only ${if (p == null) "generated" else "published"}",
+                        name,
+                        "",
+                    )
+                continue
+            }
+            fun attr(attribute: String, pv: Any?, gv: Any?) {
+                if (pv != gv)
+                    result += Difference("context $attribute", name, "published $pv, generated $gv")
+            }
+            attr(
+                "type",
+                p.contextType?.let { ElementType.of(it, published.name!!) },
+                g.contextType?.let { ElementType.of(it, modelName) },
+            )
+            attr("keyElement", p.keyElement, g.keyElement)
+            attr("birthDateElement", p.birthDateElement, g.birthDateElement)
+        }
     }
 
     private fun missingCategory(p: ClassInfo): String =
@@ -71,18 +103,25 @@ internal class ModelComparison(
     private fun key(c: ClassInfo, isGenerated: Boolean): String =
         c.identifier ?: if (isGenerated) backboneNames.getValue(c.name!!) else c.name!!
 
-    private fun normalize(name: String?): String? {
+    /**
+     * The name a published model uses for [name]. With a [profile], only that profile's backbone
+     * classes are mapped.
+     */
+    private fun normalize(name: String?, profile: String? = null): String? {
         if (name == null || !name.startsWith("$modelName.")) return name
         val local = name.removePrefix("$modelName.")
-        return "$modelName.${backboneNames[local] ?: local}"
+        val mapped =
+            backboneNames[local]?.takeIf { profile == null || local.startsWith("$profile.") }
+        return "$modelName.${mapped ?: local}"
     }
 
-    private fun normalize(type: ElementType?): ElementType? =
+    private fun normalize(type: ElementType?, profile: String): ElementType? =
         when (type) {
             null -> null
-            is ElementType.Named -> ElementType.Named(normalize(type.qualifiedName)!!)
-            is ElementType.ListOf -> ElementType.ListOf(normalize(type.elementType)!!)
-            is ElementType.Choice -> ElementType.Choice(type.choices.map { normalize(it)!! })
+            is ElementType.Named -> ElementType.Named(normalize(type.qualifiedName, profile)!!)
+            is ElementType.ListOf -> ElementType.ListOf(normalize(type.elementType, profile)!!)
+            is ElementType.Choice ->
+                ElementType.Choice(type.choices.map { normalize(it, profile)!! })
         }
 
     private fun compareClass(p: ClassInfo, g: ClassInfo, result: MutableList<Difference>) {
@@ -99,6 +138,7 @@ internal class ModelComparison(
         attr("retrievable", p.retrievable, g.retrievable)
         attr("baseType", normalize(p.baseType), normalize(g.baseType))
 
+        val profile = g.name!!.substringBefore('.')
         val pElements = p.element.associateBy { it.name!! }
         val gElements = g.element.associateBy { it.name!! }
         for ((elementName, pe) in pElements) {
@@ -107,8 +147,8 @@ internal class ModelComparison(
                 result += Difference("element only published", name, elementName)
                 continue
             }
-            val pt = normalize(ElementType.of(pe, published.name!!))
-            val gt = normalize(ElementType.of(ge, modelName))
+            val pt = ElementType.of(pe, published.name!!)
+            val gt = normalize(ElementType.of(ge, modelName), profile)
             if (pt != gt)
                 result +=
                     Difference("element type", name, "$elementName: published $pt, generated $gt")
