@@ -13,7 +13,6 @@ import java.util.GregorianCalendar
 import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import javax.xml.namespace.QName
-import kotlin.jvm.JvmOverloads
 import org.hl7.fhir.instance.model.api.IAnyResource
 import org.hl7.fhir.instance.model.api.IBase
 import org.hl7.fhir.instance.model.api.IBaseBackboneElement
@@ -30,7 +29,6 @@ import org.opencds.cqf.cql.engine.exception.InvalidPrecision
 import org.opencds.cqf.cql.engine.fhir.exception.UnknownType
 import org.opencds.cqf.cql.engine.fhir.fhirModelId
 import org.opencds.cqf.cql.engine.fhir.fhirModelNamespaceUri
-import org.opencds.cqf.cql.engine.model.ModelResolver
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.ClassInstance
@@ -67,10 +65,7 @@ abstract class FhirModelResolver<
     ResourceType : IBaseResource,
     EnumerationType : IBaseEnumeration<*>,
     EnumFactoryType : IBaseEnumFactory<*>,
->( // getters & setters
-    // Data members
-    var fhirContext: FhirContext
-) : ModelResolver {
+>(override val fhirContext: FhirContext) : IBaseFhirModelResolver {
     /** Memo for [resolveType]; see the note there. Concurrent because a resolver is shared. */
     private val resolvedTypes = ConcurrentHashMap<String, Optional<Class<*>>>()
 
@@ -676,11 +671,10 @@ abstract class FhirModelResolver<
      *   `InMemoryFhirRepository`); see [LazyFhirElementMap] for the invariants and stability
      *   contract. Primitives/enumerations are leaves and are always converted eagerly.
      */
-    @JvmOverloads
-    fun toCqlValue(
+    override fun toCqlValue(
         target: Any?,
-        expandPrimitivesAndEnumerationsWithNoValues: kotlin.Boolean = false,
-        lazyComposites: kotlin.Boolean = false,
+        expandPrimitivesAndEnumerationsWithNoValues: kotlin.Boolean,
+        lazyComposites: kotlin.Boolean,
     ): ClassInstance? {
         if (target == null) {
             return null
