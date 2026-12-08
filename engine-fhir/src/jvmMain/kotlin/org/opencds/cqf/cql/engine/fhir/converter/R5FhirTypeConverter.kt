@@ -40,6 +40,8 @@ import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.DAT
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_LIST_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_TUPLE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.NATIVE_STACK_TRACE_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.QUANTITY_PRECISION_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIME_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
@@ -116,8 +118,12 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
-        val result = DateTimeType(value.dateTime.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+        val result =
+            DateTimeType(zeroFilled(value).dateTime.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
         result.precision = toFhirPrecision(value.precision)
+        toTimePrecisionCode(value.precision)?.let {
+            result.addExtension(TIME_PRECISION_EXT_URL, CodeType(it))
+        }
         return result
     }
 
@@ -126,7 +132,11 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
-        return TimeType(value.toStringInner())
+        val result = TimeType(toFhirTimeString(value))
+        toTimePrecisionCode(value.precision)?.let {
+            result.addExtension(TIME_PRECISION_EXT_URL, CodeType(it))
+        }
+        return result
     }
 
     override fun toFhirString(value: String?): IPrimitiveType<kotlin.String>? {
@@ -245,19 +255,45 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
     }
 
     override fun toFhirRange(value: Interval?): ICompositeType? {
-        if (value == null) {
-            return null
+        return when {
+            value == null -> null
+            value.pointType == quantityTypeName -> toFhirQuantityRange(value)
+            else -> toFhirNumericRange(value)
         }
+    }
 
-        require(value.pointType == quantityTypeName) {
-            "FHIR Range can only be created from an Interval of Quantity type"
-        }
-
+    private fun toFhirQuantityRange(value: Interval): Range {
         val range = Range()
         range.setLow(toFhirQuantity(value.start as Quantity?) as org.hl7.fhir.r5.model.Quantity?)
         range.setHigh(toFhirQuantity(value.end as Quantity?) as org.hl7.fhir.r5.model.Quantity?)
 
         return range
+    }
+
+    // An Interval of Integer, Long or Decimal is a Range of unitless quantities, with cqf-cqlType
+    // giving the interval type, and quantity-precision on each Decimal bound.
+    private fun toFhirNumericRange(value: Interval): Range {
+        val (low, high) = toRangeBounds(value)
+        val range = Range()
+        range.addExtension(CQL_TYPE_EXT_URL, StringType(toRangeCqlType(value)))
+        if (low != null) {
+            range.setLow(toFhirRangeQuantity(low))
+        }
+        if (high != null) {
+            range.setHigh(toFhirRangeQuantity(high))
+        }
+        return range
+    }
+
+    private fun toFhirRangeQuantity(bound: RangeBound): org.hl7.fhir.r5.model.Quantity {
+        val quantity = org.hl7.fhir.r5.model.Quantity().setValue(bound.value)
+        if (bound.precision != null) {
+            quantity.valueElement.addExtension(
+                QUANTITY_PRECISION_EXT_URL,
+                IntegerType(bound.precision),
+            )
+        }
+        return quantity
     }
 
     private fun addElementToParameter(
@@ -396,6 +432,14 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
 
         if (value.fhirType() == "Range") {
             val range = value as Range
+            toCqlNumericInterval(
+                    range,
+                    if (range.hasLow()) range.low.valueElement else null,
+                    if (range.hasHigh()) range.high.valueElement else null,
+                )
+                ?.let {
+                    return it
+                }
             return Interval(
                 toCqlQuantity(range.getLow()),
                 true,
@@ -447,7 +491,10 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
 
         if (value.fhirType() == "instant" || value.fhirType() == "dateTime") {
             val baseDateTime = value as BaseDateTimeType
-            return toDateTime(baseDateTime.valueAsCalendar, baseDateTime.precision.calendarConstant)
+            return withTimePrecision(
+                toDateTime(baseDateTime.valueAsCalendar, baseDateTime.precision.calendarConstant),
+                baseDateTime,
+            )
         } else {
             throw IllegalArgumentException("value is not a FHIR Instant or DateTime")
         }
@@ -476,15 +523,21 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
                 TemporalPrecisionEnum.SECOND,
                 TemporalPrecisionEnum.MILLI,
                 TemporalPrecisionEnum.MINUTE ->
-                    return toDateTime(
-                        baseDateTime.valueAsCalendar,
-                        baseDateTime.precision.calendarConstant,
+                    return withTimePrecision(
+                        toDateTime(
+                            baseDateTime.valueAsCalendar,
+                            baseDateTime.precision.calendarConstant,
+                        ),
+                        baseDateTime,
                     )
 
                 else ->
-                    return toDateTime(
-                        baseDateTime.valueAsCalendar,
-                        baseDateTime.precision.calendarConstant,
+                    return withTimePrecision(
+                        toDateTime(
+                            baseDateTime.valueAsCalendar,
+                            baseDateTime.precision.calendarConstant,
+                        ),
+                        baseDateTime,
                     )
             }
         } else {

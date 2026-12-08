@@ -16,11 +16,13 @@ import org.hamcrest.Matchers
 import org.hl7.fhir.dstu2.model.Attachment
 import org.hl7.fhir.dstu2.model.Base
 import org.hl7.fhir.dstu2.model.BooleanType
+import org.hl7.fhir.dstu2.model.CodeType
 import org.hl7.fhir.dstu2.model.CodeableConcept
 import org.hl7.fhir.dstu2.model.Coding
 import org.hl7.fhir.dstu2.model.DateTimeType
 import org.hl7.fhir.dstu2.model.DateType
 import org.hl7.fhir.dstu2.model.DecimalType
+import org.hl7.fhir.dstu2.model.Element
 import org.hl7.fhir.dstu2.model.Extension
 import org.hl7.fhir.dstu2.model.IdType
 import org.hl7.fhir.dstu2.model.InstantType
@@ -270,6 +272,117 @@ internal class Dstu2TypeConverterTests {
                 DateTime("2019-10-10T19:35:53", ZoneOffset.UTC).withPrecision(Precision.MILLISECOND)
             )
         Assertions.assertEquals(expectedDate.valueAsString, actualDate!!.valueAsString)
+    }
+
+    @Test
+    fun hourAndMinutePrecisionDateTimesToFhirDateTimeWithTimePrecision() {
+        // The DSTU2 dateTime is written in the system time zone, so use its offset
+        val offset = ZonedDateTime.of(2003, 10, 29, 20, 0, 0, 0, ZoneId.systemDefault()).offset
+
+        var actual = typeConverter.toFhirDateTime(DateTime("2003-10-29T20", offset)) as DateTimeType
+        Assertions.assertEquals("2003-10-29T20:00:00${offset.id}", actual.valueAsString)
+        assertTimePrecision("h", actual)
+
+        actual = typeConverter.toFhirDateTime(DateTime("2003-10-29T20:50", offset)) as DateTimeType
+        Assertions.assertEquals("2003-10-29T20:50:00${offset.id}", actual.valueAsString)
+        assertTimePrecision("min", actual)
+
+        // The components below the precision are zero-filled even when the value has them
+        actual =
+            typeConverter.toFhirDateTime(
+                DateTime("2003-10-29T20:50:33.123", offset).withPrecision(Precision.HOUR)
+            ) as DateTimeType
+        Assertions.assertEquals("2003-10-29T20:00:00${offset.id}", actual.valueAsString)
+        assertTimePrecision("h", actual)
+
+        // A second-precision DateTime is already a valid FHIR dateTime
+        actual =
+            typeConverter.toFhirDateTime(DateTime("2003-10-29T20:50:33", offset)) as DateTimeType
+        Assertions.assertEquals("2003-10-29T20:50:33${offset.id}", actual.valueAsString)
+        assertTimePrecision(null, actual)
+    }
+
+    @Test
+    fun hourAndMinutePrecisionTimesToFhirTimeWithTimePrecision() {
+        var actual = typeConverter.toFhirTime(Time("10")) as TimeType
+        Assertions.assertEquals("10:00:00", actual.valueAsString)
+        assertTimePrecision("h", actual)
+
+        actual = typeConverter.toFhirTime(Time("10:30")) as TimeType
+        Assertions.assertEquals("10:30:00", actual.valueAsString)
+        assertTimePrecision("min", actual)
+
+        actual = typeConverter.toFhirTime(Time("10:30:15")) as TimeType
+        Assertions.assertEquals("10:30:15", actual.valueAsString)
+        assertTimePrecision(null, actual)
+    }
+
+    @Test
+    fun hourAndMinutePrecisionIntervalToFhirPeriodWithTimePrecision() {
+        // The DSTU2 dateTime is written in the system time zone, so use its offset
+        val offset = ZonedDateTime.of(2003, 10, 29, 20, 0, 0, 0, ZoneId.systemDefault()).offset
+        val actual =
+            typeConverter.toFhirPeriod(
+                Interval(
+                    DateTime("2003-10-29T20", offset),
+                    true,
+                    DateTime("2003-10-29T22:15", offset),
+                    true,
+                )
+            ) as Period
+        Assertions.assertEquals(
+            "2003-10-29T20:00:00${offset.id}",
+            actual.startElement.valueAsString,
+        )
+        assertTimePrecision("h", actual.startElement)
+        Assertions.assertEquals("2003-10-29T22:15:00${offset.id}", actual.endElement.valueAsString)
+        assertTimePrecision("min", actual.endElement)
+    }
+
+    @Test
+    fun hourAndMinutePrecisionRoundTripThroughTimePrecision() {
+        // The DSTU2 dateTime is written in the system time zone, so use its offset
+        val offset = ZonedDateTime.of(2003, 10, 29, 20, 0, 0, 0, ZoneId.systemDefault()).offset
+        for (text in listOf("2003-10-29T20", "2003-10-29T20:50")) {
+            val expected = DateTime(text, offset)
+            val actual = typeConverter.toCqlDateTime(typeConverter.toFhirDateTime(expected))!!
+            Assertions.assertEquals(expected.precision, actual.precision)
+            Assertions.assertTrue(equal(expected, actual)?.value == true)
+        }
+
+        for (text in listOf("10", "10:30")) {
+            val expected = Time(text)
+            val actual = typeConverter.toCqlTime(typeConverter.toFhirTime(expected))!!
+            Assertions.assertEquals(expected.precision, actual.precision)
+            Assertions.assertTrue(equal(expected, actual)?.value == true)
+        }
+
+        val expected =
+            Interval(
+                DateTime("2003-10-29T20", offset),
+                true,
+                DateTime("2003-10-29T22:15", offset),
+                true,
+            )
+        val actual = typeConverter.toCqlInterval(typeConverter.toFhirPeriod(expected)) as Interval
+        Assertions.assertEquals(Precision.HOUR, (actual.start as DateTime).precision)
+        Assertions.assertEquals(Precision.MINUTE, (actual.end as DateTime).precision)
+        Assertions.assertTrue(equal(expected, actual)?.value == true)
+
+        // Without the extension, a FHIR dateTime with seconds is read at second precision
+        val seconds = DateTime("2003-10-29T20:50:33", offset)
+        Assertions.assertEquals(
+            Precision.SECOND,
+            typeConverter.toCqlDateTime(typeConverter.toFhirDateTime(seconds))!!.precision,
+        )
+    }
+
+    private fun assertTimePrecision(expected: String?, actual: Element) {
+        val codes =
+            actual.extension
+                .filter { it.url == FhirTypeConverter.TIME_PRECISION_EXT_URL }
+                .map { (it.value as CodeType).value }
+        Assertions.assertEquals(listOfNotNull(expected), codes)
     }
 
     @Test
@@ -600,7 +713,13 @@ internal class Dstu2TypeConverterTests {
 
     @Test
     fun invalidIntervalToFhirRange() {
-        val interval = Interval(5.toCqlInteger(), true, 6.toCqlInteger(), true)
+        val interval =
+            Interval(
+                org.opencds.cqf.cql.engine.runtime.Date("2019-02-03"),
+                true,
+                org.opencds.cqf.cql.engine.runtime.Date("2019-02-05"),
+                true,
+            )
         Assertions.assertThrows(IllegalArgumentException::class.java) {
             typeConverter.toFhirRange(interval)
         }
@@ -663,19 +782,192 @@ internal class Dstu2TypeConverterTests {
     }
 
     @Test
-    fun integerIntervalToFhirString() {
-        val interval = Interval(5.toCqlInteger(), true, 6.toCqlInteger(), true)
+    fun integerIntervalToFhirRange() {
+        val actual =
+            typeConverter.toFhirInterval(Interval(5.toCqlInteger(), true, 6.toCqlInteger(), true))
+                as Range?
+        Assertions.assertTrue(
+            numericRange("Interval<System.Integer>", rangeQuantity("5"), rangeQuantity("6"))
+                .equalsDeep(actual)
+        )
+
+        // A Range has no open boundaries, so an open boundary moves in by one
+        val open =
+            typeConverter.toFhirRange(Interval(1.toCqlInteger(), false, 5.toCqlInteger(), false))
+                as Range?
+        Assertions.assertTrue(
+            numericRange("Interval<System.Integer>", rangeQuantity("2"), rangeQuantity("4"))
+                .equalsDeep(open)
+        )
+
+        // A null boundary gives no bound
+        val unbounded =
+            typeConverter.toFhirRange(Interval(1.toCqlInteger(), true, null, false)) as Range?
+        Assertions.assertTrue(
+            numericRange("Interval<System.Integer>", rangeQuantity("1"), null).equalsDeep(unbounded)
+        )
+    }
+
+    @Test
+    fun longIntervalToFhirRange() {
+        val actual =
+            typeConverter.toFhirInterval(
+                Interval(3000000000L.toCqlLong(), true, 4000000000L.toCqlLong(), false)
+            ) as Range?
+        Assertions.assertTrue(
+            numericRange(
+                    "Interval<System.Long>",
+                    rangeQuantity("3000000000"),
+                    rangeQuantity("3999999999"),
+                )
+                .equalsDeep(actual)
+        )
+    }
+
+    @Test
+    fun decimalIntervalToFhirRange() {
+        val actual =
+            typeConverter.toFhirInterval(
+                Interval(
+                    BigDecimal("5.5").toCqlDecimal(),
+                    true,
+                    BigDecimal("10.5").toCqlDecimal(),
+                    true,
+                )
+            ) as Range?
+        Assertions.assertTrue(
+            numericRange(
+                    "Interval<System.Decimal>",
+                    rangeQuantity("5.5", 1),
+                    rangeQuantity("10.5", 1),
+                )
+                .equalsDeep(actual)
+        )
+
+        // An open boundary moves in by one step at the value's precision
+        val open =
+            typeConverter.toFhirRange(
+                Interval(
+                    BigDecimal("1.0").toCqlDecimal(),
+                    true,
+                    BigDecimal("1.4").toCqlDecimal(),
+                    false,
+                )
+            ) as Range?
+        Assertions.assertTrue(
+            numericRange(
+                    "Interval<System.Decimal>",
+                    rangeQuantity("1.0", 1),
+                    rangeQuantity("1.3", 1),
+                )
+                .equalsDeep(open)
+        )
+    }
+
+    @Test
+    fun decimalIntervalWithCloseOpenBoundariesToFhirRange() {
+        // Moving both boundaries in at the last decimal place would give 1.1 to 1.0, so they
+        // move in at the next decimal place
+        val actual =
+            typeConverter.toFhirRange(
+                Interval(
+                    BigDecimal("1.0").toCqlDecimal(),
+                    false,
+                    BigDecimal("1.1").toCqlDecimal(),
+                    false,
+                )
+            ) as Range?
+        Assertions.assertTrue(
+            numericRange(
+                    "Interval<System.Decimal>",
+                    rangeQuantity("1.01", 2),
+                    rangeQuantity("1.09", 2),
+                )
+                .equalsDeep(actual)
+        )
+    }
+
+    @Test
+    fun numericRangeToCqlInterval() {
+        val intervals =
+            listOf(
+                Interval(5.toCqlInteger(), true, 10.toCqlInteger(), true),
+                Interval(3000000000L.toCqlLong(), true, 4000000000L.toCqlLong(), true),
+                Interval(
+                    BigDecimal("5.5").toCqlDecimal(),
+                    true,
+                    BigDecimal("10.5").toCqlDecimal(),
+                    true,
+                ),
+            )
+        for (expected in intervals) {
+            val actual = typeConverter.toCqlInterval(typeConverter.toFhirRange(expected))!!
+            Assertions.assertEquals(expected.pointType, actual.pointType)
+            Assertions.assertTrue(equal(expected, actual)?.value == true)
+        }
+
+        // An open boundary comes back as the closed boundary it moved in to
+        val open =
+            typeConverter.toCqlInterval(
+                typeConverter.toFhirRange(
+                    Interval(1.toCqlInteger(), false, 5.toCqlInteger(), false)
+                )
+            )!!
+        Assertions.assertTrue(
+            equal(Interval(2.toCqlInteger(), true, 4.toCqlInteger(), true), open)?.value == true
+        )
+
+        // A null boundary gives no bound, and comes back as null
+        val unbounded =
+            typeConverter.toCqlInterval(
+                typeConverter.toFhirRange(Interval(5.toCqlInteger(), true, null, true))
+            )!!
+        Assertions.assertEquals(5.toCqlInteger(), unbounded.low)
+        Assertions.assertNull(unbounded.high)
+    }
+
+    @Test
+    fun timeIntervalToFhirString() {
+        val interval = Interval(Time("10:30:00"), true, Time("11:30:00"), true)
         val result: IBase? = typeConverter.toFhirInterval(interval)
-        Assertions.assertNotNull(result)
         val stringType = Assertions.assertInstanceOf(StringType::class.java, result)
-        Assertions.assertEquals("Interval[5, 6]", stringType.value)
-        val extension =
-            stringType
-                .getExtension()
-                .stream()
-                .filter { e: Extension? -> e!!.getUrl() == FhirTypeConverter.CQL_TEXT_EXT_URL }
-                .findFirst()
-        Assertions.assertTrue(extension.isPresent)
+        Assertions.assertEquals("Interval[@T10:30:00, @T11:30:00]", stringType.value)
+        Assertions.assertTrue(
+            stringType.getExtension().any { e: Extension? ->
+                e!!.getUrl() == FhirTypeConverter.CQL_TEXT_EXT_URL
+            }
+        )
+    }
+
+    private fun numericRange(
+        cqlType: kotlin.String,
+        low: SimpleQuantity?,
+        high: SimpleQuantity?,
+    ): Range {
+        val range = Range()
+        range
+            .addExtension()
+            .setUrl(FhirTypeConverter.CQL_TYPE_EXT_URL)
+            .setValue(StringType(cqlType))
+        if (low != null) {
+            range.setLow(low)
+        }
+        if (high != null) {
+            range.setHigh(high)
+        }
+        return range
+    }
+
+    private fun rangeQuantity(value: kotlin.String, precision: Int? = null): SimpleQuantity {
+        val quantity = SimpleQuantity()
+        quantity.setValue(BigDecimal(value))
+        if (precision != null) {
+            quantity.valueElement
+                .addExtension()
+                .setUrl(FhirTypeConverter.QUANTITY_PRECISION_EXT_URL)
+                .setValue(IntegerType(precision))
+        }
+        return quantity
     }
 
     @Test
