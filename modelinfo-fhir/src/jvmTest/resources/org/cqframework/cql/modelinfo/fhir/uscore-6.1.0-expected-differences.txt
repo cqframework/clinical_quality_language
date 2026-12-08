@@ -95,8 +95,6 @@
 [only generated] QuestionnaireResponseProfile.Item:
 
 # A retrievable class with no primaryCodePath can't be retrieved by code, so the builder warns.
-[warning] DocumentReferenceProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] OrganizationProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] PatientProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] PractitionerProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] Provenance is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code

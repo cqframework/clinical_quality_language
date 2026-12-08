@@ -265,14 +265,10 @@
 
 # FHIR's own profiles of resources with no code, type or category, such as the shareable
 # ValueSet, have no primaryCodePath, so the builder warns.
-[warning] CDSHooksServicePlanDefinition is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ComputablePlanDefinition is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] EHRSFMRecordLifecycleEventAuditEvent is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] EHRSFMRecordLifecycleEventProvenance is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] EvidenceSynthesisProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] FamilyMemberHistoryForGeneticsAnalysis is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] PICOElementProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] ProvenanceRelevantHistory is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] ShareableCodeSystem is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ShareablePlanDefinition is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] ShareableValueSet is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code

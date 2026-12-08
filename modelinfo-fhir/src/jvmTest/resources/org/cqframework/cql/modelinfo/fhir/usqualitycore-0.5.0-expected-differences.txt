@@ -104,7 +104,6 @@
 [warning] Coverage.payor is singular, as USCore.CoverageProfile declares it, though its data is a list
 
 # A retrievable class with no primaryCodePath can't be retrieved by code, so the builder warns.
-[warning] ClaimResponse is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] FamilyMemberHistory is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] ImagingStudy is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 [warning] ImmunizationEvaluation is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
