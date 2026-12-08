@@ -3,6 +3,7 @@ package org.opencds.cqf.cql.engine.elm.executing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.cqframework.cql.shared.BigDecimal
 import org.opencds.cqf.cql.engine.runtime.Date
@@ -185,6 +186,37 @@ class DurationBetweenEvaluatorTest {
         assertEquals(
             (-1).toCqlInteger(),
             DurationBetweenEvaluator.duration(Date(2014, 3, 31), Date(2014, 2, 28), Precision.MONTH),
+        )
+    }
+
+    @Test
+    fun durationTooLargeForAnIntegerIsNull() {
+        // About 5.1e9 milliseconds, at either end of the uncertainty
+        assertNull(
+            DurationBetweenEvaluator.duration(
+                dateTime(2014, 1, 1),
+                dateTime(2014, 3, 1),
+                Precision.MILLISECOND,
+            )
+        )
+        assertNull(
+            DurationBetweenEvaluator.duration(dateTime(1950), dateTime(2020), Precision.SECOND)
+        )
+        // Precise values too
+        assertNull(
+            DurationBetweenEvaluator.duration(
+                dateTime(2014, 1, 1, 0, 0, 0, 0),
+                dateTime(2014, 3, 1, 0, 0, 0, 0),
+                Precision.MILLISECOND,
+            )
+        )
+        assertEquals(
+            86_400_000.toCqlInteger(),
+            DurationBetweenEvaluator.duration(
+                dateTime(2014, 1, 1, 0, 0, 0, 0),
+                dateTime(2014, 1, 2, 0, 0, 0, 0),
+                Precision.MILLISECOND,
+            ),
         )
     }
 }

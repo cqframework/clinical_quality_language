@@ -33,6 +33,9 @@ When this operator is called with both Date and DateTime inputs, the Date values
 
 If either argument is null, the result is null.
 
+A duration that does not fit in an Integer, such as the milliseconds between two DateTimes years
+    apart, is null, as for any arithmetic whose result cannot be represented.
+
 Additional Complexity: precision elements above the specified precision must also be accounted.
 For example:
 days between DateTime(2011, 5, 1) and DateTime(2012, 5, 6) = 365 + 5 = 370 days
@@ -63,6 +66,8 @@ object DurationBetweenEvaluator {
                     duration(leftRange?.end ?: left, rightRange?.start ?: right, durationPrecision)
                 val longest =
                     duration(leftRange?.start ?: left, rightRange?.end ?: right, durationPrecision)
+                // A bound that doesn't fit in an Integer makes the duration null
+                if (shortest == null || longest == null) return null
                 return if (shortest == longest) shortest
                 else Interval(shortest, true, longest, true, true)
             }
@@ -103,30 +108,19 @@ object DurationBetweenEvaluator {
                 }
 
                 if (precision.toDateTimeIndex() <= Precision.DAY.toDateTimeIndex()) {
-                    return if (isWeeks)
-                        (precision
-                                .toChronoUnit()
-                                .between(
-                                    left.dateTime.toLocalDateTime(),
-                                    right.dateTime.toLocalDateTime(),
-                                )
-                                .toInt() / 7)
-                            .toCqlInteger()
-                    else
+                    val days =
                         precision
                             .toChronoUnit()
                             .between(
                                 left.dateTime.toLocalDateTime(),
                                 right.dateTime.toLocalDateTime(),
                             )
-                            .toInt()
-                            .toCqlInteger()
+                    return (if (isWeeks) days / 7 else days).toCqlIntegerOrNull()
                 } else {
                     return precision
                         .toChronoUnit()
                         .between(left.dateTime, right.dateTime)
-                        .toInt()
-                        .toCqlInteger()
+                        .toCqlIntegerOrNull()
                 }
             }
 
@@ -149,18 +143,12 @@ object DurationBetweenEvaluator {
                         .toCqlInteger()
                 }
 
-                return if (isWeeks)
-                    (precision.toChronoUnit().between(left.date, right.date).toInt() / 7)
-                        .toCqlInteger()
-                else precision.toChronoUnit().between(left.date, right.date).toInt().toCqlInteger()
+                val days = precision.toChronoUnit().between(left.date, right.date)
+                return (if (isWeeks) days / 7 else days).toCqlIntegerOrNull()
             }
 
             if (left is Time && right is Time) {
-                return precision
-                    .toChronoUnit()
-                    .between(left.time, right.time)
-                    .toInt()
-                    .toCqlInteger()
+                return precision.toChronoUnit().between(left.time, right.time).toCqlIntegerOrNull()
             }
         }
 
@@ -169,6 +157,10 @@ object DurationBetweenEvaluator {
             "DurationBetween(${left.typeAsString}, ${right.typeAsString})",
         )
     }
+
+    /** The duration as an Integer, or null if it doesn't fit in one. */
+    private fun kotlin.Long.toCqlIntegerOrNull(): Value? =
+        if (this in Int.MIN_VALUE..Int.MAX_VALUE) toInt().toCqlInteger() else null
 
     /**
      * Whole calendar months from a start to [end], given [between], the count from
