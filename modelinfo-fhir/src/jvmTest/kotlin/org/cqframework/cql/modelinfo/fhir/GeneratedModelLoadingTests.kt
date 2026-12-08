@@ -10,6 +10,7 @@ import org.hl7.cql.model.ModelInfoProvider
 import org.hl7.elm_modelinfo.r1.ClassInfo
 import org.hl7.elm_modelinfo.r1.ModelInfo
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -74,6 +75,30 @@ internal class GeneratedModelLoadingTests {
         }
     }
 
+    /**
+     * The published USCore 6.1.0-derived declares some list-valued elements singular, such as
+     * `CareTeam.participant.role`; US Quality Core's profiles keep them singular, so the model
+     * loads.
+     */
+    @Test
+    fun usQualityCoreBuiltOnPublishedUsCoreLoads() {
+        val published = modelInfoResource("uscore-modelinfo-6.1.0-derived.xml")
+        val usQualityCore =
+            ModelInfoBuilder(
+                    usQualityCoreIg,
+                    structureDefinitions("usqualitycore-0.5.0-structuredefinitions.json"),
+                    ModelInfoClassResolver(listOf(fhirModel, published)),
+                )
+                .build()
+        val model = modelManager(published, usQualityCore).resolveModel("USQualityCore", "0.5.0")
+        for (profile in profiles(usQualityCore)) {
+            assertTrue(
+                model.resolveTypeName(profile.name!!) is ClassType,
+                "${profile.name} did not resolve to a class",
+            )
+        }
+    }
+
     @Test
     fun emitChangedOnlyResolvesToTheSameElements() {
         val restated = usCoreBuilder().build()
@@ -97,6 +122,17 @@ internal class GeneratedModelLoadingTests {
             changedOnlyCount < restatedCount / 2,
             "emitChangedOnly emitted $changedOnlyCount of $restatedCount elements",
         )
+        // No emitted element has the type it inherits, unless it is prohibited
+        val resolver = ModelInfoClassResolver(listOf(fhirModel, changedOnly))
+        for (classInfo in changedOnly.typeInfo.filterIsInstance<ClassInfo>()) {
+            for (element in classInfo.element.filter { it.prohibited != true }) {
+                assertNotEquals(
+                    resolver.inheritedElement(classInfo.baseType!!, element.name!!)?.type,
+                    ElementType.of(element, "USCore"),
+                    "${classInfo.name}.${element.name} is unchanged",
+                )
+            }
+        }
         // Patient changes no element's type, so only its backbone-typed elements could differ
         assertTrue(
             changedOnly.typeInfo

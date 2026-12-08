@@ -59,10 +59,13 @@ class ModelInfoBuilder(
     private val classes = LinkedHashMap<String, ClassInfo>()
     private val classesByUrl = HashMap<String, ClassInfo>()
     private val inProgress = HashSet<String>()
-    private val requiredModels = LinkedHashMap<String, ModelSpecifier>()
+    private val requiredModels = LinkedHashMap<String, ResolvedClass>()
 
     /** Backbone classes `emitChangedOnly` dropped, with the inherited type that stands in. */
     private val droppedBackbones = HashMap<String, ElementType>()
+
+    /** Backbone classes that stand in for an inherited one, with its type. */
+    private val restatedBackbones = HashMap<String, ElementType>()
 
     /** Problems the builder worked around, such as a setting that names no element. */
     val warnings: MutableList<String> = ArrayList()
@@ -95,7 +98,7 @@ class ModelInfoBuilder(
         for (sd in definitions.values) {
             if (isIncluded(sd)) buildClass(sd)
         }
-        replaceDroppedBackbones()
+        pruneUnchanged()
         model.typeInfo = classes.values.sortedBy { it.name }.toMutableList()
         model.targetUrl =
             settings.targetUrl ?: resolver.resolveCanonical(FHIR_RESOURCE)?.model?.url ?: FHIR_URL
@@ -105,14 +108,32 @@ class ModelInfoBuilder(
             settings.patientClassName
                 ?: model.contextInfo.firstOrNull { it.name == PATIENT }?.contextType?.name
         if (model.patientClassName != null) {
-            model.patientBirthDatePropertyName =
-                settings.patientBirthDatePropertyName ?: DEFAULT_BIRTH_DATE_PROPERTY
+            val birthDate = settings.patientBirthDatePropertyName ?: DEFAULT_BIRTH_DATE_PROPERTY
+            model.patientBirthDatePropertyName = birthDate
+            model.contextInfo.firstOrNull { it.name == PATIENT }?.birthDateElement = birthDate
         }
         model.requiredModelInfo =
             (listOf(ModelSpecifier().withName("System").withVersion(SYSTEM_VERSION)) +
-                    requiredModels.values)
+                    orderedRequiredModels())
                 .toMutableList()
         return model
+    }
+
+    /**
+     * The models this one requires, each after the models it requires in turn, and otherwise by
+     * name, so the order doesn't depend on the order the StructureDefinitions were read in.
+     */
+    private fun orderedRequiredModels(): List<ModelSpecifier> {
+        val ordered = LinkedHashMap<String, ModelSpecifier>()
+        val visiting = HashSet<String>()
+        fun visit(name: String) {
+            val required = requiredModels[name] ?: return
+            if (name in ordered || !visiting.add(name)) return
+            required.model.requiredModelInfo.mapNotNull { it.name }.sorted().forEach(::visit)
+            ordered[name] = required.modelSpecifier
+        }
+        requiredModels.keys.sorted().forEach(::visit)
+        return ordered.values.toList()
     }
 
     private fun profileSettings(sd: StructureDefinition): ProfileSettings? =
@@ -172,6 +193,10 @@ class ModelInfoBuilder(
         classInfo.element =
             buildElements(ClassContext(sd, root, name, base.qualifiedName)).toMutableList()
         classInfo.primaryCodePath = primaryCodePath(sd, classInfo, base)
+        if (classInfo.retrievable == true && classInfo.primaryCodePath == null) {
+            warnings +=
+                "$name is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code"
+        }
         inProgress.remove(sd.url)
         return classInfo
     }
@@ -208,8 +233,8 @@ class ModelInfoBuilder(
 
     /**
      * The class [sd] derives from. A base with no class of its own, such as FHIR's `vitalsigns`
-     * profile, is walked past through [dependencies] to the nearest one that has a class, and
-     * failing that to the class for the resource or type [sd] constrains.
+     * profile or one of this IG's profiles that is excluded, is walked past to the nearest one that
+     * has a class, and failing that to the class for the resource or type [sd] constrains.
      */
     private fun resolveBase(sd: StructureDefinition): ResolvedClass? {
         var url = sd.baseDefinition
@@ -218,7 +243,8 @@ class ModelInfoBuilder(
             local.resolveCanonical(url)?.let {
                 return it
             }
-            url = dependencies[url.substringBefore('|')]?.baseDefinition
+            val key = url.substringBefore('|')
+            url = (definitions[key] ?: dependencies[key])?.baseDefinition
         }
         return if (sd.derivation == "constraint") {
             local.resolveCanonical("$FHIR_STRUCTURE_DEFINITION${sd.type}")
@@ -243,7 +269,8 @@ class ModelInfoBuilder(
         val name = ed.path.substringAfterLast('.').removeSuffix("[x]")
         val inherited = local.inheritedElement(owner.baseClass, name)
         val itemType = elementType(owner, ed, name, inherited?.type?.unwrapList()) ?: return null
-        val type = if (isList(ed)) ElementType.ListOf(itemType) else itemType
+        val type =
+            if (isList(owner, ed, name, inherited)) ElementType.ListOf(itemType) else itemType
         val prohibited = ed.max == "0"
         val unchanged = inherited?.type == type && !prohibited
         if (settings.emitChangedOnly && unchanged) return null
@@ -269,7 +296,7 @@ class ModelInfoBuilder(
         if (ed.types.size == 1 && ed.types[0].code in BACKBONE_CODES && hasChildren(owner.sd, ed)) {
             return backboneElementType(owner, ed, name, inherited)
         }
-        val types = ed.types.map { typeOf(it) }
+        val types = ed.types.flatMap { typesOf(it) }.distinct()
         return when {
             types.isEmpty() -> inherited
             types.size > 1 -> ElementType.Choice(types)
@@ -313,6 +340,7 @@ class ModelInfoBuilder(
         local.resolveClass(baseType)?.let { use(it) }
         // Registered before its elements are built, so a contentReference inside can find it
         classes[backboneName] = classInfo
+        if (inherited != null) restatedBackbones["$modelName.$backboneName"] = inherited
         classInfo.element =
             buildElements(ClassContext(owner.sd, ed.path, backboneName, baseType)).toMutableList()
         if (settings.emitChangedOnly && classInfo.element.isEmpty() && inherited != null) {
@@ -324,15 +352,51 @@ class ModelInfoBuilder(
     }
 
     /**
-     * A `contentReference` names the backbone class for its path before `emitChangedOnly` may drop
-     * that class; such references take the dropped class's inherited type instead.
+     * Under `emitChangedOnly`, removes what the first pass could not tell was unchanged. A
+     * `contentReference` names the backbone class for its path before that class may be dropped;
+     * once it takes the dropped class's inherited type it may be unchanged, and its own class may
+     * then be left with no elements, and so on up.
      */
+    private fun pruneUnchanged() {
+        if (!settings.emitChangedOnly) return
+        do {
+            replaceDroppedBackbones()
+            for (classInfo in classes.values) {
+                val base = classInfo.baseType ?: continue
+                classInfo.element.removeAll { element ->
+                    element.prohibited != true &&
+                        ElementType.of(element, modelName) ==
+                            local.inheritedElement(base, element.name!!)?.type
+                }
+            }
+            val emptied =
+                restatedBackbones.filterKeys {
+                    classes[it.removePrefix("$modelName.")]?.element?.isEmpty() == true
+                }
+            for ((name, inherited) in emptied) {
+                classes.remove(name.removePrefix("$modelName."))
+                droppedBackbones[name] = inherited
+            }
+        } while (emptied.isNotEmpty())
+    }
+
+    /** References to a dropped backbone class take its inherited type instead. */
     private fun replaceDroppedBackbones() {
         if (droppedBackbones.isEmpty()) return
+        // A dropped class's inherited type may itself be a dropped class
+        val replacements =
+            droppedBackbones.mapValues { (_, type) ->
+                generateSequence(type) {
+                        (it as? ElementType.Named)?.qualifiedName?.let(droppedBackbones::get)
+                    }
+                    .last()
+            }
         for (classInfo in classes.values) {
+            val base = classInfo.baseType?.let { replacements[it] as? ElementType.Named }
+            if (base != null) classInfo.baseType = base.qualifiedName
             for (element in classInfo.element) {
                 val type = ElementType.of(element, modelName) ?: continue
-                val replaced = type.replace(droppedBackbones)
+                val replaced = type.replace(replacements)
                 if (replaced != type) {
                     element.elementType = null
                     element.elementTypeSpecifier = null
@@ -351,17 +415,24 @@ class ModelInfoBuilder(
         }
     }
 
-    @Suppress("ReturnCount")
-    private fun typeOf(type: TypeRef): ElementType {
-        for (profile in type.profiles) {
-            val resolved = local.resolveCanonical(profile) ?: continue
-            use(resolved)
-            return ElementType.Named(resolved.qualifiedName)
+    /**
+     * The classes a type can be: each of its profiles that has a class (several make a choice, so
+     * an expression can reach each of them), else the class for its code.
+     */
+    private fun typesOf(type: TypeRef): List<ElementType> {
+        val profiled =
+            type.profiles
+                .mapNotNull { local.resolveCanonical(it) }
+                .onEach { use(it) }
+                .map { ElementType.Named(it.qualifiedName) }
+                .distinct()
+        return profiled.ifEmpty {
+            listOf(
+                if (type.code.startsWith(SYSTEM_TYPE_PREFIX)) {
+                    ElementType.Named("System.${type.code.removePrefix(SYSTEM_TYPE_PREFIX)}")
+                } else ElementType.Named(fhirType(type.code))
+            )
         }
-        if (type.code.startsWith(SYSTEM_TYPE_PREFIX)) {
-            return ElementType.Named("System.${type.code.removePrefix(SYSTEM_TYPE_PREFIX)}")
-        }
-        return ElementType.Named(fhirType(type.code))
     }
 
     /** The class the model this IG builds on uses for a FHIR type, e.g. `FHIR.boolean`. */
@@ -377,7 +448,7 @@ class ModelInfoBuilder(
     private fun use(resolved: ResolvedClass) {
         val name = resolved.model.name ?: return
         if (name != modelName && name != "System") {
-            requiredModels.getOrPut(name) { resolved.modelSpecifier }
+            requiredModels.getOrPut(name) { resolved }
         }
     }
 
@@ -406,7 +477,8 @@ class ModelInfoBuilder(
     /** True if every other candidate derives, directly or not, from [sd]. */
     private fun isRootProfile(sd: StructureDefinition, candidates: List<StructureDefinition>) =
         candidates.all { c ->
-            generateSequence(c) { definitions[it.baseDefinition] }.any { it.url == sd.url }
+            generateSequence(c) { definitions[it.baseDefinition?.substringBefore('|')] }
+                .any { it.url == sd.url }
         }
 
     private fun hasChildren(sd: StructureDefinition, ed: ElementDefinition): Boolean =
@@ -427,10 +499,28 @@ class ModelInfoBuilder(
      * retrieve returns is still an instance of the base resource, whose property is a list, so an
      * expression typed against a singular element fails at run time when the data access layer
      * hands it a list. Until the data access layer can unwrap a list capped at 1, a profiled
-     * element keeps the list-ness of the element it profiles. cqf-tooling used the profile's `max`,
-     * so published models declare some of these elements singular.
+     * element keeps the list-ness of the element it profiles.
+     *
+     * cqf-tooling used the profile's `max`, so published models declare some of these elements
+     * singular. A redeclaration can't widen `T` to `List<T>`, so an element the class it inherits
+     * from declares singular stays singular, with a warning: the model loads, though the element
+     * fails at run time if it is reached.
      */
-    private fun isList(ed: ElementDefinition): Boolean = (ed.baseMax ?: ed.max) !in SINGLE
+    private fun isList(
+        owner: ClassContext,
+        ed: ElementDefinition,
+        name: String,
+        inherited: InheritedElement?,
+    ): Boolean {
+        val list = (ed.baseMax ?: ed.max) !in SINGLE
+        if (list && inherited != null && inherited.type !is ElementType.ListOf) {
+            warnings +=
+                "${owner.className}.$name is singular, as ${inherited.owner.qualifiedName} " +
+                    "declares it, though its data is a list"
+            return false
+        }
+        return list
+    }
 
     private fun parentPath(path: String): String = path.substringBeforeLast('.', "")
 

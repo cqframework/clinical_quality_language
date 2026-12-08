@@ -3,6 +3,7 @@ package org.cqframework.cql.modelinfo.fhir
 import java.io.File
 import kotlinx.io.asSource
 import kotlinx.io.buffered
+import org.hl7.elm_modelinfo.r1.ClassInfo
 import org.hl7.elm_modelinfo.r1.ModelInfo
 import org.hl7.elm_modelinfo.r1.serializing.parseModelInfoXml
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -51,6 +52,33 @@ internal class PublishedModelComparisonTests {
             generated,
             extensionUrls("uscore-6.1.0-structuredefinitions.json"),
             builder.warnings,
+        )
+    }
+
+    /** A reference to another profile's backbone class shows as a difference. */
+    @Test
+    fun comparisonSeesAnotherProfilesBackboneClass() {
+        val published = modelInfoResource("uscore-modelinfo-6.1.0-derived.xml")
+        val generated = usCoreBuilder().build()
+        val extensions = extensionUrls("uscore-6.1.0-structuredefinitions.json")
+        val before = ModelComparison(published, generated, extensions).differenceLines()
+        val referenceRange =
+            generated.typeInfo
+                .filterIsInstance<ClassInfo>()
+                .single { it.name == "BMIProfile.Component" }
+                .element
+                .single { it.name == "referenceRange" }
+        referenceRange.elementTypeSpecifier = null
+        ElementType.ListOf(ElementType.Named("USCore.VitalSignsProfile.ReferenceRange"))
+            .applyTo(referenceRange)
+        val after = ModelComparison(published, generated, extensions).differenceLines()
+        assertEquals(
+            listOf(
+                "[element type] Observation.Component: referenceRange: published " +
+                    "List<USCore.Observation.ReferenceRange>, generated " +
+                    "List<USCore.VitalSignsProfile.ReferenceRange>"
+            ),
+            after - before.toSet(),
         )
     }
 

@@ -65,8 +65,6 @@
 # yet unwrap it, so a singular element fails at run time. The element keeps the base element's
 # list-ness. cqf-tooling used the profile's max, so the published model declares these singular.
 [element type] AdverseEvent.SuspectEntity: causality: published USQualityCore.AdverseEvent.SuspectEntity.Causality, generated List<USQualityCore.AdverseEvent.SuspectEntity.Causality>
-[element type] CareTeam.Participant: role: published FHIR.CodeableConcept, generated List<FHIR.CodeableConcept>
-[element type] Coverage: payor: published FHIR.Reference, generated List<FHIR.Reference>
 
 # Derived models have no classes for extension definitions.
 [extension class] DiagnosisPresentOnAdmission:
@@ -98,3 +96,23 @@
 [element only generated] QuestionnaireResponse: source
 [element only generated] QuestionnaireResponse: status
 [element only generated] QuestionnaireResponse: subject
+
+# The published USCore 6.1.0-derived declares these singular, and a redeclaration can't widen
+# T to List<T>, so they stay singular, with a warning: the model loads, though the element fails at
+# run time if it is reached.
+[warning] CareTeam.Participant.role is singular, as USCore.CareTeam.Participant declares it, though its data is a list
+[warning] Coverage.payor is singular, as USCore.CoverageProfile declares it, though its data is a list
+
+# A retrievable class with no primaryCodePath can't be retrieved by code, so the builder warns.
+[warning] ClaimResponse is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] FamilyMemberHistory is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] ImagingStudy is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] ImmunizationEvaluation is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] ImmunizationRecommendation is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] NutritionOrder is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] Patient is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] Practitioner is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+[warning] QuestionnaireResponse is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+
+# The Patient context names the birth date element, as FHIR's does; the published model's doesn't.
+[context birthDateElement] Patient: published null, generated birthDate
