@@ -569,6 +569,34 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
     }
 
     /**
+     * A boundary of a FHIR Period as a CQL Date or DateTime, or null when the Period has no such
+     * boundary. A date-only boundary could be either, so a Period tagged with the cqf-cqlType
+     * Interval<System.DateTime> gives DateTimes; otherwise each boundary's precision decides, as
+     * [toCqlTemporal] does (which gives Dates for a Period tagged Interval<System.Date>).
+     */
+    protected fun toCqlPeriodBoundary(
+        period: IBase,
+        boundary: IPrimitiveType<java.util.Date>?,
+    ): Value? {
+        if (boundary?.value == null) {
+            return null
+        }
+        return if (toCqlType(period) == "Interval<System.DateTime>") {
+            toCqlDateTime(boundary)
+        } else {
+            toCqlTemporal(boundary)
+        }
+    }
+
+    /** The value of the cqf-cqlType extension on a FHIR element, or null when it has none. */
+    protected fun toCqlType(value: IBase): kotlin.String? {
+        return (value as? IBaseHasExtensions)
+            ?.extension
+            ?.firstOrNull { it.url == CQL_TYPE_EXT_URL }
+            ?.let { (it.value as? IPrimitiveType<*>)?.valueAsString }
+    }
+
+    /**
      * The code of the time-precision extension for a DateTime or Time at hour or minute precision,
      * or null for any other precision.
      *
