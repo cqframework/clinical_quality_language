@@ -30,14 +30,20 @@ constructor(
     override val typeAsString: kotlin.String
         get() = "Interval<${this.pointType}>"
 
-    /** Inferred from the runtime values of the low and/or high boundaries. */
+    /** The type of the boundary values, when at least one boundary is present. */
+    private val inferredPointType: QName?
+
+    /** The point type given when the interval was built, used when both boundaries are null. */
+    private var declaredPointType: QName? = null
+
+    /**
+     * Inferred from the runtime values of the low and/or high boundaries. When both boundaries are
+     * null, this is the point type given when the interval was built, or System.Any when none was.
+     */
     val pointType: QName
+        get() = inferredPointType ?: declaredPointType ?: anyTypeName
 
     init {
-        if (low == null && high == null) {
-            throw InvalidInterval("Low or high boundary of an interval must be present.")
-        }
-
         val lowNamedType = getNamedTypeForCqlValue(low)
         val highNamedType = getNamedTypeForCqlValue(high)
 
@@ -61,8 +67,14 @@ constructor(
             }
         }
 
-        // Use the type of the non-null boundary
-        pointType = if (low == null) highNamedType else lowNamedType
+        // Use the type of the non-null boundary. Both boundaries can be null: an interval with
+        // null boundaries is still an interval, and its point type is then the declared one.
+        inferredPointType =
+            when {
+                low != null -> lowNamedType
+                high != null -> highNamedType
+                else -> null
+            }
 
         // Make sure the start is not after the end. Without a state, Quantities in different units
         // can't be compared (no UCUM service), so the constructor that takes one checks those.
@@ -88,6 +100,30 @@ constructor(
     }
 
     /**
+     * Builds an interval whose point type is known even when both boundaries are null, such as
+     * `Interval[null as Integer, null as Integer]`. When a boundary is present, its type is the
+     * point type and [pointType] is ignored.
+     */
+    @JsExport.Ignore
+    constructor(
+        low: Value?,
+        lowClosed: kotlin.Boolean,
+        high: Value?,
+        highClosed: kotlin.Boolean,
+        pointType: QName?,
+        state: State? = null,
+    ) : this(low, lowClosed, high, highClosed, false, state) {
+        withDeclaredPointType(pointType)
+    }
+
+    private fun withDeclaredPointType(pointType: QName?): Interval {
+        if (inferredPointType == null) {
+            declaredPointType = pointType
+        }
+        return this
+    }
+
+    /**
      * Throws if the start is after the end. An order that is unknown, such as between boundaries of
      * different precisions, or a start or end that can't be represented, doesn't show that the
      * start is after the end, so it is allowed.
@@ -110,10 +146,12 @@ constructor(
 
     fun withLow(low: Value?): Interval {
         return Interval(low, lowClosed, high, highClosed, isUncertain)
+            .withDeclaredPointType(pointType)
     }
 
     fun withHigh(high: Value?): Interval {
         return Interval(low, lowClosed, high, highClosed, isUncertain)
+            .withDeclaredPointType(pointType)
     }
 
     val start: Value?
@@ -134,6 +172,8 @@ constructor(
                 low
             } else if (high is Quantity) {
                 Quantity().withValue(Constants.MIN_DECIMAL).withUnit(high.unit)
+            } else if (hasNoMinimumOrMaximum()) {
+                null
             } else {
                 minValue(pointType)
             }
@@ -157,13 +197,23 @@ constructor(
                 high
             } else if (low is Quantity) {
                 Quantity().withValue(Constants.MAX_DECIMAL).withUnit(low.unit)
+            } else if (hasNoMinimumOrMaximum()) {
+                null
             } else {
                 maxValue(pointType)
             }
         }
 
+    /**
+     * True when the minimum and maximum of the point type are unknown, so a closed null boundary
+     * has no value: the point type is unknown (System.Any), or it is Quantity and neither boundary
+     * gives a unit.
+     */
+    private fun hasNoMinimumOrMaximum(): kotlin.Boolean =
+        pointType == anyTypeName || pointType == quantityTypeName
+
     private val hash: Int by lazy {
-        listOf(low, lowClosed, high, highClosed, isUncertain).hashCode()
+        listOf(low, lowClosed, high, highClosed, isUncertain, pointType).hashCode()
     }
 
     override fun hashCode(): Int = hash
@@ -175,7 +225,8 @@ constructor(
                 lowClosed == other.lowClosed &&
                 high == other.high &&
                 highClosed == other.highClosed &&
-                isUncertain == other.isUncertain)
+                isUncertain == other.isUncertain &&
+                pointType == other.pointType)
 
     override fun toString(): kotlin.String {
         return "Interval${if (this.lowClosed) "[" else "("}${if (this.low == null) "null" else this.low.toString()}, ${if (this.high == null) "null" else this.high.toString()}${if (this.highClosed) "]" else ")"}"

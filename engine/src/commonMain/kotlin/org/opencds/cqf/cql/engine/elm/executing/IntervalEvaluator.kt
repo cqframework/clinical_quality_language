@@ -43,62 +43,33 @@ object IntervalEvaluator {
             if (interval.highClosedExpression != null && highClosedObj != null) highClosedObj.value
             else interval.isHighClosed()
 
-        if (low == null && high == null) {
-            return maxInterval(interval, lowClosed == true && highClosed == true, state)
-        }
-
+        // An interval with null boundaries is still an interval: a closed null boundary is the
+        // minimum or maximum of the point type (Start, End), and an open one is unknown. Neither
+        // boundary carries a type then, so the point type comes from the ELM.
         return org.opencds.cqf.cql.engine.runtime.Interval(
             low,
             lowClosed ?: true,
             high,
             highClosed ?: true,
+            if (low == null && high == null) declaredPointType(interval, state) else null,
             state = state,
         )
     }
 
     /**
-     * Interval[null, null]: a closed null boundary stands for the minimum or maximum of the point
-     * type (Start, End), so this is the interval over the whole point type, when the ELM says what
-     * that type is and the type has a minimum and maximum. Otherwise there is no interval to build.
+     * The point type the ELM declares for an interval: the type a boundary is cast to
+     * (`Interval[null as Integer, null as Integer]`, or the implicit cast the translator adds when
+     * an operator needs `Interval<Integer>`), or the interval's result type when the translator
+     * annotates it. Null when the ELM does not say, and the interval is then an Interval<Any>.
      */
-    private fun maxInterval(
-        interval: Interval,
-        closed: kotlin.Boolean,
-        state: State?,
-    ): org.opencds.cqf.cql.engine.runtime.Interval? {
-        val pointType =
-            if (closed) pointType(interval)?.let { state?.environment?.fixupQName(it) ?: it }
-            else null
-        return if (pointType == null || pointType !in BOUNDED_POINT_TYPES) null
-        else
-            org.opencds.cqf.cql.engine.runtime.Interval(
-                MinValueEvaluator.minValue(pointType),
-                true,
-                MaxValueEvaluator.maxValue(pointType),
-                true,
-                state = state,
-            )
-    }
-
-    private const val SYSTEM = "urn:hl7-org:elm-types:r1"
-
-    /** Point types with a minimum and maximum value. Quantity has no standard one. */
-    private val BOUNDED_POINT_TYPES =
-        setOf("Integer", "Long", "Decimal", "Date", "DateTime", "Time").map { QName(SYSTEM, it) }
-
-    /**
-     * The declared point type of an interval whose boundaries are both null: the type a boundary is
-     * cast to (`Interval[null as Integer, null as Integer]`, or the implicit cast the translator
-     * adds when an operator needs `Interval<Integer>`), or the interval's result type.
-     */
-    private fun pointType(interval: Interval): QName? {
+    private fun declaredPointType(interval: Interval, state: State?): QName? {
         val declared =
             castType(interval.low)
                 ?: castType(interval.high)
                 ?: ((interval.resultTypeSpecifier as? IntervalTypeSpecifier)?.pointType
                         as? NamedTypeSpecifier)
                     ?.name
-        return declared?.takeUnless { it == QName(SYSTEM, "Any") }
+        return declared?.let { state?.environment?.fixupQName(it) ?: it }
     }
 
     private fun castType(boundary: Expression?): QName? =

@@ -191,7 +191,8 @@
 	</group>
 	<group name="Collapse">
 		<test name="TestCollapseNull">
-			<expression>not exists (collapse {Interval(null, null)})</expression>
+			<!-- Interval(null, null) is an interval, not null, so collapse keeps the single interval -->
+			<expression>exists (collapse {Interval(null, null)})</expression>
 			<output>true</output>
 		</test>
 		<test name="IntegerIntervalCollapse">
@@ -401,6 +402,23 @@
 		</test>
 	</group>
 	<group name="End">
+		<test name="TestEndOfMaxIntervalMaximum">
+			<expression>end of Interval[null as Integer, null as Integer] = maximum Integer</expression>
+			<output>true</output>
+		</test>
+		<test name="TestEndOfDateTimeMaxIntervalMaximum">
+			<expression>end of Interval[null as DateTime, null as DateTime] = maximum DateTime</expression>
+			<output>true</output>
+		</test>
+		<test name="TestEndOfHalfOpenNullIntervalNull">
+			<!-- An open null high boundary is unknown -->
+			<expression>end of Interval[null as Integer, null as Integer)</expression>
+			<output>null</output>
+		</test>
+		<test name="TestEndOfUnknownIntervalNull">
+			<expression>end of Interval(null as Integer, null as Integer)</expression>
+			<output>null</output>
+		</test>
 		<test name="IntegerIntervalEnd">
 			<expression>end of Interval[1, 10]</expression>
 			<output>10</output>
@@ -520,8 +538,9 @@
 	</group>
 	<group name="Except">
 		<test name="NullInterval">
-			<expression>Interval[null, null]</expression>
-			<output>null</output>
+			<!-- An interval with null boundaries is an interval, not null -->
+			<expression>Interval[null, null] is not null</expression>
+			<output>true</output>
 		</test>
 		<test name="TestExceptNull">
 			<expression>Interval[null, null] except Interval[null, null]</expression>
@@ -581,15 +600,23 @@
 			<expression>1.5 in Interval[null as Decimal, null as Decimal]</expression>
 			<output>true</output>
 		</test>
-		<test name="TestUntypedMaxIntervalIsNull">
-			<!-- Without a point type there is no interval to build -->
-			<expression>Interval[null, null] is null</expression>
+		<test name="TestUntypedMaxIntervalIsNotNull">
+			<!-- An interval with null boundaries is an interval, even without a known point type -->
+			<expression>Interval[null, null] is not null</expression>
 			<output>true</output>
 		</test>
-		<test name="TestOpenNullIntervalIsNull">
-			<!-- Open null boundaries are unknown, not the minimum and maximum -->
-			<expression>(Interval(null as Integer, null as Integer)) is null</expression>
+		<test name="TestUnknownIntervalIsNotNull">
+			<!-- Open null boundaries are unknown, but the interval is still an interval -->
+			<expression>Interval(null as Integer, null as Integer) is not null</expression>
 			<output>true</output>
+		</test>
+		<test name="TestHalfOpenNullIntervalIsNotNull">
+			<expression>Interval[null as Integer, null as Integer) is not null</expression>
+			<output>true</output>
+		</test>
+		<test name="TestIntegerInUnknownIntervalNull">
+			<expression>5 in Interval(null, null)</expression>
+			<output>null</output>
 		</test>
 		<test name="IntegerIntervalInTrue">
 			<expression>5 in Interval[1, 10]</expression>
@@ -1356,7 +1383,11 @@
 	</group>
 	<group name="PointFrom">
 		<test name="TestPointFromNull">
-			<expression>point from Interval[null, null]</expression>
+			<!-- Interval[null, null] is the maximum interval, which is not a unit interval -->
+			<expression invalid="true">point from Interval[null, null]</expression>
+		</test>
+		<test name="TestPointFromUnknownIntervalNull">
+			<expression>point from Interval(null, null)</expression>
 			<output>null</output>
 		</test>
 		<test name="TestPointFromInteger">
@@ -1517,6 +1548,23 @@
 		</test>
 	</group>
 	<group name="Start">
+		<test name="TestStartOfMaxIntervalMinimum">
+			<expression>start of Interval[null as Integer, null as Integer] = minimum Integer</expression>
+			<output>true</output>
+		</test>
+		<test name="TestStartOfDateTimeMaxIntervalMinimum">
+			<expression>start of Interval[null as DateTime, null as DateTime] = minimum DateTime</expression>
+			<output>true</output>
+		</test>
+		<test name="TestStartOfHalfOpenNullIntervalMinimum">
+			<!-- A closed null low boundary is the minimum, even when the high boundary is open -->
+			<expression>start of Interval[null as Integer, null as Integer) = minimum Integer</expression>
+			<output>true</output>
+		</test>
+		<test name="TestStartOfUnknownIntervalNull">
+			<expression>start of Interval(null as Integer, null as Integer)</expression>
+			<output>null</output>
+		</test>
 		<test name="IntegerIntervalStart">
 			<expression>start of Interval[1, 10]</expression>
 			<output>1</output>
