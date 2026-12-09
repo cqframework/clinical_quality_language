@@ -8,6 +8,7 @@ import org.hl7.elm.r1.Equal
 import org.hl7.elm.r1.ExpressionDef
 import org.hl7.elm.r1.FunctionRef
 import org.hl7.elm.r1.Retrieve
+import org.hl7.elm_modelinfo.r1.ConversionInfo
 import org.hl7.elm_modelinfo.r1.ModelInfo
 import org.hl7.elm_modelinfo.r1.serializing.parseModelInfoXml
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -24,7 +25,13 @@ import org.junit.jupiter.api.Test
  * See #842.
  */
 internal class LayeredModelTests {
-    private class LayeredModelInfoProvider : ModelInfoProvider {
+    /**
+     * Serves the layered model infos, with [usCoreConversions] added to US Core's, which declares
+     * none as published.
+     */
+    private class LayeredModelInfoProvider(
+        private val usCoreConversions: List<ConversionInfo> = emptyList()
+    ) : ModelInfoProvider {
         override fun load(modelIdentifier: ModelIdentifier): ModelInfo? {
             val resource =
                 when (modelIdentifier.id) {
@@ -42,14 +49,24 @@ internal class LayeredModelTests {
                 LayeredModelInfoProvider::class
                     .java
                     .getResourceAsStream("LayeredModelTests/$resource")!!
-            return parseModelInfoXml(stream.asSource().buffered())
+            val modelInfo = parseModelInfoXml(stream.asSource().buffered())
+            if (modelIdentifier.id == "USCore") {
+                modelInfo.conversionInfo.addAll(usCoreConversions)
+            }
+            return modelInfo
         }
     }
 
-    private fun translate(cql: String): CqlTranslator {
+    private fun translate(
+        cql: String,
+        usCoreConversions: List<ConversionInfo> = emptyList(),
+    ): CqlTranslator {
         val modelManager = ModelManager()
         // Ahead of the bundled providers, which serve a flattened US Core 6.1.0
-        modelManager.modelInfoLoader.registerModelInfoProvider(LayeredModelInfoProvider(), true)
+        modelManager.modelInfoLoader.registerModelInfoProvider(
+            LayeredModelInfoProvider(usCoreConversions),
+            true,
+        )
         return CqlTranslator.fromText(cql, LibraryManager(modelManager))
     }
 
@@ -143,6 +160,89 @@ internal class LayeredModelTests {
         assertEquals(
             "http://fhir.org/guides/onc/us-quality-core/StructureDefinition/us-quality-core-patient",
             usQualityCore.templateId,
+        )
+    }
+
+    private fun toConcept(functionName: String) =
+        ConversionInfo()
+            .withFunctionName(functionName)
+            .withFromType("FHIR.CodeableConcept")
+            .withToType("System.Concept")
+
+    private val conceptLibrary =
+        """
+        library Test version '1.0.0'
+
+        using %s
+
+        include FHIRHelpers version '4.0.1'
+
+        context Patient
+
+        define function "Concept Of"(c Concept): c
+
+        define "Marital Status": "Concept Of"(Patient.maritalStatus)
+        """
+            .trimIndent()
+
+    private fun CqlTranslator.assertConceptConversion(libraryName: String) {
+        val call = assertInstanceOf(FunctionRef::class.java, def("Marital Status").expression)
+        val conversion = assertInstanceOf(FunctionRef::class.java, call.operand[0])
+        assertEquals(libraryName, conversion.libraryName)
+        assertEquals("ToConcept", conversion.name)
+    }
+
+    @Test
+    fun conversionRestatedInARequiredModelLoads() {
+        // US Core restates FHIR's FHIRHelpers.ToConcept. US Quality Core reaches both US Core and
+        // FHIR through requiredModelInfo, so the same conversion is found twice.
+        val translator =
+            translate(
+                conceptLibrary.format("USQualityCore version '0.5.0'"),
+                listOf(toConcept("FHIRHelpers.ToConcept")),
+            )
+        translator.assertNoErrors()
+        translator.assertConceptConversion("FHIRHelpers")
+    }
+
+    @Test
+    fun conversionRestatedInAUsedModelLoads() {
+        // US Core is used directly and restates a conversion of FHIR, which it requires
+        val translator =
+            translate(
+                conceptLibrary.format("USCore version '6.1.0-derived'"),
+                listOf(toConcept("FHIRHelpers.ToConcept")),
+            )
+        translator.assertNoErrors()
+        translator.assertConceptConversion("FHIRHelpers")
+    }
+
+    @Test
+    fun conversionRestatedInTwoUsedModelsLoads() {
+        val translator =
+            translate(
+                conceptLibrary.format("FHIR version '4.0.1'\nusing USCore version '6.1.0-derived'"),
+                listOf(toConcept("FHIRHelpers.ToConcept")),
+            )
+        translator.assertNoErrors()
+    }
+
+    @Test
+    fun conflictingConversionInARequiredModelIsAnError() {
+        // US Core defines a different conversion from FHIR.CodeableConcept to System.Concept than
+        // FHIR, which it requires. That is a mistake in the model info, so it is reported rather
+        // than resolved by picking one.
+        val translator =
+            translate(
+                conceptLibrary.format("USQualityCore version '0.5.0'"),
+                listOf(toConcept("USCoreHelpers.ToConcept")),
+            )
+        assertTrue(
+            translator.errors.any {
+                it.message ==
+                    "Conversion from FHIR.CodeableConcept to System.Concept is already defined."
+            },
+            translator.errors.joinToString("\n") { it.message ?: it.toString() },
         )
     }
 }
