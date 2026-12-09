@@ -4577,10 +4577,38 @@ class Cql2ElmVisitor(
         libraryBuilder.pushIdentifierScope()
         return try {
             registerFunctionDefinition(ctx)
-            compileFunctionDefinition(ctx)
+            compileFunctionDefinition(ctx).also { warnOfOverlappingOverloads(ctx, it) }
         } finally {
             libraryBuilder.popIdentifierScope()
         }
+    }
+
+    // Warns when this function and an overload defined before it overlap through a choice (#1336)
+    private fun warnOfOverlappingOverloads(
+        ctx: FunctionDefinitionContext,
+        functionDef: FunctionDef,
+    ) {
+        val overloads = libraryInfo.resolveFunctionReference(functionDef.name!!) ?: return
+        val types = functionDef.operand.map { it.resultType!! }
+        overloads
+            .map { it.definition }
+            .takeWhile { it !== ctx }
+            .map { getFunctionHeader(it).functionDef.operand.map { o -> o.resultType!! } }
+            .forEach { other ->
+                val (wider, narrower) =
+                    when {
+                        ChoiceOverloads.includes(types, other) -> types to other
+                        ChoiceOverloads.includes(other, types) -> other to types
+                        else -> return@forEach
+                    }
+                libraryBuilder.recordParsingException(
+                    CqlSemanticException(
+                        ChoiceOverloads.message(functionDef.name!!, wider, narrower),
+                        getTrackBack(ctx.identifierOrFunctionIdentifier()),
+                        CqlCompilerException.ErrorSeverity.Warning,
+                    )
+                )
+            }
     }
 
     private fun parseLiteralExpression(pt: ParseTree?): Expression? {
