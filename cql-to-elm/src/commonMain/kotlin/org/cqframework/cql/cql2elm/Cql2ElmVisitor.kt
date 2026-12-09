@@ -248,7 +248,7 @@ class Cql2ElmVisitor(
             of.createParameterDef()
                 .withAccessLevel(parseAccessModifier(ctx.accessModifier()))
                 .withName(parseString(ctx.identifier()))
-                .withDefault(narrowing.without { parseLiteralExpression(ctx.expression()) })
+                .withDefault(inDefinition { parseLiteralExpression(ctx.expression()) })
                 .withParameterTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
         var paramType: DataType? = null
         if (param.parameterTypeSpecifier != null) {
@@ -605,7 +605,7 @@ class Cql2ElmVisitor(
     override fun visitExpressionDefinition(ctx: ExpressionDefinitionContext): ExpressionDef? {
         libraryBuilder.pushIdentifierScope()
         return try {
-            val expressionDef = narrowing.without { internalVisitExpressionDefinition(ctx) }
+            val expressionDef = inDefinition { internalVisitExpressionDefinition(ctx) }
             if (this.forwards.isEmpty() || this.forwards.peek().name != expressionDef!!.name) {
                 require(!this.definedExpressionDefinitions.contains(expressionDef!!.name)) {
                     // ERROR:
@@ -1608,14 +1608,18 @@ class Cql2ElmVisitor(
             libraryBuilder.resolveBinaryCall("System", "Xor", xor)
             xor
         } else {
+            // A property null for some of a choice's types is often the point here, as in
+            // X.performed during P or X.authoredOn during P over a union (#719)
             val or =
-                of.createOr()
-                    .withOperand(
-                        listOf(
-                            parseExpression(ctx.expression(0))!!,
-                            parseExpression(ctx.expression(1))!!,
+                libraryBuilder.expectingNullForOtherChoiceTypes(true) {
+                    of.createOr()
+                        .withOperand(
+                            listOf(
+                                parseExpression(ctx.expression(0))!!,
+                                parseExpression(ctx.expression(1))!!,
+                            )
                         )
-                    )
+                }
             libraryBuilder.resolveBinaryCall("System", "Or", or)
             or
         }
@@ -4428,12 +4432,14 @@ class Cql2ElmVisitor(
     }
 
     override fun visitFunction(ctx: FunctionContext): Expression? {
-        return narrowing.narrow(
-            resolveFunctionOrQualifiedFunction(
-                parseString(ctx.referentialIdentifier())!!,
-                ctx.paramList(),
-            )
-        )
+        val name = parseString(ctx.referentialIdentifier())!!
+        val resolve = {
+            narrowing.narrow(resolveFunctionOrQualifiedFunction(name, ctx.paramList()))
+        }
+        // As with or, Coalesce(X.performed, X.authoredOn) over a union means whichever is there
+        return if (name == "Coalesce")
+            libraryBuilder.expectingNullForOtherChoiceTypes(true, resolve)
+        else resolve()
     }
 
     override fun visitQualifiedFunction(ctx: QualifiedFunctionContext): Expression? {
@@ -4553,8 +4559,9 @@ class Cql2ElmVisitor(
                     try {
                         libraryBuilder.pushExpressionDefinition(fh.mangledName)
                         try {
-                            functionDef.expression =
-                                narrowing.without { parseExpression(ctx.functionBody()) }
+                            functionDef.expression = inDefinition {
+                                parseExpression(ctx.functionBody())
+                            }
                         } finally {
                             libraryBuilder.popExpressionDefinition()
                         }
@@ -4605,6 +4612,10 @@ class Cql2ElmVisitor(
             libraryBuilder.popIdentifierScope()
         }
     }
+
+    // A definition compiled on the way sees none of the context it was reached from
+    private fun <T> inDefinition(block: () -> T): T =
+        narrowing.without { libraryBuilder.expectingNullForOtherChoiceTypes(false, block) }
 
     // Warns when this function and an overload defined before it overlap through a choice (#1336)
     private fun warnOfOverlappingOverloads(

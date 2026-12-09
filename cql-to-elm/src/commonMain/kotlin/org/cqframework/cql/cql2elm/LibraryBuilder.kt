@@ -2497,10 +2497,8 @@ class LibraryBuilder(
                     }
                 }
                 currentType is ChoiceType -> {
-                    // TODO: Issue a warning if the property does not resolve against every type in
-                    // the choice
-
-                    // Resolve the property against each type in the choice
+                    // Resolve the property against each type in the choice; resolveAccessor warns
+                    // when some of them don't have it (#719)
                     val resultTypes: MutableSet<DataType> = HashSet()
                     val resultTargetMaps: MutableMap<DataType, String> = HashMap()
                     var name: String? = null
@@ -3312,6 +3310,7 @@ class LibraryBuilder(
                 )
             }
             left is AliasRef -> {
+                warnIfNotOnEveryChoiceType(left, memberIdentifier)
                 val resolution: PropertyResolution? =
                     resolveProperty(left.resultType, memberIdentifier)
                 val result: Expression =
@@ -3329,6 +3328,7 @@ class LibraryBuilder(
                 // listValue.property ::= listValue X where X.property is not null return all
                 // X.property
                 val listType: ListType = left.resultType as ListType
+                warnIfNotOnEveryChoiceType(left, memberIdentifier)
                 val resolution: PropertyResolution? =
                     resolveProperty(listType.elementType, memberIdentifier)
                 var accessor: Expression? =
@@ -3373,6 +3373,7 @@ class LibraryBuilder(
                 return query
             }
             else -> {
+                warnIfNotOnEveryChoiceType(left, memberIdentifier)
                 val resolution: PropertyResolution? =
                     resolveProperty(left.resultType, memberIdentifier)
                 var result: Expression? =
@@ -3382,6 +3383,48 @@ class LibraryBuilder(
             }
         }
     }
+
+    /**
+     * Warns when [left], a choice or a list of one, has types that don't have the property, which
+     * is null for values of those types (#719). A property none of them has is an error, reported
+     * when it is resolved.
+     */
+    private fun warnIfNotOnEveryChoiceType(left: Expression, memberIdentifier: String) {
+        if (nullForOtherChoiceTypesExpected) return
+        val type = left.resultType
+        val choice = (if (type is ListType) type.elementType else type) as? ChoiceType
+        val missing = choice?.types?.filterNot { hasProperty(it, memberIdentifier) }.orEmpty()
+        if (missing.isNotEmpty() && missing.size < choice!!.types.size) {
+            reportWarning(
+                "Property $memberIdentifier is not on ${missing.joinToString(", ")} of the type " +
+                    "$type, so for values of those types it is null. Test the type first, as in " +
+                    "`case when X is T then X.$memberIdentifier end`, if that isn't intended.",
+                left,
+            )
+        }
+    }
+
+    // Whether the expression being built is one where a property null for some of a choice's
+    // types is expected: an operand of or, or an argument of Coalesce
+    private var nullForOtherChoiceTypesExpected = false
+
+    /** Builds [block] with a property null for some of a choice's types [expected] or not. */
+    internal fun <T> expectingNullForOtherChoiceTypes(expected: Boolean, block: () -> T): T {
+        val saved = nullForOtherChoiceTypesExpected
+        nullForOtherChoiceTypesExpected = expected
+        return try {
+            block()
+        } finally {
+            nullForOtherChoiceTypesExpected = saved
+        }
+    }
+
+    private fun hasProperty(type: DataType, identifier: String): Boolean =
+        try {
+            resolveProperty(type, identifier, false) != null
+        } catch (@Suppress("SwallowedException") e: IllegalArgumentException) {
+            false
+        }
 
     private fun resolveQueryResultElement(identifier: String): Expression? {
         if (inQueryContext()) {

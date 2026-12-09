@@ -229,6 +229,26 @@ internal class BaseTest {
     }
 
     @Test
+    fun warnsWhenAPropertyIsNotOnEveryTypeOfAChoice() {
+        // #719
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestChoiceProperty.cql", 0)
+        val warnings = translator.warnings.filter { " is not on " in it.message!! }
+        assertThat(
+            // A function called before its definition is compiled twice, so its warnings repeat
+            warnings
+                .map { it.message!!.substringBefore(" of the type") to it.locator!!.startLine }
+                .distinct(),
+            `is`(
+                listOf(
+                    "Property code is not on FHIR.Immunization" to 13,
+                    "Property code is not on FHIR.Immunization" to 17,
+                    "Property code is not on FHIR.Immunization" to 40,
+                )
+            ),
+        )
+    }
+
+    @Test
     fun choiceDispatchCanBeDisabled() {
         // As before dispatch: calls that two overloads each take part of are ambiguous, and those
         // one overload takes part of are left as resolved, with a warning
