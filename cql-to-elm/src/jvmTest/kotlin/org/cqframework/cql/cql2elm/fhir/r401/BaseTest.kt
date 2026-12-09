@@ -115,11 +115,14 @@ internal class BaseTest {
     @Test
     fun dispatchesOnAChoiceArgumentNoOverloadTakesWhole() {
         // #1872: each type of the choice calls its own overload
+        // Dispatch is a 2.0 feature (FHIR-60112)
         val translator =
             TestUtils.runSemanticTest(
                 "fhir/r401/TestChoiceDispatch.cql",
                 0,
-                LibraryBuilder.SignatureLevel.All,
+                CqlCompilerOptions()
+                    .withCompatibilityLevel("2.0")
+                    .withSignatureLevel(LibraryBuilder.SignatureLevel.All),
             )
         val functions = translator.toELM()!!.statements!!.def.associateBy { it.name }
 
@@ -158,14 +161,22 @@ internal class BaseTest {
 
     @Test
     fun choiceDispatchCanBeDisabled() {
-        // As before dispatch: calls that two overloads each take part of are ambiguous, and those
-        // one overload takes part of are left as resolved, with a warning
-        val translator =
-            TestUtils.runSemanticTest(
-                "fhir/r401/TestChoiceDispatch.cql",
-                2,
-                CqlCompilerOptions.Options.DisableChoiceDispatch,
-            )
+        assertNoChoiceDispatch(
+            CqlCompilerOptions(CqlCompilerOptions.Options.DisableChoiceDispatch)
+                .withCompatibilityLevel("2.0")
+        )
+    }
+
+    @Test
+    fun choiceDispatchIsA20Feature() {
+        // At 1.5, the default, as CQL 1.5.3 specifies
+        assertNoChoiceDispatch(CqlCompilerOptions())
+    }
+
+    private fun assertNoChoiceDispatch(options: CqlCompilerOptions) {
+        // Calls that two overloads each take part of are ambiguous, and those one overload takes
+        // part of are left as resolved, with a warning
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestChoiceDispatch.cql", 2, options)
         assertThat(
             translator.errors.map { it.message!!.substringBefore("(") },
             `is`(listOf("Call to operator kind", "Call to operator owner")),
