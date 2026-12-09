@@ -73,6 +73,10 @@ To clean up the build artifacts:
 
     ./gradlew clean
 
+## Linked builds
+
+The project uses the multiplatform FHIR API from [`cqf-fhir-api`](https://github.com/cqframework/cqf-fhir-api). To link the build locally, copy [`local.properties.example`](local.properties.example) to `local.properties` and set `cqf.fhir.api.path` to the `cqf-fhir-api` project root.
+
 # Versioning
 
 The project version is derived from git state at configuration time — there is no hardcoded
