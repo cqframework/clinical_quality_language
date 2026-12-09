@@ -162,9 +162,14 @@ internal class BaseTest {
     }
 
     @Test
-    fun narrowsAReferenceToTheTypeItsConditionTests() {
-        // #720
-        val translator = TestUtils.runSemanticTest("fhir/r401/TestTypeNarrowing.cql", 0)
+    fun narrowsAReferenceToTheTypeItsConditionTestsIn20() {
+        // #720, a 2.0 feature (FHIR-60113)
+        val translator =
+            TestUtils.runSemanticTest(
+                "fhir/r401/TestTypeNarrowing.cql",
+                0,
+                CqlCompilerOptions().withCompatibilityLevel("2.0"),
+            )
         val defs = translator.toELM()!!.statements!!.def.associateBy { it.name }
 
         fun castOf(expression: Expression?): Pair<String, String> {
@@ -229,6 +234,21 @@ internal class BaseTest {
 
         val withComparand = defs.getValue("withComparand").expression as Case
         assertThat(withComparand.comparand, Matchers.instanceOf(Is::class.java))
+    }
+
+    @Test
+    fun narrowsNothingBefore20() {
+        // CQL 1.5.3 has no narrowing: a reference keeps its declared type, and the same library
+        // compiles, with no casts but the explicit one
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestTypeNarrowing.cql", 0)
+        val defs = translator.toELM()!!.statements!!.def.associateBy { it.name }
+        val vaccinationCode = defs.getValue("vaccinationCode").expression as Case
+        assertThat(
+            vaccinationCode.caseItem.map { (it.then as Property).source },
+            Matchers.everyItem(Matchers.instanceOf(OperandRef::class.java)),
+        )
+        val performed = defs.getValue("performed").expression as If
+        assertThat((performed.then as Property).source, Matchers.instanceOf(OperandRef::class.java))
     }
 
     @Test

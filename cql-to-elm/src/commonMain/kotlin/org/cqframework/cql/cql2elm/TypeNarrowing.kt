@@ -17,7 +17,9 @@ import org.hl7.elm.r1.Property
 import org.hl7.elm.r1.QueryLetRef
 
 /**
- * Where a condition tests a value's type, the value has that type (#720).
+ * Where a condition tests a value's type, the value has that type (#720), at compatibility level
+ * 2.0 (FHIR-60113). CQL 1.5.3 has no such rule: a reference has its declared type everywhere, and
+ * an explicit `as` is needed, so before 2.0 nothing is narrowed.
  *
  * In the `then` of a `case` item or an `if` whose condition is `X is T`, or a conjunction with `X
  * is T` among its terms, a reference to `X` is taken as `X as T`. `X` is an operand, alias, let,
@@ -43,7 +45,7 @@ internal class TypeNarrowing(private val builder: LibraryBuilder) {
     /** Builds [block] with the references [condition] tests narrowed to the types it tests. */
     fun <T> within(condition: Expression?, block: () -> T): T {
         val saved = narrowings
-        narrowings = saved + narrowingsOf(condition)
+        narrowings = if (builder.isCompatibleWith("2.0")) saved + narrowingsOf(condition) else saved
         return try {
             block()
         } finally {
