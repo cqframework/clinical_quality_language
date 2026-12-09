@@ -21,8 +21,9 @@ import org.hl7.elm.r1.QueryLetRef
  *
  * In the `then` of a `case` item or an `if` whose condition is `X is T`, or a conjunction with `X
  * is T` among its terms, a reference to `X` is taken as `X as T`. `X` is an operand, alias, let,
- * expression or parameter, or a property path from one, so the reference means the same value as
- * the one tested:
+ * expression or parameter, a property path from one, or a function call on them (such as the
+ * conversion a model maps a property through), so the reference means the same value as the one
+ * tested:
  * ```
  * case
  *   when vaccination is Immunization then vaccination.vaccineCode
@@ -120,7 +121,12 @@ internal class TypeNarrowing(private val builder: LibraryBuilder) {
             is AliasRef -> "alias ${e.name}"
             is QueryLetRef -> "let ${e.name}"
             is ParameterRef -> "parameter ${e.libraryName}.${e.name}"
-            is FunctionRef -> null
+            // A function is deterministic, so a call on references is a value too: a property a
+            // model maps to a System type is reached through one, as FHIRHelpers.ToValue(X.p)
+            is FunctionRef ->
+                e.operand
+                    .map { keyOf(it) ?: return null }
+                    .joinToString(", ", "call ${e.libraryName}.${e.name}(", ")")
             is ExpressionRef -> "expression ${e.libraryName}.${e.name}"
             is Property ->
                 if (e.source == null) "${e.scope}.${e.path}"

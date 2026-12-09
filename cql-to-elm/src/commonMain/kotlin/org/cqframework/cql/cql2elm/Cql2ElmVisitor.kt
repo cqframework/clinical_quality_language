@@ -4428,16 +4428,20 @@ class Cql2ElmVisitor(
     }
 
     override fun visitFunction(ctx: FunctionContext): Expression? {
-        return resolveFunctionOrQualifiedFunction(
-            parseString(ctx.referentialIdentifier())!!,
-            ctx.paramList(),
+        return narrowing.narrow(
+            resolveFunctionOrQualifiedFunction(
+                parseString(ctx.referentialIdentifier())!!,
+                ctx.paramList(),
+            )
         )
     }
 
     override fun visitQualifiedFunction(ctx: QualifiedFunctionContext): Expression? {
-        return resolveFunctionOrQualifiedFunction(
-            parseString(ctx.identifierOrFunctionIdentifier())!!,
-            ctx.paramList(),
+        return narrowing.narrow(
+            resolveFunctionOrQualifiedFunction(
+                parseString(ctx.identifierOrFunctionIdentifier())!!,
+                ctx.paramList(),
+            )
         )
     }
 

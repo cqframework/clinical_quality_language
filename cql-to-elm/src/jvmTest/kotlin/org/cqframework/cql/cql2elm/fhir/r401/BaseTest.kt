@@ -219,6 +219,11 @@ internal class BaseTest {
             Matchers.instanceOf(OperandRef::class.java),
         )
 
+        val unitOf = defs.getValue("unitOf").expression as Case
+        val unitSource = (unitOf.caseItem.single().then as Property).source as As
+        assertThat(unitSource.asType!!.localPart, `is`("Quantity"))
+        assertThat((unitSource.operand as FunctionRef).name, `is`("valueOf"))
+
         val withComparand = defs.getValue("withComparand").expression as Case
         assertThat(withComparand.comparand, Matchers.instanceOf(Is::class.java))
     }

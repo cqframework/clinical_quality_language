@@ -50,3 +50,9 @@ define function callsAnother(vaccination Choice<Immunization, Procedure>):
 // With a comparand, the items are values, not conditions, so nothing is narrowed
 define function withComparand(vaccination Choice<Immunization, Procedure>):
   case vaccination is Immunization when true then 'yes' else 'no' end
+
+// A function call on a reference, as a model's mapped property is reached through one
+define function valueOf(o Observation): o.value
+
+define function unitOf(o Observation):
+  case when valueOf(o) is Quantity then valueOf(o).unit else null end
