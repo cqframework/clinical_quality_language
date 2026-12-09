@@ -18,7 +18,12 @@ abstract class BaseDataType protected constructor(private val base: DataType? = 
         return currentType == other
     }
 
-    override fun isSuperTypeOf(other: DataType): Boolean {
+    // The converse of ChoiceType.isSubTypeOf
+    override fun isSuperTypeOf(other: DataType): Boolean =
+        (other is ChoiceType && this !is ChoiceType && other.isSubTypeOf(this)) ||
+            isAncestorOf(other)
+
+    private fun isAncestorOf(other: DataType): Boolean {
         var currentType = other
         while (currentType != DataType.ANY) {
             if (this == currentType) {
