@@ -19,8 +19,9 @@ import org.opencds.cqf.cql.engine.runtime.Value
 class Issue1872 {
     @Test
     fun choiceArgumentCallsEachTypesOverload() {
-        val engine =
-            TranslatorHelper.getEngine(
+        // Dispatch is a 2.0 feature (FHIR-60112)
+        val environment =
+            TranslatorHelper.getEnvironment(
                 """
                 library Issue1872
                 using FHIR version '4.0.1'
@@ -33,6 +34,8 @@ class Issue1872 {
                 """
                     .trimIndent()
             )
+        environment.libraryManager!!.cqlCompilerOptions.compatibilityLevel = "2.0"
+        val engine = TranslatorHelper.getEngine(environment)
 
         val r4ModelResolver = CachedR4FhirModelResolver()
         val retrieveProvider =

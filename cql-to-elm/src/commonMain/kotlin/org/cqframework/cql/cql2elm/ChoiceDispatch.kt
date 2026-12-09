@@ -11,18 +11,20 @@ import org.hl7.elm.r1.Expression
 /**
  * Calls whose argument is a choice that the chosen overload takes only some types of (#1872).
  *
- * Such a call is dispatched on the argument's type: each of the choice's types is resolved on its
- * own, and the call becomes a Case that tests the argument with Is and, in each branch, calls the
- * overload for that type. When some type has no overload, or dispatch is disabled, the call is left
- * as resolved, which gives null for those types, and a warning names them, unless the parameter is
- * itself a choice.
+ * At compatibility level 2.0 such a call is dispatched on the argument's type (FHIR-60112): each of
+ * the choice's types is resolved on its own, and the call becomes a Case that tests the argument
+ * with Is and, in each branch, calls the overload for that type. Before 2.0, as CQL 1.5.3
+ * specifies, the call is resolved once and an implicit cast gives null for the types the overload
+ * doesn't take. When some type has no overload, before 2.0, or with dispatch disabled, the call is
+ * left as resolved and a warning names those types, unless the parameter is itself a choice.
  */
 internal class ChoiceDispatch(private val builder: LibraryBuilder) {
     val isEnabled: Boolean
         get() =
-            !builder.libraryManager.cqlCompilerOptions.options.contains(
-                CqlCompilerOptions.Options.DisableChoiceDispatch
-            )
+            builder.isCompatibleWith("2.0") &&
+                !builder.libraryManager.cqlCompilerOptions.options.contains(
+                    CqlCompilerOptions.Options.DisableChoiceDispatch
+                )
 
     /** The choice operands of [operands] that [invocation] does not take every type of. */
     fun uncovered(invocation: Invocation, operands: List<Expression>): Map<Int, List<DataType>> {

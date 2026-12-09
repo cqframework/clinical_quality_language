@@ -117,11 +117,14 @@ internal class BaseTest {
     @Test
     fun dispatchesOnAChoiceArgumentNoOverloadTakesWhole() {
         // #1872: each type of the choice calls its own overload
+        // Dispatch is a 2.0 feature (FHIR-60112)
         val translator =
             TestUtils.runSemanticTest(
                 "fhir/r401/TestChoiceDispatch.cql",
                 0,
-                LibraryBuilder.SignatureLevel.All,
+                CqlCompilerOptions()
+                    .withCompatibilityLevel("2.0")
+                    .withSignatureLevel(LibraryBuilder.SignatureLevel.All),
             )
         val functions = translator.toELM()!!.statements!!.def.associateBy { it.name }
 
@@ -159,9 +162,14 @@ internal class BaseTest {
     }
 
     @Test
-    fun narrowsAReferenceToTheTypeItsConditionTests() {
-        // #720
-        val translator = TestUtils.runSemanticTest("fhir/r401/TestTypeNarrowing.cql", 0)
+    fun narrowsAReferenceToTheTypeItsConditionTestsIn20() {
+        // #720, a 2.0 feature (FHIR-60113)
+        val translator =
+            TestUtils.runSemanticTest(
+                "fhir/r401/TestTypeNarrowing.cql",
+                0,
+                CqlCompilerOptions().withCompatibilityLevel("2.0"),
+            )
         val defs = translator.toELM()!!.statements!!.def.associateBy { it.name }
 
         fun castOf(expression: Expression?): Pair<String, String> {
@@ -229,9 +237,14 @@ internal class BaseTest {
     }
 
     @Test
-    fun warnsWhenAPropertyIsNotOnEveryTypeOfAChoice() {
-        // #719
-        val translator = TestUtils.runSemanticTest("fhir/r401/TestChoiceProperty.cql", 0)
+    fun warnsWhenAPropertyIsNotOnEveryTypeOfAChoiceIn20() {
+        // #719, at 2.0 with narrowing (FHIR-60113)
+        val translator =
+            TestUtils.runSemanticTest(
+                "fhir/r401/TestChoiceProperty.cql",
+                0,
+                CqlCompilerOptions().withCompatibilityLevel("2.0"),
+            )
         val warnings = translator.warnings.filter { " is not on " in it.message!! }
         assertThat(
             // A function called before its definition is compiled twice, so its warnings repeat
@@ -249,15 +262,45 @@ internal class BaseTest {
     }
 
     @Test
+    fun noChoicePropertyWarningBefore20() {
+        // Before 2.0 a reference isn't narrowed, so guarded accesses can't be told apart
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestChoiceProperty.cql", 0)
+        assertThat(translator.warnings.filter { " is not on " in it.message!! }, Matchers.empty())
+    }
+
+    @Test
+    fun narrowsNothingBefore20() {
+        // CQL 1.5.3 has no narrowing: a reference keeps its declared type, and the same library
+        // compiles, with no casts but the explicit one
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestTypeNarrowing.cql", 0)
+        val defs = translator.toELM()!!.statements!!.def.associateBy { it.name }
+        val vaccinationCode = defs.getValue("vaccinationCode").expression as Case
+        assertThat(
+            vaccinationCode.caseItem.map { (it.then as Property).source },
+            Matchers.everyItem(Matchers.instanceOf(OperandRef::class.java)),
+        )
+        val performed = defs.getValue("performed").expression as If
+        assertThat((performed.then as Property).source, Matchers.instanceOf(OperandRef::class.java))
+    }
+
+    @Test
     fun choiceDispatchCanBeDisabled() {
-        // As before dispatch: calls that two overloads each take part of are ambiguous, and those
-        // one overload takes part of are left as resolved, with a warning
-        val translator =
-            TestUtils.runSemanticTest(
-                "fhir/r401/TestChoiceDispatch.cql",
-                2,
-                CqlCompilerOptions.Options.DisableChoiceDispatch,
-            )
+        assertNoChoiceDispatch(
+            CqlCompilerOptions(CqlCompilerOptions.Options.DisableChoiceDispatch)
+                .withCompatibilityLevel("2.0")
+        )
+    }
+
+    @Test
+    fun choiceDispatchIsA20Feature() {
+        // At 1.5, the default, as CQL 1.5.3 specifies
+        assertNoChoiceDispatch(CqlCompilerOptions())
+    }
+
+    private fun assertNoChoiceDispatch(options: CqlCompilerOptions) {
+        // Calls that two overloads each take part of are ambiguous, and those one overload takes
+        // part of are left as resolved, with a warning
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestChoiceDispatch.cql", 2, options)
         assertThat(
             translator.errors.map { it.message!!.substringBefore("(") },
             `is`(listOf("Call to operator kind", "Call to operator owner")),
