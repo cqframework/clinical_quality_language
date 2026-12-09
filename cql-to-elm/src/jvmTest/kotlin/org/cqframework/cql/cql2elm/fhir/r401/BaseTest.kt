@@ -24,9 +24,11 @@ import org.hl7.elm.r1.CodeRef
 import org.hl7.elm.r1.ConceptRef
 import org.hl7.elm.r1.Equal
 import org.hl7.elm.r1.Equivalent
+import org.hl7.elm.r1.Expression
 import org.hl7.elm.r1.ExpressionDef
 import org.hl7.elm.r1.FunctionRef
 import org.hl7.elm.r1.Greater
+import org.hl7.elm.r1.If
 import org.hl7.elm.r1.In
 import org.hl7.elm.r1.InValueSet
 import org.hl7.elm.r1.IncludeDef
@@ -154,6 +156,71 @@ internal class BaseTest {
             warnings.single(),
             Matchers.containsString("doesn't take FHIR.AllergyIntolerance"),
         )
+    }
+
+    @Test
+    fun narrowsAReferenceToTheTypeItsConditionTests() {
+        // #720
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestTypeNarrowing.cql", 0)
+        val defs = translator.toELM()!!.statements!!.def.associateBy { it.name }
+
+        fun castOf(expression: Expression?): Pair<String, String> {
+            val cast = expression as As
+            return (cast.operand as OperandRef).name!! to cast.asType!!.localPart
+        }
+
+        val vaccinationCode = defs.getValue("vaccinationCode").expression as Case
+        assertThat(
+            vaccinationCode.caseItem.map { castOf((it.then as Property).source) },
+            `is`(listOf("vaccination" to "Immunization", "vaccination" to "Procedure")),
+        )
+        // The when itself is not narrowed
+        assertThat(
+            (vaccinationCode.caseItem[0].`when` as Is).operand,
+            Matchers.instanceOf(OperandRef::class.java),
+        )
+
+        val performed = defs.getValue("performed").expression as If
+        assertThat(castOf((performed.then as Property).source).second, `is`("Procedure"))
+
+        // O.value.unit: the cast is of the property O.value, on the alias O
+        val quantities = defs.getValue("quantities").expression as Query
+        val unit = (quantities.`return`!!.expression as Case).caseItem.single().then
+        val valueCast = (unit as Property).source as As
+        assertThat(valueCast.asType!!.localPart, `is`("Quantity"))
+        assertThat((valueCast.operand as Property).scope, `is`("O"))
+        assertThat((valueCast.operand as Property).path, `is`("value"))
+
+        val completedCode = defs.getValue("completedCode").expression as Case
+        assertThat(
+            castOf((completedCode.caseItem.single().then as Property).source).second,
+            `is`("Immunization"),
+        )
+
+        // No cast of a cast, and no narrowing under an explicit is
+        val explicitCast = defs.getValue("explicitCast").expression as Case
+        assertThat(
+            ((explicitCast.caseItem.single().then as Property).source as As).operand,
+            Matchers.instanceOf(OperandRef::class.java),
+        )
+        val otherTest = defs.getValue("otherTest").expression as Case
+        assertThat(
+            (otherTest.caseItem.single().then as Is).operand,
+            Matchers.instanceOf(OperandRef::class.java),
+        )
+
+        // isProcedure, compiled from inside the branch, tests its own operand as declared
+        val isProcedure = defs.getValue("isProcedure").expression as Is
+        assertThat(isProcedure.operand, Matchers.instanceOf(OperandRef::class.java))
+        // and the narrowed reference, passed where its declared type fits, goes as declared
+        val call = (defs.getValue("callsAnother").expression as Case).caseItem.single().then
+        assertThat(
+            (call as FunctionRef).operand.single(),
+            Matchers.instanceOf(OperandRef::class.java),
+        )
+
+        val withComparand = defs.getValue("withComparand").expression as Case
+        assertThat(withComparand.comparand, Matchers.instanceOf(Is::class.java))
     }
 
     @Test
