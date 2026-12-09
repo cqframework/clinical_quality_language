@@ -125,41 +125,94 @@ internal class LayeredModelTests {
         translator.assertNoErrors()
     }
 
+    /** A library with [usings] (one per line) that defines each of [retrieves] by name. */
+    private fun retrieveLibrary(usings: List<String>, retrieves: Map<String, String>): String =
+        buildString {
+            appendLine("library Test version '1.0.0'")
+            usings.forEach { appendLine("using $it") }
+            appendLine("include FHIRHelpers version '4.0.1'")
+            appendLine("context Patient")
+            retrieves.forEach { (name, retrieve) -> appendLine("define \"$name\": $retrieve") }
+        }
+
+    private fun CqlTranslator.assertTemplateId(name: String, templateId: String) {
+        assertEquals(
+            templateId,
+            assertInstanceOf(Retrieve::class.java, def(name).expression).templateId,
+        )
+    }
+
     @Test
-    fun labelFromARequiredModelResolves() {
-        val translator =
+    fun retrievesResolveInTheUsedModel() {
+        // FHIR's classes are labelled with their names. FHIR is only required, not used, so
+        // its labels must not win over the used model's class names.
+        val usQualityCore =
             translate(
-                """
-                library Test version '1.0.0'
-
-                using USQualityCore version '0.5.0'
-
-                include FHIRHelpers version '4.0.1'
-
-                context Patient
-
-                define "US Core Patients": ["Patient Profile"]
-                define "US Quality Core Patients": ["US Quality Core Patient"]
-                """
-                    .trimIndent()
+                retrieveLibrary(
+                    listOf("USQualityCore version '0.5.0'"),
+                    mapOf(
+                        "Patients" to "[Patient]",
+                        "Encounters" to "[Encounter]",
+                        "Patients By Label" to "[\"US Quality Core Patient\"]",
+                    ),
+                )
             )
-        translator.assertNoErrors()
+        usQualityCore.assertNoErrors()
+        val usqc = "http://fhir.org/guides/onc/us-quality-core/StructureDefinition"
+        usQualityCore.assertTemplateId("Patients", "$usqc/us-quality-core-patient")
+        usQualityCore.assertTemplateId("Encounters", "$usqc/us-quality-core-encounter")
+        usQualityCore.assertTemplateId("Patients By Label", "$usqc/us-quality-core-patient")
 
         val usCore =
-            assertInstanceOf(Retrieve::class.java, translator.def("US Core Patients").expression)
-        assertEquals(
-            "http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient",
-            usCore.templateId,
-        )
-
-        val usQualityCore =
-            assertInstanceOf(
-                Retrieve::class.java,
-                translator.def("US Quality Core Patients").expression,
+            translate(
+                retrieveLibrary(
+                    listOf("USCore version '6.1.0-derived'"),
+                    mapOf(
+                        "Allergies" to "[AllergyIntolerance]",
+                        "Locations" to "[Location]",
+                        "Care Teams" to "[CareTeam]",
+                    ),
+                )
             )
-        assertEquals(
-            "http://fhir.org/guides/onc/us-quality-core/StructureDefinition/us-quality-core-patient",
-            usQualityCore.templateId,
+        usCore.assertNoErrors()
+        val usc = "http://hl7.org/fhir/us/core/StructureDefinition"
+        usCore.assertTemplateId("Allergies", "$usc/us-core-allergyintolerance")
+        usCore.assertTemplateId("Locations", "$usc/us-core-location")
+        usCore.assertTemplateId("Care Teams", "$usc/us-core-careteam")
+    }
+
+    @Test
+    fun aRequiredModelsTypesDoNotResolveWithoutAUsing() {
+        // As with libraries, which must be included to be used, a type identifier resolves only in
+        // a model the library uses directly: US Quality Core requires US Core, but a library that
+        // says only `using USQualityCore` cannot name US Core's types or labels.
+        for (retrieve in
+            listOf("[\"Patient Profile\"]", "[USCore.PatientProfile]", "[PatientProfile]")) {
+            val translator =
+                translate(
+                    retrieveLibrary(
+                        listOf("USQualityCore version '0.5.0'"),
+                        mapOf("Profiles" to retrieve),
+                    )
+                )
+            assertTrue(
+                translator.errors.any { it.message?.startsWith("Could not resolve") == true },
+                "Expected $retrieve not to resolve, got: " + translator.errors.map { it.message },
+            )
+        }
+
+        // With US Core used too, they do
+        val translator =
+            translate(
+                retrieveLibrary(
+                    listOf("USQualityCore version '0.5.0'", "USCore version '6.1.0-derived'"),
+                    mapOf("Profiles" to "[\"Patient Profile\"]"),
+                )
+            )
+        translator.assertNoErrors()
+        translator.assertTemplateId(
+            "Profiles",
+            "http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient",
         )
     }
 
