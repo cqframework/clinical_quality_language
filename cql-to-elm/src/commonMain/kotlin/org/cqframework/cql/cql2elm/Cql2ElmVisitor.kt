@@ -57,6 +57,9 @@ class Cql2ElmVisitor(
 ) : CqlPreprocessorElmCommonVisitor(libraryBuilder, tokenStream) {
     private val systemMethodResolver = SystemMethodResolver(this, libraryBuilder)
     private val choiceDispatch = ChoiceDispatch(libraryBuilder)
+    private val narrowing = libraryBuilder.typeNarrowing
+    // Whether the case item being visited belongs to a case without a comparand
+    private var caseItemNarrows = false
     private val definedExpressionDefinitions: MutableSet<String> = HashSet()
     private val forwards = Stack<ExpressionDefinitionInfo>()
     private val functionHeaders: MutableMap<FunctionDefinitionContext, FunctionHeader> = HashMap()
@@ -245,7 +248,7 @@ class Cql2ElmVisitor(
             of.createParameterDef()
                 .withAccessLevel(parseAccessModifier(ctx.accessModifier()))
                 .withName(parseString(ctx.identifier()))
-                .withDefault(parseLiteralExpression(ctx.expression()))
+                .withDefault(narrowing.without { parseLiteralExpression(ctx.expression()) })
                 .withParameterTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
         var paramType: DataType? = null
         if (param.parameterTypeSpecifier != null) {
@@ -602,7 +605,7 @@ class Cql2ElmVisitor(
     override fun visitExpressionDefinition(ctx: ExpressionDefinitionContext): ExpressionDef? {
         libraryBuilder.pushIdentifierScope()
         return try {
-            val expressionDef = internalVisitExpressionDefinition(ctx)
+            val expressionDef = narrowing.without { internalVisitExpressionDefinition(ctx) }
             if (this.forwards.isEmpty() || this.forwards.peek().name != expressionDef!!.name) {
                 require(!this.definedExpressionDefinitions.contains(expressionDef!!.name)) {
                     // ERROR:
@@ -1828,14 +1831,14 @@ class Cql2ElmVisitor(
         if (ctx.getChild(1)!!.text == "is") {
             val isExpression =
                 of.createIs()
-                    .withOperand(parseExpression(ctx.expression()))
+                    .withOperand(narrowing.discard(parseExpression(ctx.expression())))
                     .withIsTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
             isExpression.resultType = libraryBuilder.resolveTypeName("System", "Boolean")
             return isExpression
         }
         val asExpression =
             of.createAs()
-                .withOperand(parseExpression(ctx.expression()))
+                .withOperand(narrowing.discard(parseExpression(ctx.expression())))
                 .withAsTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
                 .withStrict(false)
         val targetType = asExpression.asTypeSpecifier!!.resultType
@@ -1849,7 +1852,7 @@ class Cql2ElmVisitor(
         // TypeSpecifier
         val asExpression =
             of.createAs()
-                .withOperand(parseExpression(ctx.expression()))
+                .withOperand(narrowing.discard(parseExpression(ctx.expression())))
                 .withAsTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
                 .withStrict(true)
         val targetType = asExpression.asTypeSpecifier!!.resultType
@@ -2731,10 +2734,11 @@ class Cql2ElmVisitor(
     }
 
     override fun visitIfThenElseExpressionTerm(ctx: IfThenElseExpressionTermContext): Any {
+        val condition = parseExpression(ctx.expression(0))
         val ifObject =
             of.createIf()
-                .withCondition(parseExpression(ctx.expression(0)))
-                .withThen(parseExpression(ctx.expression(1)))
+                .withCondition(condition)
+                .withThen(narrowing.within(condition) { parseExpression(ctx.expression(1)) })
                 .withElse(parseExpression(ctx.expression(2)))
         return resolveIfThenElse(ifObject)
     }
@@ -2761,7 +2765,15 @@ class Cql2ElmVisitor(
                 }
             }
             if (pt is CaseExpressionItemContext) {
-                val caseItem = visit(pt) as CaseItem
+                // Without a comparand, each item's condition holds in its then
+                val saveNarrows = caseItemNarrows
+                caseItemNarrows = result.comparand == null
+                val caseItem =
+                    try {
+                        visit(pt) as CaseItem
+                    } finally {
+                        caseItemNarrows = saveNarrows
+                    }
                 if (result.comparand != null) {
                     libraryBuilder.verifyType(
                         caseItem.`when`!!.resultType!!,
@@ -2801,9 +2813,13 @@ class Cql2ElmVisitor(
     }
 
     override fun visitCaseExpressionItem(ctx: CaseExpressionItemContext): CaseItem {
-        return of.createCaseItem()
-            .withWhen(parseExpression(ctx.expression(0)))
-            .withThen(parseExpression(ctx.expression(1)))
+        val condition = parseExpression(ctx.expression(0))
+        val narrows = caseItemNarrows
+        caseItemNarrows = false
+        val then =
+            if (narrows) narrowing.within(condition) { parseExpression(ctx.expression(1)) }
+            else parseExpression(ctx.expression(1))
+        return of.createCaseItem().withWhen(condition).withThen(then)
     }
 
     override fun visitAggregateExpressionTerm(ctx: AggregateExpressionTermContext): Expression {
@@ -4067,11 +4083,13 @@ class Cql2ElmVisitor(
         var current: Expression? = null
         for (identifier in identifiers) {
             current =
-                if (current == null) {
-                    resolveIdentifier(identifier)
-                } else {
-                    libraryBuilder.resolveAccessor(current, identifier)
-                }
+                narrowing.narrow(
+                    if (current == null) {
+                        resolveIdentifier(identifier)
+                    } else {
+                        libraryBuilder.resolveAccessor(current, identifier)
+                    }
+                )
         }
         return current
     }
@@ -4080,12 +4098,12 @@ class Cql2ElmVisitor(
         if (libraryBuilder.hasExpressionTarget()) {
             val target = libraryBuilder.popExpressionTarget()
             return try {
-                libraryBuilder.resolveAccessor(target, identifier)
+                narrowing.narrow(libraryBuilder.resolveAccessor(target, identifier))
             } finally {
                 libraryBuilder.pushExpressionTarget(target)
             }
         }
-        return resolveIdentifier(identifier)
+        return narrowing.narrow(resolveIdentifier(identifier))
     }
 
     private fun resolveIdentifier(identifier: String): Expression? {
@@ -4410,16 +4428,20 @@ class Cql2ElmVisitor(
     }
 
     override fun visitFunction(ctx: FunctionContext): Expression? {
-        return resolveFunctionOrQualifiedFunction(
-            parseString(ctx.referentialIdentifier())!!,
-            ctx.paramList(),
+        return narrowing.narrow(
+            resolveFunctionOrQualifiedFunction(
+                parseString(ctx.referentialIdentifier())!!,
+                ctx.paramList(),
+            )
         )
     }
 
     override fun visitQualifiedFunction(ctx: QualifiedFunctionContext): Expression? {
-        return resolveFunctionOrQualifiedFunction(
-            parseString(ctx.identifierOrFunctionIdentifier())!!,
-            ctx.paramList(),
+        return narrowing.narrow(
+            resolveFunctionOrQualifiedFunction(
+                parseString(ctx.identifierOrFunctionIdentifier())!!,
+                ctx.paramList(),
+            )
         )
     }
 
@@ -4531,7 +4553,8 @@ class Cql2ElmVisitor(
                     try {
                         libraryBuilder.pushExpressionDefinition(fh.mangledName)
                         try {
-                            functionDef.expression = parseExpression(ctx.functionBody())
+                            functionDef.expression =
+                                narrowing.without { parseExpression(ctx.functionBody()) }
                         } finally {
                             libraryBuilder.popExpressionDefinition()
                         }

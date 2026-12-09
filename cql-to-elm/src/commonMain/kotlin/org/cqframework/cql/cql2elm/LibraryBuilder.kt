@@ -1797,6 +1797,9 @@ class LibraryBuilder(
             .withResultType(conversion.toType)
     }
 
+    /** References narrowed by the type tests that guard them (#720). */
+    internal val typeNarrowing = TypeNarrowing(this)
+
     internal fun reportWarning(message: String, expression: Element?) {
         val trackback =
             if (expression != null && expression.trackbacks.isNotEmpty()) expression.trackbacks[0]
@@ -2138,6 +2141,11 @@ class LibraryBuilder(
     fun convertExpression(expression: Expression, conversion: Conversion): Expression {
         return when (conversion) {
             is Conversion.Cast -> {
+                // A reference narrowed by a type test, going where its declared type fits, goes as
+                // declared rather than cast back
+                typeNarrowing.declared(expression, conversion.toType)?.let {
+                    return it
+                }
                 if (conversion.fromType is ChoiceType && conversion.toType is ChoiceType) {
                     if (conversion.fromType.isSubSetOf(conversion.toType)) {
                         // conversion between compatible choice types requires no cast (i.e.
