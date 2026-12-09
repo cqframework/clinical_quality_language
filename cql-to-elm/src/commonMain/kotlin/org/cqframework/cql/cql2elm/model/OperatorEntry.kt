@@ -102,8 +102,16 @@ class OperatorEntry(val name: String) {
             // Attempt to resolve against sub signatures
             results = subSignatures.resolve(callContext, conversionMap, operatorMap)
 
+            // A sub signature reached only by narrowing a choice argument takes some of the
+            // choice's types, but not all of them. This signature, if a supertype of the argument,
+            // takes them all, so it is preferred (#1872).
+            val subTypeMatch = operator.signature.isSuperTypeOf(invocationSignature)
+            if (subTypeMatch && results.isNotEmpty() && results.all { it.narrowsAChoice() }) {
+                results = ArrayList()
+            }
+
             // If no subsignatures match, attempt subType match against this signature
-            if (results.isEmpty() && operator.signature.isSuperTypeOf(invocationSignature)) {
+            if (results.isEmpty() && subTypeMatch) {
                 val result =
                     getOperatorResolution(
                         operator,
@@ -139,6 +147,12 @@ class OperatorEntry(val name: String) {
 
             return results
         }
+
+        private fun OperatorResolution.narrowsAChoice(): Boolean =
+            conversions.any {
+                it is Conversion.ChoiceNarrowingCast ||
+                    (it is Conversion.Cast && it.fromType is ChoiceType && it.toType !is ChoiceType)
+            }
 
         @Suppress("ReturnCount")
         private fun getConversions(
