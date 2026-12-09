@@ -32,7 +32,9 @@ import org.hl7.elm.r1.InValueSet
 import org.hl7.elm.r1.IncludeDef
 import org.hl7.elm.r1.Is
 import org.hl7.elm.r1.Last
+import org.hl7.elm.r1.NamedTypeSpecifier
 import org.hl7.elm.r1.Now
+import org.hl7.elm.r1.Null
 import org.hl7.elm.r1.OperandRef
 import org.hl7.elm.r1.ParameterRef
 import org.hl7.elm.r1.Property
@@ -107,6 +109,86 @@ internal class BaseTest {
         assertThat(
             (returned as FunctionRef).operand.single(),
             Matchers.instanceOf(AliasRef::class.java),
+        )
+    }
+
+    @Test
+    fun dispatchesOnAChoiceArgumentNoOverloadTakesWhole() {
+        // #1872: each type of the choice calls its own overload
+        // Dispatch is a 2.0 feature (FHIR-60112)
+        val translator =
+            TestUtils.runSemanticTest(
+                "fhir/r401/TestChoiceDispatch.cql",
+                0,
+                CqlCompilerOptions()
+                    .withCompatibilityLevel("2.0")
+                    .withSignatureLevel(LibraryBuilder.SignatureLevel.All),
+            )
+        val functions = translator.toELM()!!.statements!!.def.associateBy { it.name }
+
+        fun branches(name: String): List<Pair<String, String>> {
+            val case = functions.getValue(name).expression as Case
+            assertThat(case.`else`, Matchers.instanceOf(Null::class.java))
+            return case.caseItem.map { item ->
+                val call = item.then as FunctionRef
+                val argument = call.operand.single() as As
+                assertThat(argument.asType, `is`((item.`when` as Is).isType))
+                item.`when`.let { (it as Is).isType!!.localPart } to
+                    call.signature.single().let { (it as NamedTypeSpecifier).name!!.localPart }
+            }
+        }
+
+        assertThat(
+            branches("equalTypes"),
+            `is`(listOf("AllergyIntolerance" to "AllergyIntolerance", "Condition" to "Condition")),
+        )
+        assertThat(branches("subtype"), `is`(listOf("Age" to "Quantity", "Period" to "Period")))
+        assertThat(
+            branches("noneEqual"),
+            `is`(listOf("Age" to "Quantity", "Condition" to "DomainResource")),
+        )
+
+        // No overload for AllergyIntolerance: the call stays, with a warning
+        val missing = functions.getValue("missing").expression as FunctionRef
+        assertThat(missing.name, `is`("onlyCondition"))
+        val warnings = translator.warnings.map { it.message!! }
+        assertThat(warnings.toString(), warnings.size, `is`(1))
+        assertThat(
+            warnings.single(),
+            Matchers.containsString("doesn't take FHIR.AllergyIntolerance"),
+        )
+    }
+
+    @Test
+    fun choiceDispatchCanBeDisabled() {
+        assertNoChoiceDispatch(
+            CqlCompilerOptions(CqlCompilerOptions.Options.DisableChoiceDispatch)
+                .withCompatibilityLevel("2.0")
+        )
+    }
+
+    @Test
+    fun choiceDispatchIsA20Feature() {
+        // At 1.5, the default, as CQL 1.5.3 specifies
+        assertNoChoiceDispatch(CqlCompilerOptions())
+    }
+
+    private fun assertNoChoiceDispatch(options: CqlCompilerOptions) {
+        // Calls that two overloads each take part of are ambiguous, and those one overload takes
+        // part of are left as resolved, with a warning
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestChoiceDispatch.cql", 2, options)
+        assertThat(
+            translator.errors.map { it.message!!.substringBefore("(") },
+            `is`(listOf("Call to operator kind", "Call to operator owner")),
+        )
+        val functions = translator.toELM()!!.statements!!.def.associateBy { it.name }
+        assertThat(
+            functions.getValue("subtype").expression,
+            Matchers.instanceOf(FunctionRef::class.java),
+        )
+        assertThat(
+            translator.warnings.map { it.message!! }.filter { it.contains("doesn't take") }.size,
+            `is`(2),
         )
     }
 

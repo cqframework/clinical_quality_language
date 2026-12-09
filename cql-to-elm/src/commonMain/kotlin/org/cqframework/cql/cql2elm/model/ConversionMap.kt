@@ -104,9 +104,14 @@ class ConversionMap {
         allowPromotionAndDemotion: Boolean,
         operatorMap: OperatorMap,
     ): Conversion? {
+        // A type that is a subtype of the target needs only a cast (#1872)
         val matches =
             fromType.types.mapNotNull { choice ->
-                findConversion(choice, toType, true, allowPromotionAndDemotion, operatorMap)
+                if (toType !is ChoiceType && choice.isSubTypeOf(toType)) {
+                    Conversion.Cast(choice, toType)
+                } else {
+                    findConversion(choice, toType, true, allowPromotionAndDemotion, operatorMap)
+                }
             }
 
         if (matches.isEmpty()) return null

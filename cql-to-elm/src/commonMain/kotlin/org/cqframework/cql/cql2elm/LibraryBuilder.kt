@@ -170,8 +170,23 @@ class LibraryBuilder(
         require(!sinceCompatibilityLevel.isNullOrEmpty()) {
             "Internal Translator Error: compatibility level is required to perform a compatibility check"
         }
-        val sinceVersion = Version(sinceCompatibilityLevel)
-        return compatibilityVersion!!.compatibleWith(sinceVersion)
+        // At or after the level the feature was introduced in: 2.0 has every feature of 1.5
+        return compareLevels(compatibilityLevel!!, sinceCompatibilityLevel) >= 0
+    }
+
+    // Compares compatibility levels such as 1.5 and 2.0 part by part, as numbers where they are
+    private fun compareLevels(a: String, b: String): Int {
+        val x = a.split(".")
+        val y = b.split(".")
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val p = x.getOrElse(i) { "0" }
+            val q = y.getOrElse(i) { "0" }
+            val c =
+                p.toIntOrNull()?.let { m -> q.toIntOrNull()?.let { n -> m.compareTo(n) } }
+                    ?: p.compareTo(q)
+            if (c != 0) return c
+        }
+        return 0
     }
 
     fun checkCompatibilityLevel(featureName: String?, sinceCompatibilityLevel: String?) {
@@ -1782,7 +1797,7 @@ class LibraryBuilder(
             .withResultType(conversion.toType)
     }
 
-    private fun reportWarning(message: String, expression: Element?) {
+    internal fun reportWarning(message: String, expression: Element?) {
         val trackback =
             if (expression != null && expression.trackbacks.isNotEmpty()) expression.trackbacks[0]
             else null
