@@ -237,6 +237,38 @@ internal class BaseTest {
     }
 
     @Test
+    fun warnsWhenAPropertyIsNotOnEveryTypeOfAChoiceIn20() {
+        // #719, at 2.0 with narrowing (FHIR-60113)
+        val translator =
+            TestUtils.runSemanticTest(
+                "fhir/r401/TestChoiceProperty.cql",
+                0,
+                CqlCompilerOptions().withCompatibilityLevel("2.0"),
+            )
+        val warnings = translator.warnings.filter { " is not on " in it.message!! }
+        assertThat(
+            // A function called before its definition is compiled twice, so its warnings repeat
+            warnings
+                .map { it.message!!.substringBefore(" of the type") to it.locator!!.startLine }
+                .distinct(),
+            `is`(
+                listOf(
+                    "Property code is not on FHIR.Immunization" to 13,
+                    "Property code is not on FHIR.Immunization" to 17,
+                    "Property code is not on FHIR.Immunization" to 40,
+                )
+            ),
+        )
+    }
+
+    @Test
+    fun noChoicePropertyWarningBefore20() {
+        // Before 2.0 a reference isn't narrowed, so guarded accesses can't be told apart
+        val translator = TestUtils.runSemanticTest("fhir/r401/TestChoiceProperty.cql", 0)
+        assertThat(translator.warnings.filter { " is not on " in it.message!! }, Matchers.empty())
+    }
+
+    @Test
     fun narrowsNothingBefore20() {
         // CQL 1.5.3 has no narrowing: a reference keeps its declared type, and the same library
         // compiles, with no casts but the explicit one
