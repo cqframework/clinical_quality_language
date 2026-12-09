@@ -70,6 +70,9 @@ class ModelInfoBuilder(
     /** Problems the builder worked around, such as a setting that names no element. */
     val warnings: MutableList<String> = ArrayList()
 
+    /** Classes whose configured primaryCodePath was ignored, which already have a warning. */
+    private val ignoredPrimaryCodePaths = HashSet<String>()
+
     /** This model's classes as the builder builds them, ahead of the models it builds on. */
     private val local =
         object : ModelClassResolver {
@@ -193,9 +196,17 @@ class ModelInfoBuilder(
         classInfo.element =
             buildElements(ClassContext(sd, root, name, base.qualifiedName)).toMutableList()
         classInfo.primaryCodePath = primaryCodePath(sd, classInfo, base)
-        if (classInfo.retrievable == true && classInfo.primaryCodePath == null) {
-            warnings +=
-                "$name is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code"
+        if (
+            classInfo.retrievable == true &&
+                classInfo.primaryCodePath == null &&
+                name !in ignoredPrimaryCodePaths
+        ) {
+            CODE_PATH_CANDIDATES.firstOrNull { hasElement(classInfo, base, it) }
+                ?.let {
+                    warnings +=
+                        "$name is retrievable but has no primaryCodePath, so a retrieve of it " +
+                            "can't filter by code, though it has an element '$it'"
+                }
         }
         inProgress.remove(sd.url)
         return classInfo
@@ -218,10 +229,8 @@ class ModelInfoBuilder(
                 ?: sd.modelInfoExtensions["primaryCodePath"]?.asString()
                 ?: return inherited
         val element = configured.substringBefore('.')
-        if (
-            classInfo.element.none { it.name == element } &&
-                local.inheritedElement(base.qualifiedName, element) == null
-        ) {
+        if (!hasElement(classInfo, base, element)) {
+            ignoredPrimaryCodePaths += classInfo.name!!
             warnings +=
                 "Ignored primaryCodePath '$configured' for ${sd.url}: ${classInfo.name} has no " +
                     "element '$element'" +
@@ -230,6 +239,11 @@ class ModelInfoBuilder(
         }
         return configured
     }
+
+    /** Whether [classInfo] declares or inherits an element named [element]. */
+    private fun hasElement(classInfo: ClassInfo, base: ResolvedClass, element: String): Boolean =
+        classInfo.element.any { it.name == element } ||
+            local.inheritedElement(base.qualifiedName, element) != null
 
     /**
      * The class [sd] derives from. A base with no class of its own, such as FHIR's `vitalsigns`
@@ -269,11 +283,21 @@ class ModelInfoBuilder(
         val name = ed.path.substringAfterLast('.').removeSuffix("[x]")
         val inherited = local.inheritedElement(owner.baseClass, name)
         val itemType = elementType(owner, ed, name, inherited?.type?.unwrapList()) ?: return null
-        val type =
-            if (isList(owner, ed, name, inherited)) ElementType.ListOf(itemType) else itemType
+        val list = isList(ed)
+        // A redeclaration can't widen T to List<T>, so an element the class it inherits from
+        // declares singular stays singular (see isList)
+        val keptSingular = list && inherited != null && inherited.type !is ElementType.ListOf
+        val type = if (list && !keptSingular) ElementType.ListOf(itemType) else itemType
         val prohibited = ed.max == "0"
         val unchanged = inherited?.type == type && !prohibited
         if (settings.emitChangedOnly && unchanged) return null
+        // Reported once, for the model that declares it singular, not for each class of this
+        // model that inherits it
+        if (keptSingular && inherited!!.owner.model.name != modelName) {
+            warnings +=
+                "${owner.className}.$name is singular, as ${inherited.owner.qualifiedName} " +
+                    "declares it, though its data is a list"
+        }
         return ClassInfoElement().also {
             it.name = name
             type.applyTo(it)
@@ -299,7 +323,15 @@ class ModelInfoBuilder(
         val types = ed.types.flatMap { typesOf(it) }.distinct()
         return when {
             types.isEmpty() -> inherited
-            types.size > 1 -> ElementType.Choice(types)
+            types.size > 1 && (inherited == null || inherited is ElementType.Choice) ->
+                ElementType.Choice(types)
+            types.size > 1 -> {
+                // A choice is not a subtype of a single type, so it can't redeclare one
+                warnings +=
+                    "${owner.className}.$name allows ${types.joinToString(", ")}, but a choice " +
+                        "can't redeclare $inherited, so it keeps $inherited"
+                inherited
+            }
             inherited is ElementType.Named && keepsInheritedType(types[0], inherited) -> inherited
             else -> types[0]
         }
@@ -353,13 +385,21 @@ class ModelInfoBuilder(
 
     /**
      * Under `emitChangedOnly`, removes what the first pass could not tell was unchanged. A
-     * `contentReference` names the backbone class for its path before that class may be dropped;
-     * once it takes the dropped class's inherited type it may be unchanged, and its own class may
-     * then be left with no elements, and so on up.
+     * `contentReference` names the backbone class for its path before that class may be dropped,
+     * and backbone classes can reference each other (`QuestionnaireResponse.item` and
+     * `item.answer`), so a backbone class whose elements differ from the ones it inherits only by
+     * referencing such classes is dropped with them. References to dropped classes take their
+     * inherited types, elements that are then unchanged are removed, and so on until nothing
+     * changes.
      */
     private fun pruneUnchanged() {
         if (!settings.emitChangedOnly) return
         do {
+            val dropped = unchangedBackbones()
+            for ((name, inherited) in dropped) {
+                classes.remove(name.removePrefix("$modelName."))
+                droppedBackbones[name] = inherited
+            }
             replaceDroppedBackbones()
             for (classInfo in classes.values) {
                 val base = classInfo.baseType ?: continue
@@ -369,28 +409,50 @@ class ModelInfoBuilder(
                             local.inheritedElement(base, element.name!!)?.type
                 }
             }
-            val emptied =
-                restatedBackbones.filterKeys {
-                    classes[it.removePrefix("$modelName.")]?.element?.isEmpty() == true
-                }
-            for ((name, inherited) in emptied) {
-                classes.remove(name.removePrefix("$modelName."))
-                droppedBackbones[name] = inherited
-            }
-        } while (emptied.isNotEmpty())
+        } while (dropped.isNotEmpty())
     }
+
+    /**
+     * The restated backbone classes that change nothing once each of them is read as the type it
+     * stands in for: the largest set in which no class has an element that still differs from the
+     * one it inherits.
+     */
+    private fun unchangedBackbones(): Map<String, ElementType> {
+        var candidates =
+            restatedBackbones.filterKeys { classes.containsKey(it.removePrefix("$modelName.")) }
+        while (candidates.isNotEmpty()) {
+            val replacements = resolvedReplacements(candidates)
+            val changed =
+                candidates.keys.filter { name ->
+                    val classInfo = classes.getValue(name.removePrefix("$modelName."))
+                    classInfo.element.any { element ->
+                        val inherited =
+                            classInfo.baseType?.let {
+                                local.inheritedElement(it, element.name!!)?.type
+                            }
+                        element.prohibited == true ||
+                            ElementType.of(element, modelName)?.replace(replacements) !=
+                                inherited?.replace(replacements)
+                    }
+                }
+            if (changed.isEmpty()) break
+            candidates = candidates - changed.toSet()
+        }
+        return candidates
+    }
+
+    /** Each class in [dropped] mapped to the type it stands in for, through dropped classes. */
+    private fun resolvedReplacements(dropped: Map<String, ElementType>): Map<String, ElementType> =
+        dropped.mapValues { (_, type) ->
+            generateSequence(type) { (it as? ElementType.Named)?.qualifiedName?.let(dropped::get) }
+                .last()
+        }
 
     /** References to a dropped backbone class take its inherited type instead. */
     private fun replaceDroppedBackbones() {
         if (droppedBackbones.isEmpty()) return
         // A dropped class's inherited type may itself be a dropped class
-        val replacements =
-            droppedBackbones.mapValues { (_, type) ->
-                generateSequence(type) {
-                        (it as? ElementType.Named)?.qualifiedName?.let(droppedBackbones::get)
-                    }
-                    .last()
-            }
+        val replacements = resolvedReplacements(droppedBackbones)
         for (classInfo in classes.values) {
             val base = classInfo.baseType?.let { replacements[it] as? ElementType.Named }
             if (base != null) classInfo.baseType = base.qualifiedName
@@ -416,8 +478,9 @@ class ModelInfoBuilder(
     }
 
     /**
-     * The classes a type can be: each of its profiles that has a class (several make a choice, so
-     * an expression can reach each of them), else the class for its code.
+     * The classes a type can be: each of its profiles that has a class, else the class for its
+     * code. Several make a choice, so an expression can reach each of them, where the element it
+     * inherits is a choice too (see [elementType]).
      */
     private fun typesOf(type: TypeRef): List<ElementType> {
         val profiled =
@@ -502,25 +565,11 @@ class ModelInfoBuilder(
      * element keeps the list-ness of the element it profiles.
      *
      * cqf-tooling used the profile's `max`, so published models declare some of these elements
-     * singular. A redeclaration can't widen `T` to `List<T>`, so an element the class it inherits
-     * from declares singular stays singular, with a warning: the model loads, though the element
-     * fails at run time if it is reached.
+     * singular. A redeclaration can't widen `T` to `List<T>`, so [buildElement] keeps an element
+     * the class it inherits from declares singular singular, with a warning: the model loads,
+     * though the element fails at run time if it is reached.
      */
-    private fun isList(
-        owner: ClassContext,
-        ed: ElementDefinition,
-        name: String,
-        inherited: InheritedElement?,
-    ): Boolean {
-        val list = (ed.baseMax ?: ed.max) !in SINGLE
-        if (list && inherited != null && inherited.type !is ElementType.ListOf) {
-            warnings +=
-                "${owner.className}.$name is singular, as ${inherited.owner.qualifiedName} " +
-                    "declares it, though its data is a list"
-            return false
-        }
-        return list
-    }
+    private fun isList(ed: ElementDefinition): Boolean = (ed.baseMax ?: ed.max) !in SINGLE
 
     private fun parentPath(path: String): String = path.substringBeforeLast('.', "")
 
@@ -539,5 +588,10 @@ class ModelInfoBuilder(
         private val INHERITED_ROOTS =
             setOf("Resource", "DomainResource", "Element", "BackboneElement")
         private val SINGLE = setOf("0", "1")
+
+        /**
+         * Elements a retrieve would likely filter by, so a class with one but no path is warned.
+         */
+        private val CODE_PATH_CANDIDATES = listOf("code", "type", "category")
     }
 }

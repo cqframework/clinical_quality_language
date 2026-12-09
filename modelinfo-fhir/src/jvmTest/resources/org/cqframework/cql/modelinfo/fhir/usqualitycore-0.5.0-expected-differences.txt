@@ -103,16 +103,9 @@
 [warning] CareTeam.Participant.role is singular, as USCore.CareTeam.Participant declares it, though its data is a list
 [warning] Coverage.payor is singular, as USCore.CoverageProfile declares it, though its data is a list
 
-# A retrievable class with no primaryCodePath can't be retrieved by code, so the builder warns.
-[warning] ClaimResponse is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] FamilyMemberHistory is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ImagingStudy is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ImmunizationEvaluation is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ImmunizationRecommendation is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] NutritionOrder is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] Patient is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] Practitioner is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] QuestionnaireResponse is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+# A retrievable class with no primaryCodePath can't be retrieved by code, so the builder warns
+# when the class has an element a retrieve would likely filter by: code, type or category.
+[warning] ClaimResponse is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code, though it has an element 'type'
 
 # The Patient context names the birth date element, as FHIR's does; the published model's doesn't.
 [context birthDateElement] Patient: published null, generated birthDate

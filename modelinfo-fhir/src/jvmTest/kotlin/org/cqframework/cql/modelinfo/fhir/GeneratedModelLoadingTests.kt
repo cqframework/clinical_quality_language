@@ -99,6 +99,23 @@ internal class GeneratedModelLoadingTests {
         }
     }
 
+    /**
+     * The small model from [ModelInfoBuilderTests], which has an element with several profiles of a
+     * single type (kept as that type) and one where the inherited element is a choice (a choice of
+     * the profiles), loads, restated and with `emitChangedOnly`.
+     */
+    @Test
+    fun severalProfilesOnAnElementLoad() {
+        for (settings in listOf(ModelInfoSettings(), ModelInfoSettings(emitChangedOnly = true))) {
+            val models = ModelInfoBuilderTests.buildTestModels(settings)
+            val model = modelManager(*models.toTypedArray()).resolveModel("Test", "1.0.0")
+            val obsA = model.resolveTypeName("ObsA") as ClassType
+            val elements = obsA.allElements.associate { it.name to it.type.toString() }
+            assertEquals("FHIR.CodeableConcept", elements["code"])
+            assertEquals("choice<Test.QtyOne,Test.QtyTwo>", elements["amount"])
+        }
+    }
+
     @Test
     fun emitChangedOnlyResolvesToTheSameElements() {
         val restated = usCoreBuilder().build()
@@ -133,6 +150,12 @@ internal class GeneratedModelLoadingTests {
                 )
             }
         }
+        // QuestionnaireResponse's item and item.answer classes change nothing but name each other
+        val changedOnlyNames = changedOnly.typeInfo.filterIsInstance<ClassInfo>().map { it.name }
+        assertTrue(
+            changedOnlyNames.none { it!!.startsWith("QuestionnaireResponseProfile.") },
+            changedOnlyNames.toString(),
+        )
         // Patient changes no element's type, so only its backbone-typed elements could differ
         assertTrue(
             changedOnly.typeInfo
@@ -159,6 +182,11 @@ internal class GeneratedModelLoadingTests {
             type is ListType -> "List<${describe(type.elementType, depth)}>"
             type is ClassType && isBackbone(type) && depth < MAX_DEPTH ->
                 describe(type, depth + 1).toString()
+            // Past the depth limit, a restated backbone class and the one it stands in for
+            // (USCore.QuestionnaireResponseProfile.Item, FHIR.QuestionnaireResponse.Item) are
+            // told apart only by their path within the resource
+            type is ClassType && isBackbone(type) ->
+                "backbone " + type.name.substringAfter('.').substringAfter('.')
             else -> type.toString()
         }
 

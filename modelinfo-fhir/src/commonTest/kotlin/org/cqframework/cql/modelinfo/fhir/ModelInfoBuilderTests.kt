@@ -18,7 +18,7 @@ class ModelInfoBuilderTests {
     @Test
     fun readsABundleOfStructureDefinitions() {
         val sds = definitions()
-        assertEquals(8, sds.size)
+        assertEquals(13, sds.size)
         val patientB = sds.single { it.name == "PatientB" }
         assertEquals("$IG/patient-a|1.0.0", patientB.baseDefinition)
         val value =
@@ -44,15 +44,33 @@ class ModelInfoBuilderTests {
     }
 
     @Test
-    fun typesAnElementWithSeveralProfilesAsAChoice() {
-        val value = classes().getValue("ObsA").element.single { it.name == "value" }
+    fun typesSeveralProfilesAsAChoiceWhereTheInheritedElementIsAChoice() {
+        val amount = classes().getValue("ObsA").element.single { it.name == "amount" }
         assertEquals(
-            ElementType.ListOf(
-                ElementType.Choice(
-                    listOf(ElementType.Named("Test.QtyOne"), ElementType.Named("Test.QtyTwo"))
-                )
+            ElementType.Choice(
+                listOf(ElementType.Named("Test.QtyOne"), ElementType.Named("Test.QtyTwo"))
             ),
-            ElementType.of(value, "Test"),
+            ElementType.of(amount, "Test"),
+        )
+    }
+
+    @Test
+    fun keepsTheInheritedTypeForSeveralProfilesOfASingleType() {
+        // A choice is not a subtype of a single type, so the translator would reject it as a
+        // redeclaration (GeneratedModelLoadingTests loads this model)
+        val builder = builder()
+        val obsA = builder.build().typeInfo.map { it as ClassInfo }.single { it.name == "ObsA" }
+        fun typeOf(name: String) = ElementType.of(obsA.element.single { it.name == name }, "Test")
+        assertEquals(ElementType.Named("FHIR.CodeableConcept"), typeOf("code"))
+        assertEquals(ElementType.ListOf(ElementType.Named("FHIR.Quantity")), typeOf("value"))
+        assertEquals(
+            listOf(
+                "ObsA.code allows Test.CcOne, Test.CcTwo, but a choice can't redeclare " +
+                    "FHIR.CodeableConcept, so it keeps FHIR.CodeableConcept",
+                "ObsA.value allows Test.QtyOne, Test.QtyTwo, but a choice can't redeclare " +
+                    "FHIR.Quantity, so it keeps FHIR.Quantity",
+            ),
+            builder.warnings.filter { it.startsWith("ObsA.") },
         )
     }
 
@@ -68,11 +86,44 @@ class ModelInfoBuilderTests {
         val builder = builder()
         val obsD = builder.build().typeInfo.map { it as ClassInfo }.single { it.name == "ObsD" }
         assertEquals("FHIR.Reference", obsD.element.single { it.name == "focus" }.elementType)
-        assertTrue(
-            "ObsD.focus is singular, as Alpha.ObsX declares it, though its data is a list" in
-                builder.warnings,
-            builder.warnings.toString(),
+        // Reported once, for ObsD, and not again for ObsE, which inherits it from ObsD
+        assertEquals(
+            listOf("ObsD.focus is singular, as Alpha.ObsX declares it, though its data is a list"),
+            builder.warnings.filter { "is singular" in it },
         )
+        assertEquals(
+            "FHIR.Reference",
+            classes().getValue("ObsE").element.single { it.name == "focus" }.elementType,
+        )
+    }
+
+    @Test
+    fun doesNotReportASingularElementThatIsNotEmitted() {
+        // Under emitChangedOnly, ObsD.focus has the type it inherits, so it isn't emitted
+        val builder = builder(SETTINGS.copy(emitChangedOnly = true))
+        val obsD = builder.build().typeInfo.map { it as ClassInfo }.single { it.name == "ObsD" }
+        assertTrue(obsD.element.none { it.name == "focus" })
+        assertEquals(emptyList(), builder.warnings.filter { "is singular" in it })
+    }
+
+    @Test
+    fun dropsABackboneClassThatOnlyReferencesItselfWhenEmittingChangedOnly() {
+        // ObsF.Component changes nothing but names itself, as QuestionnaireResponse's item and
+        // answer name each other, so it is dropped, and with it ObsF's component element
+        val changedOnly = classes(SETTINGS.copy(emitChangedOnly = true))
+        assertTrue("ObsF.Component" !in changedOnly, changedOnly.keys.toString())
+        assertTrue(changedOnly.getValue("ObsF").element.none { it.name == "component" })
+
+        // ObsG.Component changes code, so it stays, deriving from what ObsF.Component stood in for
+        val obsGComponent = changedOnly.getValue("ObsG.Component")
+        assertEquals(FHIR_COMPONENT, obsGComponent.baseType)
+        assertEquals(
+            ElementType.ListOf(ElementType.Named("Test.ObsG.Component")),
+            ElementType.of(obsGComponent.element.single { it.name == "component" }, "Test"),
+        )
+
+        // Restated, ObsG.Component derives from ObsF.Component
+        assertEquals("Test.ObsF.Component", classes().getValue("ObsG.Component").baseType)
     }
 
     @Test
@@ -98,8 +149,16 @@ class ModelInfoBuilderTests {
         resourcesOf(bundle(BUNDLE_ENTRIES)).map { StructureDefinition.fromJson(it) }
 
     companion object {
+        /**
+         * The test model built with [settings], after the models it builds on, for loading through
+         * the translator (in GeneratedModelLoadingTests).
+         */
+        internal fun buildTestModels(settings: ModelInfoSettings = SETTINGS): List<ModelInfo> =
+            listOf(fhirModel(), alphaModel(), ModelInfoBuilderTests().build(settings))
+
         private const val IG = "http://example.org/fhir/StructureDefinition"
         private const val FHIR_SD = "http://hl7.org/fhir/StructureDefinition"
+        private const val FHIR_COMPONENT = "FHIR.Observation.Component"
 
         private val SETTINGS =
             ModelInfoSettings(
@@ -125,6 +184,11 @@ class ModelInfoBuilderTests {
             return """{"id":"$path","path":"$path","min":0,"max":"$max",""" +
                 """"base":{"path":"$path","max":"$baseMax"}$typeJson}"""
         }
+
+        /** A list-valued element defined by the element at [reference], e.g. `#a.b`. */
+        private fun contentReference(path: String, reference: String): String =
+            element(path, null, max = "*").removeSuffix("}") +
+                ""","contentReference":"$reference"}"""
 
         /** A profile whose url is the IG's, with its name in kebab case: ObsA is `.../obs-a`. */
         private fun sd(
@@ -180,16 +244,58 @@ class ModelInfoBuilderTests {
                     "ObsA",
                     "Observation",
                     "$IG/obs-b",
-                    element("Observation.code", "CodeableConcept"),
+                    // Several profiles of a single type, which a choice can't redeclare
+                    element(
+                        "Observation.code",
+                        "CodeableConcept",
+                        profiles = listOf("$IG/cc-one", "$IG/cc-two"),
+                    ),
                     element(
                         "Observation.value",
                         "Quantity",
                         max = "*",
                         profiles = listOf("$IG/qty-one", "$IG/qty-two"),
                     ),
+                    // Several profiles where the inherited element is a choice
+                    element(
+                        "Observation.amount[x]",
+                        "Quantity",
+                        profiles = listOf("$IG/qty-one", "$IG/qty-two"),
+                    ),
                 ),
                 sd("QtyOne", "Quantity", "$FHIR_SD/Quantity", kind = "complex-type"),
                 sd("QtyTwo", "Quantity", "$FHIR_SD/Quantity", kind = "complex-type"),
+                sd("CcOne", "CodeableConcept", "$FHIR_SD/CodeableConcept", kind = "complex-type"),
+                sd("CcTwo", "CodeableConcept", "$FHIR_SD/CodeableConcept", kind = "complex-type"),
+                // Inherits ObsD's singular focus, so it isn't reported again
+                sd(
+                    "ObsE",
+                    "Observation",
+                    "$IG/obs-d",
+                    element("Observation.focus", "Reference", max = "*"),
+                ),
+                // A backbone that changes nothing but references itself
+                sd(
+                    "ObsF",
+                    "Observation",
+                    "$FHIR_SD/Observation",
+                    element("Observation.component", "BackboneElement", max = "*"),
+                    element("Observation.component.code", "CodeableConcept"),
+                    contentReference("Observation.component.component", "#Observation.component"),
+                ),
+                // Changes the backbone ObsF's restates, so its backbone class derives from ObsF's
+                sd(
+                    "ObsG",
+                    "Observation",
+                    "$IG/obs-f",
+                    element("Observation.component", "BackboneElement", max = "*"),
+                    element(
+                        "Observation.component.code",
+                        "CodeableConcept",
+                        profiles = listOf("$IG/cc-one"),
+                    ),
+                    contentReference("Observation.component.component", "#Observation.component"),
+                ),
             )
 
         private fun classInfo(
@@ -230,32 +336,9 @@ class ModelInfoBuilderTests {
                         classInfo("FHIR", "Reference", "FHIR.Element", null),
                         classInfo("FHIR", "Quantity", "FHIR.Element", null),
                         classInfo("FHIR", "Patient", null, null, "birthDate" to "FHIR.date"),
-                        classInfo(
-                            "FHIR",
-                            "Observation",
-                            null,
-                            null,
-                            "code" to "FHIR.CodeableConcept",
-                            "note" to "FHIR.Annotation",
-                            "value" to "FHIR.Quantity",
-                        ),
+                        fhirObservation(),
+                        fhirObservationComponent(),
                     )
-                // FHIR's list-valued elements, set apart from the simple pairs above
-                (m.typeInfo.single { (it as ClassInfo).name == "Observation" } as ClassInfo)
-                    .element
-                    .also { elements ->
-                        listOf("note", "value").forEach { name ->
-                            val element = elements.single { it.name == name }
-                            val type = ElementType.of(element, "FHIR")!!
-                            element.elementType = null
-                            ElementType.ListOf(type).applyTo(element)
-                        }
-                        elements +=
-                            ClassInfoElement().also {
-                                it.name = "focus"
-                                ElementType.ListOf(ElementType.Named("FHIR.Reference")).applyTo(it)
-                            }
-                    }
                 m.contextInfo =
                     mutableListOf(
                         ContextInfo().also {
@@ -267,6 +350,44 @@ class ModelInfoBuilderTests {
                                     t.name = "Patient"
                                 }
                         }
+                    )
+            }
+
+        private fun classElement(name: String, type: ElementType): ClassInfoElement =
+            ClassInfoElement().also {
+                it.name = name
+                type.applyTo(it)
+            }
+
+        private fun named(name: String) = ElementType.Named(name)
+
+        private fun listType(name: String) = ElementType.ListOf(named(name))
+
+        private fun fhirObservation(): ClassInfo =
+            classInfo("FHIR", "Observation", null, null).also {
+                it.element =
+                    mutableListOf(
+                        classElement("code", named("FHIR.CodeableConcept")),
+                        classElement("note", listType("FHIR.Annotation")),
+                        classElement("value", listType("FHIR.Quantity")),
+                        classElement("focus", listType("FHIR.Reference")),
+                        classElement(
+                            "amount",
+                            ElementType.Choice(
+                                listOf(named("FHIR.Quantity"), named("FHIR.CodeableConcept"))
+                            ),
+                        ),
+                        classElement("component", listType(FHIR_COMPONENT)),
+                    )
+            }
+
+        /** FHIR's Observation.Component, which, unlike the real one, can nest. */
+        private fun fhirObservationComponent(): ClassInfo =
+            classInfo("FHIR", FHIR_COMPONENT.removePrefix("FHIR."), "FHIR.Element", null).also {
+                it.element =
+                    mutableListOf(
+                        classElement("code", named("FHIR.CodeableConcept")),
+                        classElement("component", listType(FHIR_COMPONENT)),
                     )
             }
 

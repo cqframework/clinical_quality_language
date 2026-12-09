@@ -82,6 +82,27 @@ internal class PublishedModelComparisonTests {
         )
     }
 
+    /** A base type that is another profile's backbone class shows as a difference too. */
+    @Test
+    fun comparisonSeesAnotherProfilesBackboneClassAsABaseType() {
+        val published = modelInfoResource("uscore-modelinfo-6.1.0-derived.xml")
+        val generated = usCoreBuilder().build()
+        val extensions = extensionUrls("uscore-6.1.0-structuredefinitions.json")
+        val before = ModelComparison(published, generated, extensions).differenceLines()
+        generated.typeInfo
+            .filterIsInstance<ClassInfo>()
+            .single { it.name == "BMIProfile.Component" }
+            .baseType = "USCore.BloodPressureProfile.Component"
+        val after = ModelComparison(published, generated, extensions).differenceLines()
+        assertEquals(
+            listOf(
+                "[baseType] Observation.Component: published FHIR.Observation.Component, " +
+                    "generated USCore.BloodPressureProfile.Component"
+            ),
+            after - before.toSet(),
+        )
+    }
+
     @Test
     fun usQualityCore() {
         val builder =
