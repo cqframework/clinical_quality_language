@@ -19,11 +19,11 @@ object UnitUtils {
     }
 
     private fun isQuotient(unit: String): Boolean {
-        return unit.contains('/')
+        return splitTopLevel(unit, '/', limit = 2).size > 1
     }
 
     private fun isMultiple(unit: String): Boolean {
-        return unit.contains('.')
+        return splitTopLevel(unit, '.', limit = 2).size > 1
     }
 
     private fun isComplexUnit(unit: String): Boolean {
@@ -75,27 +75,6 @@ object UnitUtils {
         }
     }
 
-    private fun combineQuotients(left: String, right: String, state: State): String? {
-        fun splitUnit(unit: String): Pair<String, String> {
-            val parts = unit.split("/", limit = 2)
-            val numerator = parts[0].ifBlank { "1" }
-            val denominator = parts.getOrNull(1)?.ifBlank { "1" } ?: "1"
-
-            return numerator to denominator
-        }
-
-        val (leftNum, leftDen) = splitUnit(left)
-        val (rightNum, rightDen) = splitUnit(right)
-
-        val numerator =
-            combineUnitsInternal(leftNum, rightNum, UnitOperation.MULTIPLY, state) ?: return null
-
-        val denominator =
-            combineUnitsInternal(leftDen, rightDen, UnitOperation.MULTIPLY, state) ?: return null
-
-        return combineUnitsInternal(numerator, denominator, UnitOperation.DIVIDE, state)
-    }
-
     private fun formatFactors(factorPowers: MutableMap<String, Int>, positive: Boolean): String {
         return factorPowers.entries
             .filter { (base, power) -> base != "1" && if (positive) power > 0 else power < 0 }
@@ -105,14 +84,35 @@ object UnitUtils {
             }
     }
 
-    private fun addFactors(factorPowers: MutableMap<String, Int>, unit: String, sign: Int) {
-        unit.split('.').forEach { factor ->
-            val (base, power) = getBaseUnitAndPower(factor)
-            factorPowers[base] = (factorPowers[base] ?: 0) + sign * power
+    private fun addFactors(
+        factorPowers: MutableMap<String, Int>,
+        unit: String,
+        sign: Int,
+    ) {
+        splitTopLevel(unit, '/').forEachIndexed { index, section ->
+            splitTopLevel(section, '.').forEachIndexed { factorIndex, factor ->
+                if (factor.isNotBlank()) {
+                    val factorSign =
+                        if (index > 0 && factorIndex == 0) -sign else sign
+
+                    if (factor.startsWith("(") && factor.endsWith(")")) {
+                        addFactors(
+                            factorPowers,
+                            factor.substring(1, factor.length - 1),
+                            factorSign,
+                        )
+                    } else {
+                        val (base, power) = getBaseUnitAndPower(factor)
+
+                        factorPowers[base] =
+                            (factorPowers[base] ?: 0) + factorSign * power
+                    }
+                }
+            }
         }
     }
 
-    private fun combineFactors(left: String, right: String, isDivision: Boolean): String? {
+    private fun combineFactors(left: String, right: String, isDivision: Boolean): String {
         val factorPowers = linkedMapOf<String, Int>()
 
         addFactors(factorPowers, left, 1)
@@ -133,43 +133,17 @@ object UnitUtils {
         return checkUnit(result)
     }
 
-    private fun divisionBase(left: String, right: String): String {
-        if (left == right) return "1"
-        if (right == "1") return left
-
-        val denominator = if (isComplexUnit(right)) "($right)" else right
-
-        return if (left == "1") "/$denominator" else "$left/$denominator"
-    }
-
-    private fun multiplicationBase(left: String, right: String): String {
-        if (left == "1") return right
-        if (right == "1") return left
-
-        return "$left.$right"
-    }
-
     private fun combineUnitsInternal(
         left: String,
         right: String,
         operation: UnitOperation,
-        state: State,
-    ): String? {
+    ): String {
         val isDivision = operation == UnitOperation.DIVIDE
 
-        if (!isDivision && (isQuotient(left) || isQuotient(right))) {
-            return combineQuotients(left, right, state)
-        }
+        if (right == "1") return left
+        if (!isDivision && left == "1") return right
 
-        if (!isQuotient(left) && !isQuotient(right)) {
-            return combineFactors(left, right, isDivision)
-        }
-
-        if (isDivision) {
-            return divisionBase(left, right)
-        }
-
-        return multiplicationBase(left, right)
+        return combineFactors(left, right, isDivision)
     }
 
     fun convertToMostGranularCommeasurableUnit(
@@ -199,7 +173,7 @@ object UnitUtils {
         val newUnit2 = conversion2.second
 
         // Prefer conversion to smaller units when the numeric value increases
-        if (newVal2 >= val2) {
+        if (newVal2.abs() >= val2.abs()) {
             return Pair(Pair(val1, normalizedUnit1), Pair(newVal2, newUnit2))
         }
 
@@ -223,13 +197,16 @@ object UnitUtils {
     ): String? {
         val left = checkUnit(unit1)
         val right = checkUnit(unit2)
-        val ucumService = state?.environment?.libraryManager?.ucumService!!
 
-        if (ucumService.validate(left) != null || ucumService.validate(right) != null) {
-            return null
+        val ucumService = state?.environment?.libraryManager?.ucumService!!
+        ucumService.validate(left)?.let {
+            throw IllegalArgumentException(it)
+        }
+        ucumService.validate(right)?.let {
+            throw IllegalArgumentException(it)
         }
 
-        return combineUnitsInternal(left, right, operation, state)
+        return combineUnitsInternal(left, right, operation)
     }
 
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
@@ -253,5 +230,38 @@ object UnitUtils {
         } catch (e: Exception) {
             null
         }
+    }
+
+    private fun splitTopLevel(
+        unit: String,
+        separator: Char,
+        limit: Int = Int.MAX_VALUE,
+    ): List<String> {
+        val parts = mutableListOf<String>()
+        var inAnnotation = false
+        var groupDepth = 0
+        var start = 0
+
+        unit.forEachIndexed { index, char ->
+            when {
+                inAnnotation -> {
+                    if (char == '}') inAnnotation = false
+                }
+
+                char == '{' -> inAnnotation = true
+                char == '(' -> groupDepth++
+                char == ')' -> groupDepth--
+
+                char == separator &&
+                        groupDepth == 0 &&
+                        parts.size < limit - 1 -> {
+                    parts.add(unit.substring(start, index))
+                    start = index + 1
+                }
+            }
+        }
+
+        parts.add(unit.substring(start))
+        return parts
     }
 }

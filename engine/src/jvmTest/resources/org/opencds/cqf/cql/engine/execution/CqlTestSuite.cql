@@ -300,9 +300,6 @@ define Variance_q_diff_units: Variance({1.0 'ml',0.002 'l',0.003 'l',0.04 'dl',5
 define Variance_q2: Variance({1 'm',2 'm',3 'm',4 'm',5 'm'})
 
 define test_Variance_v: TestMessage(Variance_v = 2.5, 'Variance_v', toString(2.5), toString(Variance_v))
-// The unit of the variance is the unit of the sequence elements squared. In this case, UCUM uses m^6 instead of L^2.
-// The unit changes (ml -> L -> m^3 -> m^6) repeatedly scale the value by 1/1000 so that the result is 0 within
-// the restricted precision of this reference implementation.
 define test_Variance_v_q: TestMessage(Variance_v_q = 2.5 'ml2', 'Variance_v_q', toString(2.5 'ml2'), toString(Variance_v_q))
 define test_Variance_q_diff_units: TestMessage(Variance_q_diff_units = 0.00000250 'l2', 'Variance_q_diff_units', toString(0.00000250 'l2'), toString(Variance_q_diff_units))
 define test_Variance_q2: TestMessage(Variance_q2 = 2.5 'm2', 'Variance_q2', toString(10 'm2'), toString(Variance_q2))
@@ -313,9 +310,6 @@ define PopulationVariance_v_q: PopulationVariance({1.0 'ml',2.0 'ml',3.0 'ml',4.
 define PopulationVariance_q_diff_units: PopulationVariance({1.0 'ml',0.002 'l',0.003 'l',0.04 'dl',5.0 'ml'})
 
 define test_PopulationVariance_v: TestMessage(PopulationVariance_v = 2.0, 'PopulationVariance_v', toString(2.0), toString(PopulationVariance_v))
-// The unit of the variance is the unit of the sequence elements squared. In this case, UCUM uses m^6 instead of L^2.
-// The unit changes (ml -> L -> m^3 -> m^6) repeatedly scale the value by 1/1000 so that the result is 0 within
-// the restricted precision of this reference implementation.
 define test_PopulationVariance_v_q: TestMessage(PopulationVariance_v_q = 2.00 'ml2', 'PopulationVariance_v_q', toString(2.00 'ml2'), toString(PopulationVariance_v_q))
 define test_PopulationVariance_q_diff_units: TestMessage(PopulationVariance_q_diff_units = 0.00000200 'l2', 'PopulationVariance_q_diff_units', toString(0.00000200 'l2'), toString(PopulationVariance_q_diff_units))
 

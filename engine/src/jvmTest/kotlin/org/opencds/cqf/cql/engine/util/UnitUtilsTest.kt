@@ -5,9 +5,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.opencds.cqf.cql.engine.execution.CqlTestBase
 import org.opencds.cqf.cql.engine.execution.Environment
 import org.opencds.cqf.cql.engine.execution.State
+import kotlin.test.assertFailsWith
 
 internal class UnitUtilsTest : CqlTestBase() {
     private val state: State by lazy { State(Environment(libraryManager)) }
@@ -17,6 +19,90 @@ internal class UnitUtilsTest : CqlTestBase() {
 
     private fun convert(value: String, from: String, to: String): BigDecimal? =
         UnitUtils.convertUnit(BigDecimal(value), from, to, state)
+
+    // ---------- combineUnits: squaring
+    @Test
+    fun testMultiplyUnitsWithCompoundDenominator() {
+        val result = combine("m/(s.kg)", "m/(s.kg)", UnitOperation.MULTIPLY)
+        assertEquals("m2/(s2.kg2)", result)
+    }
+
+    @Test
+    fun testCancelFactorInCompoundDenominator() {
+        val result = combine("m/(s.kg)", "s", UnitOperation.MULTIPLY)
+        assertEquals("m/kg", result)
+    }
+
+    @Test
+    fun testDivideIdenticalCompoundUnits() {
+        val result = combine("m/(s.kg)", "m/(s.kg)", UnitOperation.DIVIDE)
+        assertEquals("1", result)
+    }
+
+    @Test
+    fun testMultiplyUnitWithNestedDivision() {
+        val result = combine("m/(s/kg)", "s", UnitOperation.MULTIPLY)
+        assertEquals("m.kg", result)
+    }
+
+    // ---------- combineUnits: complex/nested expressions
+
+    @Test
+    fun combinesUnitsWithAlternatingMultiplicationAndDivisionOperators() {
+        val result = combine("mL/min.kg/s", "mg", UnitOperation.MULTIPLY)
+        assertEquals("mL.kg.mg/(min.s)", result)
+    }
+
+    // ---------- combineUnits: annotations
+
+    @Test
+    fun preservesEGFRUnitAnnotations() {
+        val result = combine("mL/min/{1.73_m2}", "1", UnitOperation.MULTIPLY)
+        assertEquals("mL/min/{1.73_m2}", result)
+    }
+
+    @Test
+    fun preservesAnnotationsContainingDigits() {
+        assertEquals(
+            "mg{dose123}.s",
+            combine("mg{dose123}", "s", UnitOperation.MULTIPLY),
+        )
+    }
+
+    @Test
+    fun preservesAnnotatedDenominator() {
+        assertEquals(
+            "mL.s/{kg.min}",
+            combine("mL/{kg.min}", "s", UnitOperation.MULTIPLY),
+        )
+    }
+
+    @Test
+    fun preservesAnnotationsContainingSlashes() {
+        val result = combine("mg{a/b}", "s", UnitOperation.MULTIPLY)
+        assertEquals("mg{a/b}.s", result)
+    }
+
+    @Test
+    fun preservesAnnotationsContainingPeriods() {
+        assertEquals(
+            "mg{a.b}.s",
+            combine("mg{a.b}", "s", UnitOperation.MULTIPLY),
+        )
+    }
+
+    // combineUnits: parenthesis
+    @Test
+    fun preservesNestedParenthesizedGroups() {
+        val result = combine("(kg.(min.s).mg)", "mL", UnitOperation.MULTIPLY)
+        assertEquals("kg.min.s.mg.mL", result)
+    }
+
+    @Test
+    fun preservesParenthesizedQuotient() {
+        val result = combine("(mL/min)", "kg", UnitOperation.MULTIPLY)
+        assertEquals("mL.kg/min", result)
+    }
 
     // ---------- combineUnits: multiplication ----------
 
@@ -54,17 +140,33 @@ internal class UnitUtilsTest : CqlTestBase() {
     }
 
     @Test
-    fun multiplyQuotientByUnityIsUnchanged() {
-        assertEquals("m/s", combine("m/s", "1", UnitOperation.MULTIPLY))
-    }
-
-    @Test
     fun multiplyInvalidUnitReturnsNull() {
-        assertNull(combine("xyz", "m", UnitOperation.MULTIPLY))
-        assertNull(combine("m", "xyz", UnitOperation.MULTIPLY))
+        assertFailsWith(IllegalArgumentException::class) {
+            assertNull(combine("xyz", "m", UnitOperation.MULTIPLY))
+        }
+
+        assertFailsWith(IllegalArgumentException::class) {
+            assertNull(combine("m", "xyz", UnitOperation.MULTIPLY))
+        }
     }
 
     // ---------- combineUnits: division ----------
+
+    @Test
+    fun divideQuotientByBaseUnitCancelsNumerator() {
+        assertEquals(
+            "/s",
+            combine("m/s", "m", UnitOperation.DIVIDE),
+        )
+    }
+
+    @Test
+    fun divideQuotientsCancelsCommonDenominator() {
+        assertEquals(
+            "m/kg",
+            combine("m/s", "kg/s", UnitOperation.DIVIDE),
+        )
+    }
 
     @Test
     fun divideDistinctBaseUnitsProducesQuotient() {
@@ -74,11 +176,6 @@ internal class UnitUtilsTest : CqlTestBase() {
     @Test
     fun divideSameUnitProducesUnity() {
         assertEquals("1", combine("m", "m", UnitOperation.DIVIDE))
-    }
-
-    @Test
-    fun divideSameQuotientProducesUnity() {
-        assertEquals("1", combine("m/s", "m/s", UnitOperation.DIVIDE))
     }
 
     @Test
@@ -99,7 +196,13 @@ internal class UnitUtilsTest : CqlTestBase() {
 
     @Test
     fun divideInvalidUnitReturnsNull() {
-        assertNull(combine("m", "xyz", UnitOperation.DIVIDE))
+        assertFailsWith(IllegalArgumentException::class) {
+            assertNull(combine("m", "xyz", UnitOperation.DIVIDE))
+        }
+
+        assertFailsWith(IllegalArgumentException::class) {
+            assertNull(combine("xyz", "m", UnitOperation.DIVIDE))
+        }
     }
 
     // ---------- combineUnits: null/blank handling ----------
@@ -205,5 +308,21 @@ internal class UnitUtilsTest : CqlTestBase() {
         assertEquals("mg", first.second)
         assertEquals(BigDecimal("2"), second.first)
         assertEquals("day", second.second)
+    }
+
+    @Test
+    fun convertsToMostGranularUnitWithNegativeOperands() {
+        val (first, second) =
+            UnitUtils.convertToMostGranularCommeasurableUnit(
+                BigDecimal("-1"),
+                "kg",
+                BigDecimal("1"),
+                "ug",
+                state,
+            )
+        assertEquals(BigDecimal("-1000000000"), first.first)
+        assertEquals("ug", first.second)
+        assertEquals(BigDecimal("1"), second.first)
+        assertEquals("ug", second.second)
     }
 }
