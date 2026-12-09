@@ -21,11 +21,9 @@
     <ID>CyclomaticComplexMethod:TestR4ModelResolver.kt$TestR4ModelResolver$@Test @Throws(Exception::class) fun modelInfo401Tests()</ID>
     <ID>ForbiddenComment:BaseFhirQueryGenerator.kt$BaseFhirQueryGenerator$// TODO: Think about how to best handle the decision to expand value sets... Should it be part</ID>
     <ID>ForbiddenComment:BaseFhirQueryGenerator.kt$BaseFhirQueryGenerator$// TODO: This assumes the code path will always be a token param.</ID>
-    <ID>ForbiddenComment:Dstu2FhirTypeConverter.kt$Dstu2FhirTypeConverter$// TODO: This will construct DateTimeType values in FHIR with the system timezone id,</ID>
     <ID>ForbiddenComment:Dstu3FhirModelResolver.kt$Dstu3FhirModelResolver$// TODO: Might be able to patch some of these by registering custom types in HAPI.</ID>
     <ID>ForbiddenComment:Dstu3FhirQueryGenerator.kt$Dstu3FhirQueryGenerator$// TODO: Deal with the case that the value is expressed as an expression extension</ID>
     <ID>ForbiddenComment:Dstu3FhirQueryGenerator.kt$Dstu3FhirQueryGenerator$// TODO: What to do if/when System is not provided...</ID>
-    <ID>ForbiddenComment:Dstu3FhirTypeConverter.kt$Dstu3FhirTypeConverter$// TODO: This will construct DateTimeType values in FHIR with the system timezone id,</ID>
     <ID>ForbiddenComment:FhirBundleCursor.kt$FhirBundleCursor.FhirBundleIterator$// TODO: It would be possible to get here if the next link was present, but the returned</ID>
     <ID>ForbiddenComment:FhirExecutionMultiLibTestBase.kt$FhirExecutionMultiLibTestBase.Companion$// TODO: LD: figure out how to compile the CQLs only once for the whole test class</ID>
     <ID>ForbiddenComment:FhirHelpersDstu3Test.kt$FhirHelpersDstu3Test$// TODO: ModelInfo bug. Not aware of SimpleQuantity</ID>
@@ -39,9 +37,7 @@
     <ID>ForbiddenComment:FhirModelResolverTest.kt$FhirModelResolverTest$// TODO: enable this for DSTU2 and DSTU3 models which use FHIR.ResourceContainer for</ID>
     <ID>ForbiddenComment:R4FhirModelResolver.kt$R4FhirModelResolver$// TODO: Might be able to patch some of these by registering custom types in HAPI.</ID>
     <ID>ForbiddenComment:R4FhirQueryGenerator.kt$R4FhirQueryGenerator$// TODO: Deal with the case that the value is expressed as an expression extension</ID>
-    <ID>ForbiddenComment:R4FhirTypeConverter.kt$R4FhirTypeConverter$// TODO: This will construct DateTimeType values in FHIR with the system</ID>
     <ID>ForbiddenComment:R5FhirModelResolver.kt$R5FhirModelResolver$// TODO: Might be able to patch some of these by registering custom types in</ID>
-    <ID>ForbiddenComment:R5FhirTypeConverter.kt$R5FhirTypeConverter$// TODO: This will construct DateTimeType values in FHIR with the system timezone id,</ID>
     <ID>ForbiddenComment:RestFhirRetrieveProvider.kt$RestFhirRetrieveProvider$// TODO: evaluate this lazily in case the engine only needs the first element</ID>
     <ID>ForbiddenComment:SearchParameterResolver.kt$SearchParameterResolver$// TODO: All the others like "_language"</ID>
     <ID>ForbiddenComment:SearchParameterResolver.kt$SearchParameterResolver$// TODO: What we really need is FhirPath parsing to just get the path</ID>
