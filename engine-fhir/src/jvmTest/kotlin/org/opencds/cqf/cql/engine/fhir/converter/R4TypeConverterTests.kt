@@ -1,5 +1,6 @@
 package org.opencds.cqf.cql.engine.fhir.converter
 
+import ca.uhn.fhir.context.FhirContext
 import ca.uhn.fhir.model.api.TemporalPrecisionEnum
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -190,6 +191,32 @@ internal class R4TypeConverterTests {
 
         actual = typeConverter.toFhirId(null)
         Assertions.assertNull(actual)
+    }
+
+    @Test
+    fun emptyStringToFhirString() {
+        val actual = typeConverter.toFhirString("".toCqlString()) as StringType
+        Assertions.assertNull(actual.getValue())
+        val extension = actual.getExtensionByUrl(FhirTypeConverter.EMPTY_STRING_EXT_URL)
+        Assertions.assertNotNull(extension)
+        Assertions.assertTrue((extension.value as BooleanType).booleanValue())
+    }
+
+    @Test
+    fun emptyStringSerializesWithEmptyStringExtension() {
+        val parameters = Parameters()
+        parameters
+            .addParameter()
+            .setName("return")
+            .setValue(typeConverter.toFhirString("".toCqlString()) as StringType)
+        val json = FhirContext.forR4Cached().newJsonParser().encodeResourceToString(parameters)
+        Assertions.assertEquals(
+            "{\"resourceType\":\"Parameters\",\"parameter\":[{\"name\":\"return\"," +
+                "\"_valueString\":{\"extension\":[{\"url\":\"" +
+                FhirTypeConverter.EMPTY_STRING_EXT_URL +
+                "\",\"valueBoolean\":true}]}}]}",
+            json,
+        )
     }
 
     @Test

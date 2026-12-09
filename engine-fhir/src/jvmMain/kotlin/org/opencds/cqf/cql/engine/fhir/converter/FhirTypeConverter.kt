@@ -428,6 +428,7 @@ interface FhirTypeConverter {
     companion object {
         const val EMPTY_LIST_EXT_URL = "http://hl7.org/fhir/StructureDefinition/cqf-isEmptyList"
         const val EMPTY_TUPLE_EXT_URL = "http://hl7.org/fhir/StructureDefinition/cqf-isEmptyTuple"
+        const val EMPTY_STRING_EXT_URL = "http://hl7.org/fhir/StructureDefinition/cqf-isEmptyString"
         const val DATA_ABSENT_REASON_EXT_URL =
             "http://hl7.org/fhir/StructureDefinition/data-absent-reason"
         const val DATA_ABSENT_REASON_UNKNOWN_CODE = "unknown"

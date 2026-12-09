@@ -193,6 +193,15 @@ internal class Dstu3TypeConverterTests {
     }
 
     @Test
+    fun emptyStringToFhirString() {
+        val actual = typeConverter.toFhirString("".toCqlString()) as StringType
+        Assertions.assertNull(actual.getValue())
+        val extension = actual.getExtensionByUrl(FhirTypeConverter.EMPTY_STRING_EXT_URL)
+        Assertions.assertNotNull(extension)
+        Assertions.assertTrue((extension.value as BooleanType).booleanValue())
+    }
+
+    @Test
     fun primitiveCqlTypeToFhirType() {
         val expectedBoolean = BooleanType(false)
         var actualBoolean = typeConverter.toFhirBoolean(false.toCqlBoolean())

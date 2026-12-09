@@ -38,6 +38,7 @@ import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.DATA_ABSENT_REASON_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.DATA_ABSENT_REASON_UNKNOWN_CODE
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_LIST_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_STRING_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_TUPLE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.NATIVE_STACK_TRACE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.QUANTITY_PRECISION_EXT_URL
@@ -138,6 +139,13 @@ internal class Dstu3FhirTypeConverter : BaseFhirTypeConverter() {
     override fun toFhirString(value: String?): IPrimitiveType<kotlin.String>? {
         if (value == null) {
             return null
+        }
+
+        if (value.value.isEmpty()) {
+            // FHIR primitives can't be empty, so an empty string is marked with an extension
+            val result = StringType(null as kotlin.String?)
+            result.addExtension().setUrl(EMPTY_STRING_EXT_URL).setValue(BooleanType(true))
+            return result
         }
 
         return StringType(value.value)
