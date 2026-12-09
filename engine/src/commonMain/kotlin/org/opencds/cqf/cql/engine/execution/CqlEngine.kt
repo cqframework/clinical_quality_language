@@ -320,7 +320,7 @@ constructor(val environment: Environment, engineOptions: MutableSet<Options>? = 
                 )
 
         if (CqlCompilerException.hasErrors(errors)) {
-            val messages = errors.joinToString(",") { obj -> obj.messageWithLocator() }
+            val messages = errors.joinToString(", ") { obj -> obj.messageWithLocator() }
             throw CqlException(
                 "library ${libraryIdentifier.id +
                         (if (libraryIdentifier.version != null) "-" + libraryIdentifier.version
