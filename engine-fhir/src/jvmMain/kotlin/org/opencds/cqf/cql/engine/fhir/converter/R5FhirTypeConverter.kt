@@ -212,30 +212,38 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
         }
 
         val period = Period()
+        // A missing boundary is a missing start or end, and cqf-cqlType says whether the
+        // boundaries are Dates or DateTimes, since a date-only boundary could be either.
         if (value.pointType == dateTimeTypeName) {
-            if (value.start != null) {
+            period.addExtension(CQL_TYPE_EXT_URL, StringType("Interval<System.DateTime>"))
+            if (value.low != null) {
                 period.startElement = toFhirDateTime(value.start as DateTime?) as DateTimeType?
             }
 
-            if (value.end != null) {
+            if (value.high != null) {
                 period.endElement = toFhirDateTime(value.end as DateTime?) as DateTimeType?
             }
 
             return period
         } else if (value.pointType == dateTypeName) {
-            // TODO: This will construct DateTimeType values in FHIR with the system timezone id,
-            // not the
-            // timezoneoffset of the evaluation request..... this is a bug waiting to happen
-            if (value.start != null) {
-                period.setStart(
-                    toFhirDate(value.start as org.opencds.cqf.cql.engine.runtime.Date?)!!.getValue()
-                )
+            // A FHIR dateTime can hold a date alone, so keep the Date's own precision rather than
+            // building a DateTime at midnight in the server's time zone, and say that the Period
+            // is an Interval<System.Date>, since its boundaries could also be read as DateTimes.
+            period.addExtension(CQL_TYPE_EXT_URL, StringType("Interval<System.Date>"))
+            if (value.low != null) {
+                period.startElement =
+                    DateTimeType(
+                        toFhirDate(value.start as org.opencds.cqf.cql.engine.runtime.Date?)!!
+                            .valueAsString
+                    )
             }
 
-            if (value.end != null) {
-                period.setEnd(
-                    toFhirDate(value.end as org.opencds.cqf.cql.engine.runtime.Date?)!!.getValue()
-                )
+            if (value.high != null) {
+                period.endElement =
+                    DateTimeType(
+                        toFhirDate(value.end as org.opencds.cqf.cql.engine.runtime.Date?)!!
+                            .valueAsString
+                    )
             }
 
             return period
@@ -441,9 +449,9 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
         } else if (value.fhirType() == "Period") {
             val period = value as Period
             return Interval(
-                toCqlTemporal(period.startElement),
+                toCqlPeriodBoundary(period, period.startElement),
                 true,
-                toCqlTemporal(period.endElement),
+                toCqlPeriodBoundary(period, period.endElement),
                 true,
             )
         } else {
