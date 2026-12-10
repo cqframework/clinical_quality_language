@@ -103,23 +103,21 @@ object IsEvaluator {
             }
             is IntervalTypeSpecifier -> {
                 if (value is Interval) {
-                    // A null boundary carries no type information, so it must not fail the
-                    // test: the boundary that is present decides. An Interval always has one.
-                    val lowResult = value.low?.let { `is`(it, type.pointType!!, state) }
-                    if (lowResult == false) {
-                        return false
+                    // The Interval constructor guarantees both boundaries have the same type when
+                    // both are present, so a present boundary decides. A null boundary carries no
+                    // type information and must not fail the test.
+                    val boundary = value.low ?: value.high
+                    if (boundary != null) {
+                        return `is`(boundary, type.pointType!!, state)
                     }
-
-                    val highResult = value.high?.let { `is`(it, type.pointType!!, state) }
-                    if (highResult == false) {
-                        return false
-                    }
-
-                    if (lowResult == true || highResult == true) {
-                        return true
-                    }
-
-                    return null
+                    // Both boundaries are null, so the interval's declared point type decides. An
+                    // interval of unknown point type (System.Any) is of any interval type, as
+                    // `null as Interval<Integer>` would be.
+                    val name = (type.pointType as? NamedTypeSpecifier)?.name ?: return true
+                    val expected = state?.environment?.fixupQName(name) ?: name
+                    return value.pointType == anyTypeName ||
+                        expected == anyTypeName ||
+                        expected == value.pointType
                 }
 
                 // Must be an interval to be of an interval type

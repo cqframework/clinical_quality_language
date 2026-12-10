@@ -8,6 +8,7 @@ import org.opencds.cqf.cql.engine.elm.executing.MultiplyEvaluator.multiply
 import org.opencds.cqf.cql.engine.execution.State
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
+import org.opencds.cqf.cql.engine.runtime.CalendarDurationHelper
 import org.opencds.cqf.cql.engine.runtime.ClassInstance
 import org.opencds.cqf.cql.engine.runtime.Code
 import org.opencds.cqf.cql.engine.runtime.CodeSystem
@@ -183,6 +184,15 @@ object EquivalentEvaluator {
             else false
         if (simpleResult) {
             return Boolean.TRUE
+        } else if (
+            CalendarDurationHelper.isCalendarKeyword(left.unit) ||
+                CalendarDurationHelper.isCalendarKeyword(right.unit)
+        ) {
+            // Calendar duration keywords (1 year ~ 365 days); the UCUM service doesn't know them.
+            val values =
+                CalendarDurationHelper.inCommonUnit(left, right, equivalence = true)
+                    ?: return Boolean.FALSE
+            return equivalent(values.first.toCqlDecimal(), values.second.toCqlDecimal())
         } else {
             // The simple rule indicated that the units are not comparable, try to convert the value
             // of right Quantity to the unit of left Quantity and check for equivalence again if the
@@ -228,11 +238,14 @@ object EquivalentEvaluator {
     }
 
     fun valueSetsEquivalent(left: ValueSet, right: ValueSet): Boolean {
+        val leftCodeSystems = left.codeSystems ?: emptyList()
+        val rightCodeSystems = right.codeSystems ?: emptyList()
+
         val equivalent =
-            vocabulariesEquivalent(left, right).value == true &&
-                left.codeSystems.size == right.codeSystems.size
+            vocabulariesEquivalent(left, right).value &&
+                leftCodeSystems.size == rightCodeSystems.size
         if (equivalent) {
-            for (cs in left.codeSystems) {
+            for (cs in leftCodeSystems) {
                 val otherC = right.getCodeSystem(cs.id)
                 if (otherC == null) {
                     return Boolean.FALSE
@@ -252,7 +265,7 @@ object EquivalentEvaluator {
         }
 
         for (code in left.codes) {
-            for (otherCode in right.codes!!) {
+            for (otherCode in right.codes) {
                 if (equivalent(code, otherCode).value) {
                     return Boolean.TRUE
                 }
@@ -270,7 +283,11 @@ object EquivalentEvaluator {
     }
 
     fun intervalIntegerEquivalent(interval: Interval, integer: Integer, state: State?): Boolean {
-        return intervalsEquivalent(interval, Interval(integer, true, integer, true, state), state)
+        return intervalsEquivalent(
+            interval,
+            Interval(integer, true, integer, true, state = state),
+            state,
+        )
     }
 
     fun listEquivalent(left: List, right: List, state: State?): Boolean {

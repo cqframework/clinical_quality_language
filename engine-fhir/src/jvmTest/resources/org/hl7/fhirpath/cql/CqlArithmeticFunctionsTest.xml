@@ -30,6 +30,14 @@
 			<expression>Abs(-1L)</expression>
 			<output>1L</output>
 		</test>
+		<test name="AbsMinIntegerOverflow">
+			<expression>Abs(minimum Integer)</expression>
+			<output>null</output>
+		</test>
+		<test name="AbsMinLongOverflow">
+			<expression>Abs(minimum Long)</expression>
+			<output>null</output>
+		</test>
 	</group>
 	<group name="Add">
 		<test name="AddNull">
@@ -64,6 +72,14 @@
 			<expression>1L + 1L</expression>
 			<output>2L</output>
 		</test>
+		<test name="AddIntegerOverflow">
+			<expression>(maximum Integer) + 1</expression>
+			<output>null</output>
+		</test>
+		<test name="AddLongOverflow">
+			<expression>(maximum Long) + 1L</expression>
+			<output>null</output>
+		</test>
 	</group>
 	<group name="Ceiling">
 		<test name="CeilingNull">
@@ -93,6 +109,38 @@
 		<test name="Ceiling1I">
 			<expression>Ceiling(1)</expression>
 			<output>1</output>
+		</test>
+		<test name="CeilingMaxInteger">
+			<expression>Ceiling(2147483647)</expression>
+			<output>2147483647</output>
+		</test>
+		<test name="CeilingMaxIntegerAsDecimal">
+			<expression>Ceiling(2147483647.0)</expression>
+			<output>2147483647</output>
+		</test>
+		<test name="CeilingMaxIntegerAsDecimalWhereDecimalIsNonZero">
+			<expression>Ceiling(2147483647.2)</expression>
+			<output>null</output>
+		</test>
+		<test name="CeilingDecimalGreaterThanMaxInteger">
+			<expression>Ceiling(2147483648.2)</expression>
+			<output>null</output>
+		</test>
+		<test name="CeilingMinInteger">
+			<expression>Ceiling(-2147483648)</expression>
+			<output>-2147483648</output>
+		</test>
+		<test name="CeilingMinIntegerAsDecimal">
+			<expression>Ceiling(-2147483648.0)</expression>
+			<output>-2147483648</output>
+		</test>
+		<test name="CeilingMinIntegerAsDecimalWhereDecimalIsNonZero">
+			<expression>Ceiling(-2147483648.2)</expression>
+			<output>-2147483648</output>
+		</test>
+		<test name="CeilingDecimalLessThanMinInteger">
+			<expression>Ceiling(-2147483649.2)</expression>
+			<output>null</output>
 		</test>
 	</group>
 	<group name="Divide">
@@ -192,6 +240,38 @@
 		<test name="Floor2I">
 			<expression>Floor(2)</expression>
 			<output>2</output>
+		</test>
+		<test name="FloorMaxInteger">
+			<expression>Floor(2147483647)</expression>
+			<output>2147483647</output>
+		</test>
+		<test name="FloorMaxIntegerAsDecimal">
+			<expression>Floor(2147483647.0)</expression>
+			<output>2147483647</output>
+		</test>
+		<test name="FloorMaxIntegerAsDecimalWhereDecimalIsNonZero">
+			<expression>Floor(2147483647.2)</expression>
+			<output>2147483647</output>
+		</test>
+		<test name="FloorDecimalGreaterThanMaxInteger">
+			<expression>Floor(2147483648.2)</expression>
+			<output>null</output>
+		</test>
+		<test name="FloorMinInteger">
+			<expression>Floor(-2147483648)</expression>
+			<output>-2147483648</output>
+		</test>
+		<test name="FloorMinIntegerAsDecimal">
+			<expression>Floor(-2147483648.0)</expression>
+			<output>-2147483648</output>
+		</test>
+		<test name="FloorMinIntegerAsDecimalWhereDecimalIsNonZero">
+			<expression>Floor(-2147483648.2)</expression>
+			<output>null</output>
+		</test>
+		<test name="FloorDecimalLessThanMinInteger">
+			<expression>Floor(-2147483649.2)</expression>
+			<output>null</output>
 		</test>
 	</group>
 	<group name="Exp">
@@ -456,6 +536,21 @@
 			<expression>10.0 'g' mod 0.0 'g'</expression>
 			<output>null</output>
 		</test>
+		<!-- "Modulo should have the same units as its operands after converting to common units in the same way as for
+		     division" (FHIR-59659), and division converts to the most granular unit (FHIR-58137). -->
+		<test name="Modulo1MBy30CMQuantity">
+			<expression>1.0 'm' mod 30.0 'cm'</expression>
+			<output>10.0 'cm'</output>
+		</test>
+		<test name="Modulo1KGBy300GQuantity">
+			<expression>1.0 'kg' mod 300.0 'g'</expression>
+			<output>100.0 'g'</output>
+		</test>
+		<!-- The Integer converts to the Quantity 3 '1', and the remainder keeps the left unit, as in division. -->
+		<test name="Modulo10GBy3Quantity">
+			<expression>10.0 'g' mod 3</expression>
+			<output>1.0 'g'</output>
+		</test>
 	</group>
 	<group name="Multiply">
 		<test name="MultiplyNull">
@@ -486,6 +581,14 @@
 			<expression>1.0 'cm' * 2.0 'cm'</expression>
 			<output>2.0'cm2'</output>
 			<!-- TODO: make the units multiply -->
+		</test>
+		<test name="MultiplyIntegerOverflow">
+			<expression>(maximum Integer) * 2</expression>
+			<output>null</output>
+		</test>
+		<test name="MultiplyLongOverflow">
+			<expression>(maximum Long) * 2L</expression>
+			<output>null</output>
 		</test>
 	</group>
 	<group name="Negate">
@@ -540,6 +643,14 @@
 		<test name="Negate1CM">
 			<expression>-(1'cm')</expression>
 			<output>-1.0'cm'</output>
+		</test>
+		<test name="NegateMinIntegerOverflow">
+			<expression>-(minimum Integer)</expression>
+			<output>null</output>
+		</test>
+		<test name="NegateMinLongOverflow">
+			<expression>-(minimum Long)</expression>
+			<output>null</output>
 		</test>
 	</group>
 	<group name="Precision">
@@ -607,6 +718,18 @@
 		</test>
 		<test name="PredecessorUnderflowT">
 			<expression>predecessor of @T00:00:00.000</expression>
+			<output>null</output>
+		</test>
+		<test name="PredecessorUnderflowInteger">
+			<expression>predecessor of (minimum Integer)</expression>
+			<output>null</output>
+		</test>
+		<test name="PredecessorUnderflowLong">
+			<expression>predecessor of (minimum Long)</expression>
+			<output>null</output>
+		</test>
+		<test name="PredecessorUnderflowDecimal">
+			<expression>predecessor of (minimum Decimal)</expression>
 			<output>null</output>
 		</test>
 	</group>
@@ -743,6 +866,14 @@
 			<expression>2 - 1.1</expression>
 			<output>0.9</output>
 		</test>
+		<test name="SubtractIntegerOverflow">
+			<expression>(minimum Integer) - 1</expression>
+			<output>null</output>
+		</test>
+		<test name="SubtractLongOverflow">
+			<expression>(minimum Long) - 1L</expression>
+			<output>null</output>
+		</test>
 	</group>
 	<group name="Successor">
 		<test name="SuccessorNull">
@@ -783,6 +914,18 @@
 		</test>
 		<test name="SuccessorOverflowT">
 			<expression>successor of @T23:59:59.999</expression>
+			<output>null</output>
+		</test>
+		<test name="SuccessorOverflowInteger">
+			<expression>successor of (maximum Integer)</expression>
+			<output>null</output>
+		</test>
+		<test name="SuccessorOverflowLong">
+			<expression>successor of (maximum Long)</expression>
+			<output>null</output>
+		</test>
+		<test name="SuccessorOverflowDecimal">
+			<expression>successor of (maximum Decimal)</expression>
 			<output>null</output>
 		</test>
 	</group>
@@ -834,6 +977,30 @@
 		<test name="TruncateNeg1D9">
 			<expression>Truncate(-1.9)</expression>
 			<output>-1</output>
+		</test>
+		<test name="TruncateMaxIntegerAsDecimal">
+			<expression>Truncate(2147483647.0)</expression>
+			<output>2147483647</output>
+		</test>
+		<test name="TruncateMaxIntegerAsDecimalWhereDecimalIsNonZero">
+			<expression>Truncate(2147483647.2)</expression>
+			<output>2147483647</output>
+		</test>
+		<test name="TruncateDecimalGreaterThanMaxInteger">
+			<expression>Truncate(2147483648.2)</expression>
+			<output>null</output>
+		</test>
+		<test name="TruncateMinIntegerAsDecimal">
+			<expression>Truncate(-2147483648.0)</expression>
+			<output>-2147483648</output>
+		</test>
+		<test name="TruncateMinIntegerAsDecimalWhereDecimalIsNonZero">
+			<expression>Truncate(-2147483648.2)</expression>
+			<output>-2147483648</output>
+		</test>
+		<test name="TruncateDecimalLessThanMinInteger">
+			<expression>Truncate(-2147483649.2)</expression>
+			<output>null</output>
 		</test>
 	</group>
 	<group name="Truncated Divide">
@@ -899,19 +1066,37 @@
 		</test>
 		<test name="TruncatedDivide10d1ByNeg3D1Quantity">
 			<expression>10.1 'cm' div -3.1 'cm'</expression>
-			<output>-3.0 'cm'</output>
+			<output>-3.0 '1'</output>
 		</test>
 		<test name="TruncatedDivide10By5DQuantity">
 			<expression>10.0 'g' div 5.0 'g'</expression>
-			<output>2.0 'g'</output>
+			<output>2.0 '1'</output>
 		</test>
 		<test name="TruncatedDivide414By206DQuantity">
 			<expression>4.14 'm' div 2.06 'm'</expression>
-			<output>2.0 'm'</output>
+			<output>2.0 '1'</output>
 		</test>
 		<test name="TruncatedDivide10By0DQuantity">
 			<expression>10.0 'g' div 0.0 'g'</expression>
 			<output>null</output>
+		</test>
+		<!-- "Div should be unitless after converting arguments to common units in the same way as for division"
+		     (FHIR-59659): it counts how many times one quantity fits into the other. -->
+		<test name="TruncatedDivide250CMBy1MQuantity">
+			<expression>250.0 'cm' div 1.0 'm'</expression>
+			<output>2.0 '1'</output>
+		</test>
+		<test name="TruncatedDivideNeg250CMBy1MQuantity">
+			<expression>-250.0 'cm' div 1.0 'm'</expression>
+			<output>-2.0 '1'</output>
+		</test>
+		<test name="TruncatedDivide10CMBy1MQuantity">
+			<expression>10.0 'cm' div 1.0 'm'</expression>
+			<output>0.0 '1'</output>
+		</test>
+		<test name="TruncatedDivide7KGBy2GQuantity">
+			<expression>7.0 'kg' div 2.0 'g'</expression>
+			<output>3500.0 '1'</output>
 		</test>
 	</group>
 </tests>

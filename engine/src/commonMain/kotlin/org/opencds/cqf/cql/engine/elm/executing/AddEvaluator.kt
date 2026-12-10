@@ -32,9 +32,9 @@ object AddEvaluator {
         }
 
         if (left is Integer && right is Integer) {
-            return (left.value + right.value).toCqlInteger()
+            return CheckedArithmetic.add(left.value, right.value)?.toCqlInteger()
         } else if (left is Long && right is Long) {
-            return (left.value + right.value).toCqlLong()
+            return CheckedArithmetic.add(left.value, right.value)?.toCqlLong()
         } else if (left is Decimal && right is Decimal) {
             return DecimalHelper.verifyPrecision(left.value.add(right.value), null).toCqlDecimal()
         } else if (left is Quantity && right is Quantity) {
@@ -77,13 +77,11 @@ object AddEvaluator {
 
             if (left is DateTime) {
                 return DateTime(
-                    left.dateTime!!.plus(convertedValueToAdd, valueToAddPrecision.toChronoUnit()),
+                    left.dateTime.plus(convertedValueToAdd, valueToAddPrecision.toChronoUnit()),
                     precision,
                 )
             } else if (left is Date) {
-                return Date(
-                        left.date!!.plus(convertedValueToAdd, valueToAddPrecision.toChronoUnit())
-                    )
+                return Date(left.date.plus(convertedValueToAdd, valueToAddPrecision.toChronoUnit()))
                     .withPrecision(precision)
             } else {
                 return Time(
@@ -94,12 +92,7 @@ object AddEvaluator {
                 )
             }
         } else if (left is Interval && right is Interval) {
-            return Interval(
-                add(left.start, right.start, state),
-                true,
-                add(left.end, right.end, state),
-                true,
-            )
+            return UncertaintyArithmetic.combine(left, right, state) { l, r -> add(l, r, state) }
         } else if (left is String && right is String) {
             return (left.value + right.value).toCqlString()
         }

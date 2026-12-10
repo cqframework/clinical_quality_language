@@ -34,13 +34,12 @@ object ProductEvaluator {
         }
 
         if (source is List) {
-            var result: Value? = null
-            for (element in source) {
-                if (element == null) return null
-                if (result == null) {
-                    result = element
-                    continue
-                }
+            // The product of the non-null elements
+            val elements = source.filterNotNull()
+            var result: Value? = elements.firstOrNull()
+            for (element in elements.drop(1)) {
+                // An overflowed product is null
+                if (result == null) return null
                 if (
                     (element is Integer && result is Integer) ||
                         (element is Long && result is Long) ||
@@ -51,13 +50,15 @@ object ProductEvaluator {
                     require(element.unit == result.unit) {
                         "Found different units during Quantity product evaluation: ${element.unit} and ${result.unit}"
                     }
-                    result.value =
-                        (MultiplyEvaluator.multiply(
-                                result.value?.toCqlDecimal(),
-                                element.value?.toCqlDecimal(),
-                                state,
-                            ) as Decimal)
-                            .value
+                    result =
+                        result.withValue(
+                            (MultiplyEvaluator.multiply(
+                                    result.value?.toCqlDecimal(),
+                                    element.value?.toCqlDecimal(),
+                                    state,
+                                ) as Decimal)
+                                .value
+                        )
                 } else {
                     throw InvalidOperatorArgument(
                         "Product(List<Integer>), Product(List<Long>), Product(List<Decimal>) or Product(List<Quantity>)",

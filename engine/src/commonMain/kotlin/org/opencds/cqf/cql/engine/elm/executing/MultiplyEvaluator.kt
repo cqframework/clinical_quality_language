@@ -41,9 +41,9 @@ object MultiplyEvaluator {
 
         // *(Integer, Integer)
         if (left is Integer && right is Integer) {
-            return (left.value * right.value).toCqlInteger()
+            return CheckedArithmetic.multiply(left.value, right.value)?.toCqlInteger()
         } else if (left is Long && right is Long) {
-            return (left.value * right.value).toCqlLong()
+            return CheckedArithmetic.multiply(left.value, right.value)?.toCqlLong()
         } else if (left is Decimal && right is Decimal) {
             return DecimalHelper.verifyPrecision(left.value.multiply(right.value), null)
                 .toCqlDecimal()
@@ -83,13 +83,9 @@ object MultiplyEvaluator {
             val value = DecimalHelper.verifyPrecision((left.value)!!.multiply(right.value), null)
             return left.withValue(value)
         } else if (left is Interval && right is Interval) {
-            return Interval(
-                multiply(left.start, right.start, state),
-                true,
-                multiply(left.end, right.end, state),
-                true,
-                state,
-            )
+            return UncertaintyArithmetic.combine(left, right, state) { l, r ->
+                multiply(l, r, state)
+            }
         }
 
         throw InvalidOperatorArgument(

@@ -95,6 +95,10 @@ class Cql2ElmVisitor(
             }
         }
 
+        // All statements (and so all function bodies) are now compiled; reconcile any same-named
+        // function overloads that collapse to the same runtime signature (see #1855).
+        FunctionOverloadReconciler(libraryBuilder).reconcile()
+
         // Return last result (consistent with super implementation and helps w/ testing)
         return lastResult
     }
@@ -820,7 +824,7 @@ class Cql2ElmVisitor(
                     result.second = libraryBuilder.createLiteral(second)
                 }
                 if (matcher.groups[7] != null) {
-                    millisecond = matcher.groups[7]!!.value.toInt()
+                    millisecond = matcher.groups[7]!!.value.padEnd(3, '0').substring(0, 3).toInt()
                     require(hour == 24 && millisecond == 0 || millisecond >= 0) {
                         "Invalid millisecond in time literal ($millisecond)."
                     }
@@ -947,7 +951,7 @@ class Cql2ElmVisitor(
                     result.second = libraryBuilder.createLiteral(second)
                 }
                 if (matcher.groups[19] != null) {
-                    millisecond = matcher.groups[19]!!.value.toInt()
+                    millisecond = matcher.groups[19]!!.value.padEnd(3, '0').substring(0, 3).toInt()
                     require(millisecond >= 0 && !(hour == 24 && millisecond > 0)) {
                         "Invalid millisecond in date/time literal ($input)."
                     }

@@ -779,7 +779,7 @@ class DataRequirementsProcessor {
 
         for (retrieve in requirements.retrieves) {
             if ((retrieve.element as Retrieve).dataType != null) {
-                result.add(
+                val dataRequirement =
                     toDataRequirement(
                         context,
                         retrieve.libraryIdentifier,
@@ -788,7 +788,16 @@ class DataRequirementsProcessor {
                         if (retrieve is ElmDataRequirement) retrieve.properties else null,
                         if (retrieve is ElmDataRequirement) retrieve.pertinenceContext else null,
                     )
-                )
+                // A function body containing a retrieve is inlined once per call site (see
+                // ElmRequirementsVisitor.inlineFunctionBody), and retrieves are otherwise reported
+                // per occurrence as distinct element instances, so the same data requirement can be
+                // produced many times over. Collapse structurally-identical requirements (exact
+                // deep equality) so each distinct requirement is emitted once. Requirements that
+                // differ in any element -- e.g. different code or date filters traced from
+                // different call sites -- are not equal and are preserved.
+                if (result.none { it != null && it.equalsDeep(dataRequirement) }) {
+                    result.add(dataRequirement)
+                }
             }
         }
 
@@ -1005,7 +1014,7 @@ class DataRequirementsProcessor {
                 "System.String" -> return "string"
                 "System.Quantity" -> return "Quantity"
                 "System.Ratio" -> return "Ratio"
-                "System.Any" -> return "Any"
+                "System.Any" -> return "Resource"
                 "System.Code" -> return "Coding"
                 "System.Concept" -> return "CodeableConcept"
             }
@@ -1026,7 +1035,7 @@ class DataRequirementsProcessor {
         }
 
         isValid.set(false)
-        return "Any"
+        return "Resource"
     }
 
     /**
@@ -1152,7 +1161,7 @@ class DataRequirementsProcessor {
         } catch (e: Exception) {
             val p = Period()
             p.addExtension(
-                "http://hl7.org/fhir/uv/crmi-analysisException",
+                "http://hl7.org/fhir/uv/crmi/StructureDefinition/crmi-analysisException",
                 StringType("Error attempting to determine filter value: ${e.message}"),
             )
             dfc.setValue(p)
@@ -1382,7 +1391,7 @@ class DataRequirementsProcessor {
             } catch (ex: Exception) {
                 val c = Coding()
                 c.addExtension(
-                    "http://hl7.org/fhir/uv/crmi-analysisException",
+                    "http://hl7.org/fhir/uv/crmi/StructureDefinition/crmi-analysisException",
                     StringType("Error attempting to determine filter value: ${ex.message}"),
                 )
                 cfc.addCode(c)

@@ -76,9 +76,9 @@ object SubtractEvaluator {
 
         // -(Integer, Integer)
         if (left is Integer && right is Integer) {
-            return (left.value - right.value).toCqlInteger()
+            return CheckedArithmetic.subtract(left.value, right.value)?.toCqlInteger()
         } else if (left is Long && right is Long) {
-            return (left.value - right.value).toCqlLong()
+            return CheckedArithmetic.subtract(left.value, right.value)?.toCqlLong()
         } else if (left is Decimal && right is Decimal) {
             return left.value.subtract(right.value).toCqlDecimal()
         } else if (left is Quantity && right is Quantity) {
@@ -115,7 +115,7 @@ object SubtractEvaluator {
 
             if (left is DateTime) {
                 return DateTime(
-                    left.dateTime!!.minus(
+                    left.dateTime.minus(
                         convertedValueToSubtract,
                         valueToSubtractPrecision.toChronoUnit(),
                     ),
@@ -123,7 +123,7 @@ object SubtractEvaluator {
                 )
             } else if (left is Date) {
                 return Date(
-                        left.date!!.minus(
+                        left.date.minus(
                             convertedValueToSubtract,
                             valueToSubtractPrecision.toChronoUnit(),
                         )
@@ -138,14 +138,9 @@ object SubtractEvaluator {
                 )
             }
         } else if (left is Interval && right is Interval) {
-            val leftInterval = left
-            val rightInterval = right
-            return Interval(
-                subtract(leftInterval.start, rightInterval.start, state),
-                true,
-                subtract(leftInterval.end, rightInterval.end, state),
-                true,
-            )
+            return UncertaintyArithmetic.combine(left, right, state) { l, r ->
+                subtract(l, r, state)
+            }
         }
 
         throw InvalidOperatorArgument(

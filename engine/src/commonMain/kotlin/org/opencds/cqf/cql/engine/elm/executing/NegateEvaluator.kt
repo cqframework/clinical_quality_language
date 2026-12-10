@@ -31,11 +31,11 @@ object NegateEvaluator {
         }
 
         if (source is Integer) {
-            return (-source.value).toCqlInteger()
+            return CheckedArithmetic.negate(source.value)?.toCqlInteger()
         }
 
         if (source is Long) {
-            return (-source.value).toCqlLong()
+            return CheckedArithmetic.negate(source.value)?.toCqlLong()
         }
 
         if (source is Decimal) {
@@ -67,7 +67,7 @@ object NegateEvaluator {
             return Int.MIN_VALUE.toCqlInteger()
         }
 
-        if (operand is Literal && operand.value.equals("9223372036854775807")) {
+        if (operand is Literal && operand.value.equals("9223372036854775808")) {
             return kotlin.Long.MIN_VALUE.toCqlLong()
         }
 
