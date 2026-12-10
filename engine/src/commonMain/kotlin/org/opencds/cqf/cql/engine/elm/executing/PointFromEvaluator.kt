@@ -25,8 +25,20 @@ object PointFromEvaluator {
             val end = operand.end
 
             val equal = EqualEvaluator.equal(start, end, state)
-            if (equal != null && equal.value) {
-                return start
+
+            // Whether the interval is a unit interval is unknown, as for Interval(null, null), so
+            // the point is too. Closed null boundaries are the minimum and maximum of the point
+            // type, so Interval[null, null] is the maximum interval and never a unit interval, even
+            // when its point type and so its start and end are unknown.
+            val isMaximumInterval =
+                operand.low == null &&
+                    operand.lowClosed &&
+                    operand.high == null &&
+                    operand.highClosed
+            if (equal?.value == true || (equal == null && !isMaximumInterval)) {
+                // A unit interval's point is its start. When it is unknown whether the interval is
+                // a unit interval, the point is unknown too.
+                return if (equal == null) null else start
             }
 
             throw InvalidInterval(
