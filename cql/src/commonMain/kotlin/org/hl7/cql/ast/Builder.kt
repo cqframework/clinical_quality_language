@@ -3,6 +3,8 @@ package org.hl7.cql.ast
 import kotlin.js.JsExport
 import kotlinx.serialization.json.Json
 import org.antlr.v4.kotlinruntime.BaseErrorListener
+import org.antlr.v4.kotlinruntime.CharStreams
+import org.antlr.v4.kotlinruntime.CommonTokenFactory
 import org.antlr.v4.kotlinruntime.CommonTokenStream
 import org.antlr.v4.kotlinruntime.ListTokenSource
 import org.antlr.v4.kotlinruntime.ParserRuleContext
@@ -10,10 +12,10 @@ import org.antlr.v4.kotlinruntime.RecognitionException
 import org.antlr.v4.kotlinruntime.Recognizer
 import org.antlr.v4.kotlinruntime.Token
 import org.antlr.v4.kotlinruntime.tree.TerminalNode
+import org.cqframework.cql.gen.cqlLexer
 import org.cqframework.cql.gen.cqlParser
 import org.cqframework.cql.shared.BigDecimal
 import org.cqframework.cql.shared.StringEscapeUtils
-import org.hl7.cql.parsetree.createParser
 
 @Suppress("TooManyFunctions", "LongMethod", "CyclomaticComplexMethod", "ReturnCount", "LargeClass")
 class Builder(private val sourceId: String? = null) {
@@ -212,7 +214,7 @@ class Builder(private val sourceId: String? = null) {
 
     fun parseExpression(text: String): ExpressionResult {
         problems.clear()
-        val parser = createParser(text)
+        val parser = cqlParser(CommonTokenStream(ListTokenSource(lexAtUtf16Positions(text))))
         val listener = ProblemCollector()
         parser.removeErrorListeners()
         parser.addErrorListener(listener)
@@ -228,6 +230,20 @@ class Builder(private val sourceId: String? = null) {
                 )
         }
         return ExpressionResult(expression, problems.toList())
+    }
+
+    /** The tokens of [text], at UTF-16 positions (see [Utf16Offsets]). */
+    private fun lexAtUtf16Positions(text: String): List<Token> {
+        val lexer = cqlLexer(CharStreams.fromString(text))
+        // Tokens keep their own text, since their positions no longer index the stream
+        lexer.tokenFactory = CommonTokenFactory(copyText = true)
+        val offsets = Utf16Offsets(text)
+        val tokens = mutableListOf<Token>()
+        do {
+            val token = offsets.place(lexer.nextToken())
+            tokens += token
+        } while (token.type != Token.EOF)
+        return tokens
     }
 
     private fun buildLibrary(ctx: cqlParser.LibraryContext): Library {

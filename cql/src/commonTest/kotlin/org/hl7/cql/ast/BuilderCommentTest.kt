@@ -45,6 +45,24 @@ class BuilderCommentTest {
     }
 
     @Test
+    fun givesCommentsToTheRightDeclarationAfterACharacterOutsideTheBmp() {
+        // An emoji is one code point but two UTF-16 units, which ANTLR and String count apart
+        val text =
+            "// note \uD83D\uDE00\n/* @author: Jane */\ndefine A: 1\n// trailing\ndefine B: 2"
+        val library = parse(text)
+        val (a, b) = library.statements
+        assertEquals(listOf("// note \uD83D\uDE00", "/* @author: Jane */"), a.comments.texts())
+        assertEquals(listOf(Tag("author", "Jane")), a.tags)
+        assertEquals(listOf("// trailing"), b.comments.texts())
+        for (comment in library.declarations().flatMap { it.comments }) {
+            assertEquals(
+                comment.text,
+                text.substring(comment.locator.startIndex, comment.locator.stopIndex + 1),
+            )
+        }
+    }
+
+    @Test
     fun keepsTheStyleOfAComment() {
         val define = parse("// line\n/* block */\ndefine A: 1").statements.single()
         assertEquals(
