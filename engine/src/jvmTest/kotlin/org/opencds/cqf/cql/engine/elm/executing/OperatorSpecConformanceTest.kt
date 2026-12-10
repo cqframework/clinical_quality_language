@@ -97,12 +97,33 @@ class OperatorSpecConformanceTest : CqlTestBase() {
                     "{ Interval[-2147483648, -2147483647] } | true",
                 "(expand Interval[-2147483648, -2147483647] per 1 '1') = " +
                     "{ -2147483648, -2147483647 } | true",
-                // Time arithmetic wraps past midnight: a wrap on the first step doesn't fit, and an
-                // hourly expand can end at the last time of day
+                // Time arithmetic wraps past midnight, so an interval that would end after
+                // midnight does not fit, whether it is the first interval or a later one
+                "(expand { Interval[@T20:00, @T23:00] } per 3 hours) = " +
+                    "{ Interval[@T20, @T22] } | true",
+                "(expand { Interval[@T20:00, @T23:59] } per 3 hours) = " +
+                    "{ Interval[@T20, @T22] } | true",
+                "(expand Interval[@T20:00, @T23:00] per 3 hours) = { @T20 } | true",
                 "Count(expand { Interval[@T22:00, @T23:30] } per 3 hours) | 0",
                 "(expand { Interval[@T20:00, @T23:59:59.999] } per 1 hour) = " +
                     "{ Interval[@T20, @T20], Interval[@T21, @T21], Interval[@T22, @T22], " +
                     "Interval[@T23, @T23] } | true",
+                // Date and DateTime arithmetic past the year 9999 throws rather than returning
+                // null, so an interval that would end after the maximum does not fit
+                "(expand { Interval[@9999-12-29, @9999-12-31] } per 1 day) = " +
+                    "{ Interval[@9999-12-29, @9999-12-29], Interval[@9999-12-30, @9999-12-30], " +
+                    "Interval[@9999-12-31, @9999-12-31] } | true",
+                "(expand { Interval[@9999-12-28, @9999-12-31] } per 2 days) = " +
+                    "{ Interval[@9999-12-28, @9999-12-29], " +
+                    "Interval[@9999-12-30, @9999-12-31] } | true",
+                "(expand { Interval[@9999-12-29, @9999-12-30] } per 1 day) = " +
+                    "{ Interval[@9999-12-29, @9999-12-29], " +
+                    "Interval[@9999-12-30, @9999-12-30] } | true",
+                "(expand { Interval[@9999-12-31T22:00, @9999-12-31T23:59] } per 1 hour) = " +
+                    "{ Interval[@9999-12-31T22, @9999-12-31T22], " +
+                    "Interval[@9999-12-31T23, @9999-12-31T23] } | true",
+                "(expand { Interval[@9999-12-01, @9999-12-31] } per 1 month) = " +
+                    "{ Interval[@9999-12, @9999-12] } | true",
                 // The size of the whole Integer range cannot be represented
                 "Size(Interval[-2147483648, 2147483647]) | null",
                 // Truncated division and power that overflow are null
