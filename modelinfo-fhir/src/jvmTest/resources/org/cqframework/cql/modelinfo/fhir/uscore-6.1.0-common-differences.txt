@@ -1,0 +1,54 @@
+# Generated USCoreCommon 6.1.0 vs us-cql-ig's hand-written USCoreCommon 2.0.0.
+# Functions are matched by the extension url they read and the type they take; a generated
+# function on a FHIR type covers a published one on a type that derives from it.
+# birthSex, ethnicity, race and sex on FHIR.Patient match in name and result type.
+# One expected difference per line; blank lines and lines starting with # are ignored.
+
+# US Core's Patient profile allows any number of tribal affiliations, so the generated function
+# returns a list. The published one returns a single value, which fails on a patient with two.
+[result type] tribalAffiliation(FHIR.Patient): published tuple{tribalAffiliation:FHIR.CodeableConcept,isEnrolled:FHIR.boolean}, generated list<tuple{tribalAffiliation:FHIR.CodeableConcept,isEnrolled:FHIR.boolean}>
+
+# Extensions US Core uses but doesn't define (from FHIR core, the extensions pack, or a later
+# US Core) are hand-written in the published library. A Common library covers only its own IG.
+[other extension] assertedDate(FHIR.AllergyIntolerance): http://hl7.org/fhir/StructureDefinition/condition-assertedDate
+[other extension] assertedDate(FHIR.Condition): http://hl7.org/fhir/StructureDefinition/condition-assertedDate
+[other extension] individualSex(FHIR.Patient): http://hl7.org/fhir/us/core/StructureDefinition/us-core-individual-sex
+[other extension] sexParameterForClinicalUse(FHIR.Patient): http://hl7.org/fhir/StructureDefinition/patient-sexParameterForClinicalUse
+[other extension] transmissionMethod(FHIR.MedicationDispense): http://hl7.org/fhir/us/pdmp/StructureDefinition/pdmp-extension-rx-transmission-method
+
+# Functions that read no extension: terminology helpers and conveniences, out of scope for generation.
+[hand-written] chronologically(list<FHIR.Observation>)
+[hand-written] chronologicallyAfter(list<FHIR.Observation>, FHIR.Observation)
+[hand-written] complete(list<FHIR.DiagnosticReport>)
+[hand-written] diastolic(FHIR.Observation)
+[hand-written] during(list<FHIR.Observation>, FHIR.Encounter)
+[hand-written] isComplete(FHIR.DiagnosticReport)
+[hand-written] isHealthConcern(FHIR.Condition)
+[hand-written] negative(list<FHIR.Observation>)
+[hand-written] positive(list<FHIR.Observation>)
+[hand-written] sexParameterForClinicalUse(FHIR.Patient, System.DateTime)
+[hand-written] systolic(FHIR.Observation)
+[hand-written] toIndividualSex(FHIR.code)
+
+# Every context an extension declares gets a function, and every extension US Core defines,
+# including ones the published library leaves out (gender identity, direct email, jurisdiction).
+[only generated] directEmail(FHIR.ContactPoint)
+[only generated] ethnicity(FHIR.FamilyMemberHistory)
+[only generated] ethnicity(FHIR.Person)
+[only generated] ethnicity(FHIR.Practitioner)
+[only generated] ethnicity(FHIR.RelatedPerson)
+[only generated] genderIdentity(FHIR.Patient)
+[only generated] genderIdentity(FHIR.Person)
+[only generated] genderIdentity(FHIR.Practitioner)
+[only generated] genderIdentity(FHIR.RelatedPerson)
+[only generated] jurisdiction(FHIR.Element)
+[only generated] questionnaireUri(FHIR.canonical)
+[only generated] race(FHIR.FamilyMemberHistory)
+[only generated] race(FHIR.Person)
+[only generated] race(FHIR.Practitioner)
+[only generated] race(FHIR.RelatedPerson)
+[only generated] tribalAffiliation(FHIR.FamilyMemberHistory)
+[only generated] tribalAffiliation(FHIR.Person)
+[only generated] tribalAffiliation(FHIR.Practitioner)
+[only generated] tribalAffiliation(FHIR.RelatedPerson)
+[only generated] uscdiRequirement(FHIR.ElementDefinition)

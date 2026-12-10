@@ -30,6 +30,9 @@ internal sealed class ElementType {
         override fun toString(): String = choices.joinToString(",", "Choice<", ">")
     }
 
+    /** The type of each item of a list, or this type itself. */
+    fun itemType(): ElementType = if (this is ListOf) elementType else this
+
     /** This type with each named type in [replacements] replaced. */
     fun replace(replacements: Map<String, ElementType>): ElementType =
         when (this) {
