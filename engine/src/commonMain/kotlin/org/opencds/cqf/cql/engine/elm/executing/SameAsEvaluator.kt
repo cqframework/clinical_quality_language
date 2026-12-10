@@ -71,7 +71,6 @@ same _precision_ as(left Interval<T>, right Interval<T>) Boolean
 object SameAsEvaluator {
     @JvmStatic
     fun sameAs(left: Value?, right: Value?, precision: kotlin.String?, state: State?): Boolean? {
-        var precision = precision
         if (left == null || right == null) {
             return null
         }
@@ -88,20 +87,13 @@ object SameAsEvaluator {
                     rightStart is BaseTemporal &&
                     rightEnd is BaseTemporal
             ) {
-                var startPrecision: String? = null
-                if (precision == null) {
-                    startPrecision = BaseTemporal.getHighestPrecision(leftStart, rightStart)
-                    precision = BaseTemporal.getHighestPrecision(leftEnd, rightEnd)
-                }
+                // Without a precision, the boundaries compare as the points do below
                 val startResult =
-                    leftStart.compareToPrecision(
-                        rightStart,
-                        Precision.fromString(
-                            if (startPrecision == null) precision else startPrecision
-                        ),
-                    )
+                    if (precision == null) leftStart.compare(rightStart, false)
+                    else leftStart.compareToPrecision(rightStart, Precision.fromString(precision))
                 val endResult =
-                    leftEnd.compareToPrecision(rightEnd, Precision.fromString(precision))
+                    if (precision == null) leftEnd.compare(rightEnd, false)
+                    else leftEnd.compareToPrecision(rightEnd, Precision.fromString(precision))
                 if (startResult == null && endResult == null) {
                     return null
                 } else if (startResult == null && endResult != 0) {
@@ -128,8 +120,7 @@ object SameAsEvaluator {
             }
         } else if (left is BaseTemporal && right is BaseTemporal) {
             // Without a precision, compare as Greater/Less do: from years to the finest precision
-            // of
-            // either value, with seconds and milliseconds as a single precision
+            // of either value, with seconds and milliseconds as a single precision
             val result =
                 if (precision == null) left.compare(right, false)
                 else left.compareToPrecision(right, Precision.fromString(precision))

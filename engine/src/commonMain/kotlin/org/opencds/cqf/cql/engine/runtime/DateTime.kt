@@ -236,13 +236,12 @@ constructor(
     override fun compare(other: BaseTemporal, forSort: kotlin.Boolean): Int? {
         // Seconds and milliseconds are combined as a single precision using a decimal (Equal,
         // Equivalent, Greater, Less), so a value given to seconds compares as one with 0
-        // milliseconds instead of having no value at millisecond precision.
+        // milliseconds instead of having no value at millisecond precision. A value given to
+        // seconds can still hold milliseconds (withPrecision keeps them), so they are dropped
+        // first.
         if (other is DateTime && mixesSecondsAndMilliseconds(other)) {
-            return DateTime(this.dateTime, Precision.MILLISECOND)
-                .compareToPrecision(
-                    DateTime(other.dateTime, Precision.MILLISECOND),
-                    Precision.MILLISECOND,
-                )
+            return this.toMilliseconds()
+                .compareToPrecision(other.toMilliseconds(), Precision.MILLISECOND)
         }
 
         val differentPrecisions = this.precision != other.precision
@@ -317,6 +316,10 @@ constructor(
     override fun compareTo(other: BaseTemporal): Int {
         return this.compare(other, true)!!
     }
+
+    /** This value at millisecond precision, with nothing finer than its own precision kept. */
+    private fun toMilliseconds() =
+        DateTime(TemporalHelper.truncateToPrecision(dateTime, precision), Precision.MILLISECOND)
 
     /** One value is given to seconds and the other to milliseconds. */
     private fun mixesSecondsAndMilliseconds(other: DateTime) =

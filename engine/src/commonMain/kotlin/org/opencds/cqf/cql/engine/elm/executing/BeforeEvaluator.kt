@@ -69,8 +69,7 @@ object BeforeEvaluator {
             return before(left, right.start, precision, state)
         } else if (left is BaseTemporal && right is BaseTemporal) {
             // Without a precision, compare as Greater/Less do: from years to the finest precision
-            // of
-            // either value, with seconds and milliseconds as a single precision
+            // of either value, with seconds and milliseconds as a single precision
             val result =
                 if (precision == null) left.compare(right, false)
                 else left.compareToPrecision(right, Precision.fromString(precision))
