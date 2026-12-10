@@ -13,7 +13,7 @@ class StringLibrarySourceProvider(private val libraries: List<String>) : Library
         val id: String = Regex.escape(libraryIdentifier.id!!)
         val version: String? = libraryIdentifier.version?.let { Regex.escape(it) }
         val maybeQuotedIdPattern = "(\"$id\"|$id)"
-        var matchText = "(?s).*library\\s+\"?$maybeQuotedIdPattern"
+        var matchText = "(?s).*library\\s+$maybeQuotedIdPattern"
         matchText +=
             if (version != null) {
                 ("\\s+version\\s+'$version'\\s+(?s).*")
