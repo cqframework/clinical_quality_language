@@ -113,6 +113,36 @@ private val plainIdentifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
 private val specialIdentifiers = setOf("\$this", "\$index", "\$total")
 
+/**
+ * The grammar rules an identifier is read by, which differ in the keywords they take unquoted. A
+ * keyword is lexed as itself, so a plain `identifier` takes none; the others take the keywords of
+ * their rule in `cql.g4`.
+ */
+private enum class NameRule {
+    /** `identifier`: names of declarations, aliases and qualifiers. */
+    IDENTIFIER,
+    /** `referentialIdentifier`: references, properties and tuple elements. */
+    REFERENTIAL,
+    /** `referentialOrTypeNameIdentifier`: the last part of a named type. */
+    TYPE_NAME,
+    /**
+     * `identifierOrFunctionIdentifier`: a function's name where it is defined or called with `.`.
+     */
+    FUNCTION,
+}
+
+/** Whether [value] can be written without quotes where the grammar reads it by [rule]. */
+private fun isPlainAt(value: String, rule: NameRule): Boolean =
+    plainIdentifier.matches(value) &&
+        (value !in Keywords.all ||
+            when (rule) {
+                NameRule.IDENTIFIER -> false
+                NameRule.REFERENTIAL -> value in Keywords.keywordIdentifiers
+                NameRule.TYPE_NAME ->
+                    value in Keywords.keywordIdentifiers || value in Keywords.typeNameIdentifiers
+                NameRule.FUNCTION -> value in Keywords.functionIdentifiers
+            })
+
 @Suppress("TooManyFunctions", "LargeClass")
 private class Writer {
     private val out = StringBuilder()
@@ -368,10 +398,10 @@ private class Writer {
         access(function.access)
         if (function.fluent) write("fluent ")
         write("function ")
-        identifier(function.name)
+        identifier(function.name, NameRule.FUNCTION)
         write("(")
         commaSeparated(function.operands) {
-            identifier(it.name)
+            identifier(it.name, NameRule.REFERENTIAL)
             write(" ")
             typeSpecifier(it.type)
         }
@@ -407,17 +437,30 @@ private class Writer {
 
     // Names and types
 
-    private fun identifier(identifier: Identifier) {
+    /**
+     * Writes [identifier] where the grammar reads it by [rule]. The default, a plain `identifier`,
+     * takes no keyword unquoted, so it is never wrong, only sometimes quoted where it need not be.
+     */
+    private fun identifier(identifier: Identifier, rule: NameRule = NameRule.IDENTIFIER) {
         flush(identifier.locator)
-        write(identifier.written())
+        write(identifier.written(rule))
     }
 
-    private fun qualifiedIdentifier(name: QualifiedIdentifier) {
+    /** [name], with each qualifier an `identifier` and the last part read by [last]. */
+    private fun qualifiedIdentifier(
+        name: QualifiedIdentifier,
+        last: NameRule = NameRule.IDENTIFIER,
+        qualifiers: NameRule = NameRule.IDENTIFIER,
+    ) {
         name.parts.forEachIndexed { index, part ->
             if (index > 0) write(".")
-            identifier(part)
+            identifier(part, if (index == name.parts.lastIndex) last else qualifiers)
         }
     }
+
+    /** A `qualifiedIdentifierExpression`, every part of which is a `referentialIdentifier`. */
+    private fun identifierExpression(name: QualifiedIdentifier) =
+        qualifiedIdentifier(name, last = NameRule.REFERENTIAL, qualifiers = NameRule.REFERENTIAL)
 
     private fun terminologyReference(reference: TerminologyReference) {
         reference.libraryName?.let {
@@ -430,7 +473,7 @@ private class Writer {
     private fun typeSpecifier(type: TypeSpecifier) {
         flush(type.locator)
         when (type) {
-            is NamedTypeSpecifier -> qualifiedIdentifier(type.name)
+            is NamedTypeSpecifier -> qualifiedIdentifier(type.name, last = NameRule.TYPE_NAME)
             is ListTypeSpecifier -> {
                 write("List<")
                 typeSpecifier(type.elementType)
@@ -444,7 +487,7 @@ private class Writer {
             is TupleTypeSpecifier -> {
                 write("Tuple { ")
                 commaSeparated(type.elements) {
-                    identifier(it.name)
+                    identifier(it.name, NameRule.REFERENTIAL)
                     write(" ")
                     typeSpecifier(it.type)
                 }
@@ -634,10 +677,10 @@ private class Writer {
                 close(")", expression.locator)
             }
             is LiteralExpression -> literal(expression.literal)
-            is IdentifierExpression -> qualifiedIdentifier(expression.name)
+            is IdentifierExpression -> identifierExpression(expression.name)
             is ExternalConstantExpression -> {
                 write("%")
-                write(Identifier(expression.name).written())
+                write(Identifier(expression.name).written(NameRule.REFERENTIAL))
             }
             is OperatorBinaryExpression -> {
                 val level = precedence(expression.operator)
@@ -747,7 +790,10 @@ private class Writer {
                     expression(it, POSTFIX, Follow.operator(POSTFIX))
                     write(".")
                 }
-                identifier(expression.function)
+                identifier(
+                    expression.function,
+                    if (expression.target != null) NameRule.FUNCTION else NameRule.REFERENTIAL,
+                )
                 write("(")
                 commaSeparated(expression.arguments) { expression(it, LOWEST, Follow.NOTHING) }
                 close(")", expression.locator)
@@ -755,7 +801,7 @@ private class Writer {
             is PropertyAccessExpression -> {
                 expression(expression.target, POSTFIX, Follow.operator(POSTFIX))
                 write(".")
-                identifier(expression.property)
+                identifier(expression.property, NameRule.REFERENTIAL)
             }
             is IndexExpression -> {
                 expression(expression.target, POSTFIX, Follow.operator(POSTFIX))
@@ -952,7 +998,7 @@ private class Writer {
         }
         write("{ ")
         commaSeparated(elements) {
-            identifier(it.name)
+            identifier(it.name, NameRule.REFERENTIAL)
             write(": ")
             expression(it.expression, LOWEST, Follow.NOTHING)
         }
@@ -964,7 +1010,7 @@ private class Writer {
     private fun retrieve(retrieve: RetrieveExpression) {
         write("[")
         retrieve.context?.let {
-            qualifiedIdentifier(it)
+            identifierExpression(it)
             write(" -> ")
         }
         typeSpecifier(retrieve.typeSpecifier)
@@ -982,7 +1028,7 @@ private class Writer {
                 )
             }
             when (val terminology = restriction.terminology) {
-                is IdentifierExpression -> qualifiedIdentifier(terminology.name)
+                is IdentifierExpression -> identifierExpression(terminology.name)
                 else -> expression(terminology, LOWEST, Follow.NOTHING)
             }
         }
@@ -1058,7 +1104,7 @@ private class Writer {
             when (segment) {
                 is PropertySegment -> {
                     if (index > 0) write(".")
-                    identifier(segment.name)
+                    identifier(segment.name, NameRule.REFERENTIAL)
                 }
                 is IndexSegment -> {
                     write("[")
@@ -1075,7 +1121,7 @@ private class Writer {
             is RetrieveExpression -> retrieve(querySource)
             is ExpressionQuerySource ->
                 when (val expression = querySource.expression) {
-                    is IdentifierExpression -> qualifiedIdentifier(expression.name)
+                    is IdentifierExpression -> identifierExpression(expression.name)
                     else -> {
                         write("(")
                         expression(expression, LOWEST, Follow.NOTHING)
@@ -1270,12 +1316,14 @@ private class Writer {
         quantity.value + (quantity.unit?.let { " " + unitText(it) } ?: "")
 }
 
-/** How [this] is written: as it was in the source, or quoted if it cannot be written plain. */
-private fun Identifier.written(): String =
+/**
+ * How [this] is written where the grammar reads it by [rule]: as it was in the source, or quoted if
+ * it cannot be written plain there.
+ */
+private fun Identifier.written(rule: NameRule): String =
     when (style) {
         IdentifierStyle.PLAIN ->
-            if (plainIdentifier.matches(value) || value in specialIdentifiers) value
-            else quote('"', value)
+            if (value in specialIdentifiers || isPlainAt(value, rule)) value else quote('"', value)
         IdentifierStyle.QUOTED -> quote('"', value)
         IdentifierStyle.DELIMITED -> quote('`', value)
     }
