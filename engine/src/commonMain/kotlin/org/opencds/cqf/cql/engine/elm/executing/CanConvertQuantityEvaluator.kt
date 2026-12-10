@@ -32,8 +32,7 @@ object CanConvertQuantityEvaluator {
 
         if (argument is Quantity && unit is String) {
             // The quantity can be converted if ConvertQuantity can convert it. Without a UCUM
-            // service,
-            // ConvertQuantity returns null, so the result is false.
+            // service, ConvertQuantity returns null, so the result is false.
             return (ConvertQuantityEvaluator.convertQuantity(argument, unit, ucumService) != null)
                 .toCqlBoolean()
         }
