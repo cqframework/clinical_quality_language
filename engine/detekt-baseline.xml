@@ -36,7 +36,6 @@
     <ID>CyclomaticComplexMethod:LowBoundaryEvaluator.kt$LowBoundaryEvaluator$@JvmStatic fun lowBoundary(input: Value?, precision: Value?): Value?</ID>
     <ID>CyclomaticComplexMethod:MeetsEvaluator.kt$MeetsEvaluator$fun meetsOperation( left: Value?, right: Value?, precision: kotlin.String?, state: State?, ): Boolean?</ID>
     <ID>CyclomaticComplexMethod:PredecessorEvaluator.kt$PredecessorEvaluator$@JvmStatic fun predecessor(value: Value?): Value?</ID>
-    <ID>CyclomaticComplexMethod:ProperContainsEvaluator.kt$ProperContainsEvaluator$fun properContains(left: Value?, right: Value?, state: State?): Boolean?</ID>
     <ID>CyclomaticComplexMethod:PropertyEvaluator.kt$PropertyEvaluator$private fun resolveProperty(target: Value?, property: kotlin.String): Value?</ID>
     <ID>CyclomaticComplexMethod:Quantity.kt$Quantity.Companion$fun unitsEqual(leftUnit: kotlin.String?, rightUnit: kotlin.String?): kotlin.Boolean</ID>
     <ID>CyclomaticComplexMethod:Quantity.kt$Quantity.Companion$fun unitsEquivalent(leftUnit: kotlin.String?, rightUnit: kotlin.String?): kotlin.Boolean</ID>
@@ -108,7 +107,6 @@
     <ID>LongMethod:DateTimeTest.kt$DateTimeTest$@Test fun dateStringsTest()</ID>
     <ID>LongMethod:DateTimeTest.kt$DateTimeTest$@Test fun offsetPrecisionsTest()</ID>
     <ID>LongMethod:DifferenceBetweenEvaluator.kt$DifferenceBetweenEvaluator$@JvmStatic fun difference(left: Value?, right: Value?, precision: Precision): Value?</ID>
-    <ID>LongMethod:DivideEvaluator.kt$DivideEvaluator$@JvmStatic fun divide(left: Value?, right: Value?, state: State?): Value?</ID>
     <ID>LongMethod:DurationBetweenEvaluator.kt$DurationBetweenEvaluator$@JvmStatic fun duration(left: Value?, right: Value?, precision: Precision?): Value?</ID>
     <ID>LongMethod:ExceptEvaluator.kt$ExceptEvaluator$@JvmStatic fun except(left: Value?, right: Value?, state: State?): Value?</ID>
     <ID>LongMethod:FunctionRefEvaluator.kt$FunctionRefEvaluator$fun isCompatible(value: Value?, type: TypeSpecifier, state: State?): Boolean?</ID>
@@ -122,14 +120,12 @@
     <ID>LongMethod:ListOperatorsTest.kt$ListOperatorsTest$@Test fun all_interval_operators()</ID>
     <ID>LongMethod:ListOperatorsTest.kt$ListOperatorsTest$@Test fun union_operator()</ID>
     <ID>LongMethod:LowBoundaryEvaluator.kt$LowBoundaryEvaluator$@JvmStatic fun lowBoundary(input: Value?, precision: Value?): Value?</ID>
-    <ID>LongMethod:PredecessorEvaluator.kt$PredecessorEvaluator$@JvmStatic fun predecessor(value: Value?): Value?</ID>
     <ID>LongMethod:ProfilingTest.kt$ProfilingTest$@Test fun profilingSmoke()</ID>
     <ID>LongMethod:PropertyEvaluator.kt$PropertyEvaluator$private fun resolveProperty(target: Value?, property: kotlin.String): Value?</ID>
     <ID>LongMethod:QueryEvaluator.kt$QueryEvaluator$fun internalEvaluate( elm: Query, state: State?, visitor: ElmLibraryVisitor&lt;Value?, State?>, ): Value?</ID>
     <ID>LongMethod:QueryEvaluatorTest.kt$QueryEvaluatorTest$@Test fun sortResultTest()</ID>
     <ID>LongMethod:RetrieveEvaluator.kt$RetrieveEvaluator$fun internalEvaluate( elm: Retrieve?, state: State?, visitor: ElmLibraryVisitor&lt;Value?, State?>, ): List?</ID>
     <ID>LongMethod:SameAsEvaluator.kt$SameAsEvaluator$@JvmStatic fun sameAs(left: Value?, right: Value?, precision: kotlin.String?, state: State?): Boolean?</ID>
-    <ID>LongMethod:SuccessorEvaluator.kt$SuccessorEvaluator$@JvmStatic fun successor(value: Value?): Value?</ID>
     <ID>LongMethod:TemporalHelper.kt$TemporalHelper$fun truncateValueToTargetPrecision( value: kotlin.Long, precision: Precision, targetPrecision: Precision?, ): kotlin.Long</ID>
     <ID>LongParameterList:DateTimeEvaluator.kt$DateTimeEvaluator$( year: Value?, month: Value?, day: Value?, hour: Value?, minute: Value?, second: Value?, milliSecond: Value?, timeZoneOffset: Value?, )</ID>
     <ID>LongParameterList:MessageEvaluator.kt$MessageEvaluator$( state: State?, sourceLocator: SourceLocator?, source: Value?, condition: Boolean?, code: String?, severity: String?, message: String?, )</ID>
@@ -139,7 +135,6 @@
     <ID>LongParameterList:TimeJs.kt$( year: Int, month: Int, dayOfMonth: Int, hour: Int, minute: Int, second: Int, )</ID>
     <ID>LongParameterList:TimeJvm.kt$( year: Int, month: Int, dayOfMonth: Int, hour: Int, minute: Int, second: Int, )</ID>
     <ID>LoopWithTooManyJumpStatements:DistinctEvaluator.kt$DistinctEvaluator$for</ID>
-    <ID>LoopWithTooManyJumpStatements:ProperContainsEvaluator.kt$ProperContainsEvaluator$for</ID>
     <ID>LoopWithTooManyJumpStatements:QueryEvaluator.kt$QueryEvaluator$while</ID>
     <ID>MagicNumber:BaseTemporal.kt$BaseTemporal.Companion$99</ID>
     <ID>MagicNumber:Date.kt$Date$4</ID>
@@ -300,7 +295,6 @@
     <ID>MaxLineLength:ToCharsEvaluator.kt$ToCharsEvaluator$/* ToChars(argument String) List&lt;String> The ToChars operator takes a string and returns a list with one string for each character in the input, in the order in which they appear in the string. If the argument is null, the result is null. */</ID>
     <ID>MaxLineLength:ToConceptEvaluator.kt$ToConceptEvaluator$/* ToConcept(argument Code) Concept The ToConcept operator converts a value of type Code to a Concept value with the given Code as its primary and only Code. If the Code has a display value, the resulting Concept will have the same display value. If the argument is null, the result is null. */</ID>
     <ID>MaxLineLength:ToDecimalEvaluator.kt$ToDecimalEvaluator$/* ToDecimal(argument String) Decimal The ToDecimal operator converts the value of its argument to a Decimal value. The operator accepts strings using the following format: (+|-)?#0(.0#)? Meaning an optional polarity indicator, followed by any number of digits (including none), followed by at least one digit, followed optionally by a decimal point, at least one digit, and any number of additional digits (including none). Note that the decimal value returned by this operator must be limited in precision and scale to the maximum precision and scale representable for Decimal values within CQL. If the input string is not formatted correctly, or cannot be interpreted as a valid Decimal value, the result is null. If the argument is null, the result is null. */</ID>
-    <ID>MaxLineLength:ToIntegerEvaluator.kt$ToIntegerEvaluator$/* ToInteger(argument String) Integer The ToInteger operator converts the value of its argument to an Integer value. The operator accepts strings using the following format: (+|-)?#0 Meaning an optional polarity indicator, followed by any number of digits (including none), followed by at least one digit. Note that the integer value returned by this operator must be a valid value in the range representable for Integer values in CQL. If the input string is not formatted correctly, or cannot be interpreted as a valid Integer value, the result is null. If the argument is null, the result is null. */</ID>
     <ID>MaxLineLength:ToLongEvaluator.kt$ToLongEvaluator$/* ToLong(argument String) Long The ToLong operator converts the value of its argument to an Long value. The operator accepts strings using the following format: (+|-)?#0 Meaning an optional polarity indicator, followed by any number of digits (including none), followed by at least one digit. Note that the integer value returned by this operator must be a valid value in the range representable for Long values in CQL. If the input string is not formatted correctly, or cannot be interpreted as a valid long value, the result is null. If the argument is null, the result is null. */</ID>
     <ID>MaxLineLength:ToQuantityEvaluator.kt$ToQuantityEvaluator$"Cannot cast a value of type ${operand.typeAsString} as Quantity - use String, Integer, Decimal, or Ratio values."</ID>
     <ID>MaxLineLength:ToQuantityEvaluator.kt$ToQuantityEvaluator$/* ToQuantity(argument Decimal) Quantity ToQuantity(argument Integer) Quantity ToQuantity(argument Ratio) Quantity ToQuantity(argument String) Quantity Description: The ToQuantity operator converts the value of its argument to a Quantity value. For the String overload, the operator accepts strings using the following format: (+|-)?#0(.0#)?('&lt;unit>')? Meaning an optional polarity indicator, followed by any number of digits (including none) followed by at least one digit, optionally followed by a decimal point, at least one digit, and any number of additional digits, all optionally followed by a unit designator as a string literal specifying a valid, case-sensitive UCUM unit of measure. Spaces are allowed between the quantity value and the unit designator. Note that the decimal value of the quantity returned by this operator must be a valid value in the range representable for Decimal values in CQL. If the input string is not formatted correctly, or cannot be interpreted as a valid Quantity value, the result is null. For the Integer and Decimal overloads, the operator returns a quantity with the value of the argument and a unit of '1' (the default unit). For the Ratio overload, the operator is equivalent to dividing the numerator of the ratio by the denominator. If the argument is null, the result is null. The following examples illustrate the behavior of the ToQuantity operator: define DecimalOverload: ToQuantity(0.1) // 0.1 '1' define IntegerOverload: ToQuantity(13) // 13 '1' define StringOverload: ToQuantity('-0.1 \'mg\'') // -0.1 'mg' define IsNull: ToQuantity('444 \'cm') */</ID>
@@ -324,12 +318,9 @@
     <ID>NestedBlockDepth:IsEvaluator.kt$IsEvaluator$fun `is`(value: Value?, type: TypeSpecifier, state: State?): kotlin.Boolean?</ID>
     <ID>NestedBlockDepth:ModeEvaluator.kt$ModeEvaluator$@JvmStatic fun mode(source: Value?, state: State?): Value?</ID>
     <ID>NestedBlockDepth:NodeMatcher.kt$NodeMatcher$override fun matchesSafely(node: Profile.Node): Boolean</ID>
-    <ID>NestedBlockDepth:ProperContainsEvaluator.kt$ProperContainsEvaluator$fun properContains(left: Value?, right: Value?, state: State?): Boolean?</ID>
     <ID>NestedBlockDepth:RetrieveEvaluator.kt$RetrieveEvaluator$fun internalEvaluate( elm: Retrieve?, state: State?, visitor: ElmLibraryVisitor&lt;Value?, State?>, ): List?</ID>
     <ID>NestedBlockDepth:State.kt$State$fun resolveIdentifierRef(name: String): Value?</ID>
     <ID>NestedBlockDepth:ToDecimalEvaluator.kt$ToDecimalEvaluator$@JvmStatic fun toDecimal(operand: Value?): Value?</ID>
-    <ID>NestedBlockDepth:ToIntegerEvaluator.kt$ToIntegerEvaluator$@JvmStatic fun toInteger(operand: Value?): Integer?</ID>
-    <ID>NestedBlockDepth:ToLongEvaluator.kt$ToLongEvaluator$@JvmStatic fun toLong(operand: Value?): Long?</ID>
     <ID>ObjectPropertyNaming:CqlEngineMultipleLibrariesTest.kt$CqlEngineMultipleLibrariesTest.Companion$private val _1900_01_01 = DateTime("1900-01-01", ZoneOffset.UTC)</ID>
     <ID>ObjectPropertyNaming:CqlEngineMultipleLibrariesTest.kt$CqlEngineMultipleLibrariesTest.Companion$private val _1900_01_01_TO_1901_01_01 = Interval(_1900_01_01, true, _1901_01_01, false)</ID>
     <ID>ObjectPropertyNaming:CqlEngineMultipleLibrariesTest.kt$CqlEngineMultipleLibrariesTest.Companion$private val _1901_01_01 = DateTime("1901-01-01", ZoneOffset.UTC)</ID>
@@ -357,7 +348,6 @@
     <ID>ReturnCount:CeilingEvaluator.kt$CeilingEvaluator$@JvmStatic fun ceiling(operand: Value?): Integer?</ID>
     <ID>ReturnCount:CoalesceEvaluator.kt$CoalesceEvaluator$fun coalesce(operands: kotlin.collections.List&lt;Value?>): Value?</ID>
     <ID>ReturnCount:CollapseEvaluator.kt$CollapseEvaluator$private fun getIntervalWithPerApplied( interval: Interval, per: Quantity, state: State?, ): Interval</ID>
-    <ID>ReturnCount:CombineEvaluator.kt$CombineEvaluator$@JvmStatic fun combine(source: Value?, separator: Value?): String?</ID>
     <ID>ReturnCount:ContainsEvaluator.kt$ContainsEvaluator$@JvmStatic fun internalEvaluate( left: Value?, right: Value?, expression: Expression?, precision: kotlin.String?, state: State?, ): Boolean?</ID>
     <ID>ReturnCount:ConvertQuantityEvaluator.kt$ConvertQuantityEvaluator$@JvmStatic fun convertQuantity(argument: Value?, unit: Value?, ucumService: UcumService?): Quantity?</ID>
     <ID>ReturnCount:ConvertsToBooleanEvaluator.kt$ConvertsToBooleanEvaluator$@JvmStatic fun convertsToBoolean(argument: Value?): Boolean?</ID>
@@ -446,7 +436,6 @@
     <ID>ReturnCount:ProperIncludedInEvaluator.kt$ProperIncludedInEvaluator$@JvmStatic fun properlyIncludedIn( left: Value?, right: Value?, precision: kotlin.String?, state: State?, ): Boolean?</ID>
     <ID>ReturnCount:ProperIncludesEvaluator.kt$ProperIncludesEvaluator$@JvmStatic fun properlyIncludes( left: Value?, right: Value?, precision: kotlin.String?, state: State?, ): Boolean?</ID>
     <ID>ReturnCount:ProperIncludesEvaluator.kt$ProperIncludesEvaluator$fun intervalProperlyIncludes( left: Interval?, right: Interval?, precision: String?, state: State?, ): Boolean?</ID>
-    <ID>ReturnCount:ProperIncludesEvaluator.kt$ProperIncludesEvaluator$fun listProperlyIncludes( left: List?, right: org.opencds.cqf.cql.engine.runtime.List?, state: State?, ): Boolean?</ID>
     <ID>ReturnCount:Quantity.kt$Quantity.Companion$fun unitsEqual(leftUnit: kotlin.String?, rightUnit: kotlin.String?): kotlin.Boolean</ID>
     <ID>ReturnCount:Quantity.kt$Quantity.Companion$fun unitsEquivalent(leftUnit: kotlin.String?, rightUnit: kotlin.String?): kotlin.Boolean</ID>
     <ID>ReturnCount:RoundEvaluator.kt$RoundEvaluator$@JvmStatic fun round(operand: Value?, precision: Value?): Decimal?</ID>
@@ -505,8 +494,6 @@
     <ID>SwallowedException:ToTimeEvaluator.kt$ToTimeEvaluator$dtpe: Exception</ID>
     <ID>ThrowsCount:InstanceEvaluator.kt$InstanceEvaluator$fun withValue(target: Value?, path: kotlin.String, value: Value?): Value?</ID>
     <ID>ThrowsCount:LiteralEvaluator.kt$LiteralEvaluator$@JvmStatic fun internalEvaluate(valueT: QName?, value: kotlin.String?, state: State?): Value?</ID>
-    <ID>ThrowsCount:PredecessorEvaluator.kt$PredecessorEvaluator$@JvmStatic fun predecessor(value: Value?): Value?</ID>
-    <ID>ThrowsCount:SuccessorEvaluator.kt$SuccessorEvaluator$@JvmStatic fun successor(value: Value?): Value?</ID>
     <ID>ThrowsCount:TimeJs.kt$ChronoUnitJs$fun between(start: TemporalJs, end: TemporalJs): Long</ID>
     <ID>TooGenericExceptionCaught:ConvertEvaluator.kt$ConvertEvaluator$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ConvertQuantityEvaluator.kt$ConvertQuantityEvaluator$e: Exception</ID>

@@ -1,14 +1,6 @@
 package org.opencds.cqf.cql.engine.fhir.converter
 
-import java.math.BigDecimal
-import java.util.*
-import org.hl7.fhir.instance.model.api.IBase
-import org.hl7.fhir.instance.model.api.IBaseCoding
-import org.hl7.fhir.instance.model.api.IBaseDatatype
-import org.hl7.fhir.instance.model.api.IBaseOperationOutcome
-import org.hl7.fhir.instance.model.api.ICompositeType
-import org.hl7.fhir.instance.model.api.IIdType
-import org.hl7.fhir.instance.model.api.IPrimitiveType
+import org.cqframework.cql.shared.BigDecimal
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
@@ -25,6 +17,14 @@ import org.opencds.cqf.cql.engine.runtime.String
 import org.opencds.cqf.cql.engine.runtime.Time
 import org.opencds.cqf.cql.engine.runtime.Tuple
 import org.opencds.cqf.cql.engine.runtime.Value
+import org.opencds.cqf.cql.engine.util.Date
+import org.opencds.cqf.fhir.instance.model.api.IBase
+import org.opencds.cqf.fhir.instance.model.api.IBaseCoding
+import org.opencds.cqf.fhir.instance.model.api.IBaseDatatype
+import org.opencds.cqf.fhir.instance.model.api.IBaseOperationOutcome
+import org.opencds.cqf.fhir.instance.model.api.ICompositeType
+import org.opencds.cqf.fhir.instance.model.api.IIdType
+import org.opencds.cqf.fhir.instance.model.api.IPrimitiveType
 
 /**
  * Provides functions for converting from CQL-to-FHIR and vice versa. The return types on the

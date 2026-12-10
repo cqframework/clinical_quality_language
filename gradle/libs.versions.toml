@@ -1,4 +1,6 @@
 [versions]
+cqf-fhir-api = "0.1.0"
+
 hapi = "9.0.0"
 xpp3 = "1.1.6"
 jackson2 = "2.21.8"
@@ -64,6 +66,8 @@ vanniktech-publish = "0.36.0"
 task-tree = "4.0.1"
 
 [libraries]
+cqf-fhir-api = { module = "org.cqframework:cqf-fhir-api", version.ref = "cqf-fhir-api" }
+
 hapi-fhir-bom = { module = "ca.uhn.hapi.fhir:hapi-fhir-bom", version.ref = "hapi" }
 hapi-fhir-base = { module = "ca.uhn.hapi.fhir:hapi-fhir-base" }
 hapi-fhir-client = { module = "ca.uhn.hapi.fhir:hapi-fhir-client" }

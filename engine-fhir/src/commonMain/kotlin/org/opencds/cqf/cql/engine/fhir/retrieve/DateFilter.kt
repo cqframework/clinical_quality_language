@@ -1,5 +1,6 @@
 package org.opencds.cqf.cql.engine.fhir.retrieve
 
+import kotlin.jvm.JvmField
 import org.opencds.cqf.cql.engine.runtime.Interval
 
 class DateFilter(
