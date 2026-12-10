@@ -1,5 +1,8 @@
 package org.hl7.cql.ast
 
+import org.antlr.v4.kotlinruntime.CharStreams
+import org.cqframework.cql.gen.cqlLexer
+
 /**
  * Writes an AST as CQL. Parsing the result gives the same tree, apart from source positions: what
  * the AST keeps of how the source was written (identifier quoting, parentheses, comments, `asc` or
@@ -10,7 +13,14 @@ package org.hl7.cql.ast
  * `duration in`), `aggregate` (without `all`), a calendar unit without quotes, and the optional
  * `from` of a query only when it has several sources.
  *
- * Parentheses are added only where the tree needs them, so a tree built in code prints correctly.
+ * A tree built in code prints too, and parsing the result gives the same tree apart from
+ * parentheses and identifier quoting: the Printer adds parentheses only where the tree needs them,
+ * and quotes a name that would otherwise be read as a keyword where it is. Two kinds of tree have
+ * no spelling of their own and read back as the tree CQL spells the same way:
+ * - `-` applied to a number reads back as the negative number, as the Builder reads `-5`.
+ * - An [IdentifierExpression] of several parts, outside a query source or retrieve, reads back as
+ *   property accesses: `A.b` is a [PropertyAccessExpression] wherever an expression can be.
+ *
  * Comments are written in order, each before the code that followed it, so that they stay with
  * their declaration (see [Declaration.comments]).
  */
@@ -29,14 +39,43 @@ private constructor(
     val operator: Int?,
     /** The clause of the enclosing query that follows, if one does, which a query might take. */
     val clause: QueryClause?,
+    /**
+     * The token that follows, where an expression ending with a type or an open-ended form could
+     * take it as its own: `.` or `per`.
+     */
+    val keyword: String? = null,
+    /**
+     * Whether an `as` comes later outside brackets, before anything that ends the expression. A
+     * `cast` here could take it as its own `as`, reading all that comes before it as its operand.
+     */
+    private val asAhead: Lazy<Boolean> = NO_AS,
 ) {
+    val hasAsAhead: Boolean
+        get() = asAhead.value
+
     companion object {
+        private val NO_AS = lazyOf(false)
+
         /** A closing delimiter, a keyword no expression can continue with, or the end. */
         val NOTHING = Follow(operator = null, clause = null)
 
-        fun operator(precedence: Int) = Follow(operator = precedence, clause = null)
+        /**
+         * An operator of [precedence], then whatever [then] says: an `as` comes later if [then]
+         * says so, or [follow] does.
+         */
+        fun operator(precedence: Int, follow: Follow, then: () -> Boolean) =
+            Follow(
+                operator = precedence,
+                clause = null,
+                asAhead = lazy { follow.hasAsAhead || then() },
+            )
+
+        fun operator(precedence: Int, keyword: String? = null) =
+            Follow(operator = precedence, clause = null, keyword = keyword)
 
         fun clause(clause: QueryClause) = Follow(operator = null, clause = clause)
+
+        fun keyword(keyword: String) = Follow(operator = null, clause = null, keyword = keyword)
     }
 }
 
@@ -182,6 +221,36 @@ private class Writer {
         block()
         indent--
     }
+/**
+ * The grammar rules an identifier is read by, which differ in the keywords they take unquoted. A
+ * keyword is lexed as itself, so a plain `identifier` takes none; the others take the keywords of
+ * their rule in `cql.g4`.
+ */
+private enum class NameRule {
+    /** `identifier`: names of declarations, aliases and qualifiers. */
+    IDENTIFIER,
+    /** `referentialIdentifier`: references, properties and tuple elements. */
+    REFERENTIAL,
+    /** `referentialOrTypeNameIdentifier`: the last part of a named type. */
+    TYPE_NAME,
+    /**
+     * `identifierOrFunctionIdentifier`: a function's name where it is defined or called with `.`.
+     */
+    FUNCTION,
+}
+
+/** Whether [value] can be written without quotes where the grammar reads it by [rule]. */
+private fun isPlainAt(value: String, rule: NameRule): Boolean =
+    plainIdentifier.matches(value) &&
+        (value !in Keywords.all ||
+            when (rule) {
+                NameRule.IDENTIFIER -> false
+                NameRule.REFERENTIAL -> value in Keywords.keywordIdentifiers
+                NameRule.TYPE_NAME ->
+                    value in Keywords.keywordIdentifiers || value in Keywords.typeNameIdentifiers
+                NameRule.FUNCTION -> value in Keywords.functionIdentifiers
+            })
+
 
     private fun comment(comment: Comment) {
         if (!atLineStart && out.lastOrNull()?.let { it == ' ' || it == '(' } == false) write(" ")
@@ -501,6 +570,10 @@ private class Writer {
         }
     }
 
+    /** A `qualifiedIdentifierExpression`, every part of which is a `referentialIdentifier`. */
+    private fun identifierExpression(name: QualifiedIdentifier) =
+        qualifiedIdentifier(name, last = NameRule.REFERENTIAL, qualifiers = NameRule.REFERENTIAL)
+
     // Expressions
 
     /**
@@ -532,9 +605,28 @@ private class Writer {
             (follow.operator != null &&
                 absorbsFrom(expression)?.let { follow.operator >= it } == true) ||
                 (expression is QueryExpression &&
-                    follow.clause?.let { takes(expression, it) } == true)
+                    follow.clause?.let { takes(expression, it) } == true) ||
+                takesKeyword(expression, follow.keyword) ||
+                (expression is CastExpression && follow.hasAsAhead)
         return misplaced || absorbed
     }
+
+    /**
+     * Whether [expression] would take a following [keyword] as its own: a conversion to a named
+     * type takes a `.` into the type's name, and an `expand` or `collapse` without a `per` takes
+     * one.
+     */
+    private fun takesKeyword(expression: Expression, keyword: String?): Boolean =
+        when (keyword) {
+            "." ->
+                expression is ConversionExpression &&
+                    expression.destinationType is NamedTypeSpecifier
+            "per" ->
+                expression is ExpandCollapseExpression &&
+                    expression.perPrecision == null &&
+                    expression.perExpression == null
+            else -> false
+        }
 
     /** Whether [expression] is written starting with one of its operands, rather than a token. */
     private fun startsWithOperand(expression: Expression): Boolean =
@@ -684,7 +776,11 @@ private class Writer {
             }
             is OperatorBinaryExpression -> {
                 val level = precedence(expression.operator)
-                expression(expression.left, level, Follow.operator(level))
+                expression(
+                    expression.left,
+                    level,
+                    Follow.operator(level, follow) { hasUnbracketedAs(expression.right) },
+                )
                 write(" ${operatorTexts.getValue(expression.operator)} ")
                 expression(expression.right, level + 1, follow)
             }
@@ -694,20 +790,36 @@ private class Writer {
                 expression(expression.operand, EXISTS, follow)
             }
             is MembershipExpression -> {
-                expression(expression.left, MEMBERSHIP, Follow.operator(MEMBERSHIP))
+                expression(
+                    expression.left,
+                    MEMBERSHIP,
+                    Follow.operator(MEMBERSHIP, follow) { hasUnbracketedAs(expression.right) },
+                )
                 write(if (expression.operator == MembershipOperator.IN) " in " else " contains ")
                 expression.precision?.let { write("$it of ") }
                 expression(expression.right, MEMBERSHIP + 1, follow)
             }
             is IntervalRelationExpression -> {
-                expression(expression.left, TIMING, Follow.operator(TIMING))
+                expression(
+                    expression.left,
+                    TIMING,
+                    Follow.operator(TIMING, follow) {
+                        timingHasAs(expression.phrase) || hasUnbracketedAs(expression.right)
+                    },
+                )
                 write(" ")
                 intervalPhrase(expression.phrase)
                 write(" ")
                 expression(expression.right, TIMING + 1, follow)
             }
             is BetweenExpression -> {
-                expression(expression.input, BETWEEN, Follow.operator(BETWEEN))
+                expression(
+                    expression.input,
+                    BETWEEN,
+                    Follow.operator(BETWEEN, follow) {
+                        hasUnbracketedAs(expression.lower) || hasUnbracketedAs(expression.upper)
+                    },
+                )
                 write(if (expression.properly) " properly between " else " between ")
                 expression(expression.lower, TERM, Follow.operator(AND))
                 write(" and ")
@@ -766,16 +878,20 @@ private class Writer {
                 expression.destinationType?.let { typeSpecifier(it) }
                 expression.destinationUnit?.let { write(unitText(it)) }
             }
-            is IsExpression -> typeTest(expression.operand, "is", expression.type)
-            is AsExpression -> typeTest(expression.operand, "as", expression.type)
+            is IsExpression -> typeTest(expression.operand, "is", expression.type, follow)
+            is AsExpression -> typeTest(expression.operand, "as", expression.type, follow)
             is CastExpression -> {
                 write("cast ")
-                expression(expression.operand, LOWEST, Follow.operator(TYPE_TEST))
+                castOperand(expression.operand)
                 write(" as ")
                 typeSpecifier(expression.type)
             }
             is BooleanTestExpression -> {
-                expression(expression.operand, TYPE_TEST, Follow.operator(BOOLEAN_TEST))
+                expression(
+                    expression.operand,
+                    TYPE_TEST,
+                    Follow.operator(BOOLEAN_TEST, follow) { false },
+                )
                 write(if (expression.negated) " is not " else " is ")
                 write(
                     when (expression.booleanTestKind) {
@@ -787,7 +903,7 @@ private class Writer {
             }
             is FunctionCallExpression -> {
                 expression.target?.let {
-                    expression(it, POSTFIX, Follow.operator(POSTFIX))
+                    expression(it, POSTFIX, Follow.operator(POSTFIX, "."))
                     write(".")
                 }
                 identifier(
@@ -799,7 +915,7 @@ private class Writer {
                 close(")", expression.locator)
             }
             is PropertyAccessExpression -> {
-                expression(expression.target, POSTFIX, Follow.operator(POSTFIX))
+                expression(expression.target, POSTFIX, Follow.operator(POSTFIX, "."))
                 write(".")
                 identifier(expression.property, NameRule.REFERENTIAL)
             }
@@ -829,7 +945,7 @@ private class Writer {
             }
             is ExpandCollapseExpression -> expandCollapse(expression, follow)
             is RetrieveExpression -> retrieve(expression)
-            is QueryExpression -> query(expression)
+            is QueryExpression -> query(expression, follow)
             is UnsupportedExpression ->
                 throw IllegalArgumentException("Cannot print unsupported ${expression.description}")
         }
@@ -859,8 +975,48 @@ private class Writer {
         expression(operand, TERM_PREFIX, follow)
     }
 
-    private fun typeTest(operand: Expression, keyword: String, type: TypeSpecifier) {
-        expression(operand, TYPE_TEST, Follow.operator(TYPE_TEST))
+    /**
+     * The operand of a `cast`, in parentheses if it has an `as` of its own outside brackets: the
+     * text would then be ambiguous, since the `cast` could end at either `as`.
+     */
+    private fun castOperand(operand: Expression) {
+        if (hasUnbracketedAs(operand)) {
+            flush(operand.locator)
+            write("(")
+            expression(operand, LOWEST, Follow.NOTHING)
+            write(")")
+        } else {
+            expression(operand, LOWEST, Follow.operator(TYPE_TEST, Follow.NOTHING) { true })
+        }
+    }
+
+    /** Whether [phrase] is written with an `as`, as `same as` is. */
+    private fun timingHasAs(phrase: IntervalOperatorPhrase): Boolean =
+        phrase is ConcurrentIntervalPhrase && phrase.qualifier == ConcurrentQualifier.AS
+
+    private fun hasUnbracketedAs(expression: Expression): Boolean {
+        var depth = 0
+        for (token in cqlLexer(CharStreams.fromString(Printer.print(expression))).allTokens) {
+            when (token.text) {
+                "(",
+                "[",
+                "{" -> depth++
+                ")",
+                "]",
+                "}" -> depth--
+                "as" -> if (depth == 0) return true
+            }
+        }
+        return false
+    }
+
+    private fun typeTest(
+        operand: Expression,
+        keyword: String,
+        type: TypeSpecifier,
+        follow: Follow,
+    ) {
+        expression(operand, TYPE_TEST, Follow.operator(TYPE_TEST, follow) { keyword == "as" })
         write(" $keyword ")
         typeSpecifier(type)
     }
@@ -896,7 +1052,7 @@ private class Writer {
             }
         )
         val per = expression.perPrecision != null || expression.perExpression != null
-        expression(expression.operand, LOWEST, if (per) Follow.NOTHING else follow)
+        expression(expression.operand, LOWEST, if (per) Follow.keyword("per") else follow)
         expression.perPrecision?.let { write(" per $it") }
         expression.perExpression?.let {
             write(" per ")
@@ -1035,16 +1191,15 @@ private class Writer {
         close("]", retrieve.locator)
     }
 
-    private fun query(query: QueryExpression) {
+    /** [query], whose last clause is followed by what [follow] says follows the query. */
+    private fun query(query: QueryExpression, follow: Follow) {
         if (query.sources.size > 1) write("from ")
         commaSeparated(query.sources) { aliasedSource(it) }
         val clauses = clauses(query)
         indented {
             clauses.forEachIndexed { index, (_, write) ->
                 newline()
-                write(
-                    clauses.getOrNull(index + 1)?.let { Follow.clause(it.first) } ?: Follow.NOTHING
-                )
+                write(clauses.getOrNull(index + 1)?.let { Follow.clause(it.first) } ?: follow)
             }
         }
     }
