@@ -71,6 +71,16 @@ constructor(
         // and profiling.
         var variables = ArrayDeque<Variable>(4)
 
+        /** The value of [contextName] when this activation frame was pushed. */
+        var contextValue: String? = null
+
+        /**
+         * The context of this activation frame, for traces and backtraces. [contextValues] serves
+         * frames that were not pushed by [State.pushActivationFrame], which records [contextValue].
+         */
+        internal fun context(contextValues: Map<String, String?>): Pair<String, String?> =
+            contextName!! to (contextValue ?: contextValues[contextName])
+
         /** The time at which the evaluation to which this activation frame belongs ended. */
         var endTime: Long = 0
 
@@ -117,7 +127,15 @@ constructor(
 
     val cache: Cache = Cache()
 
-    private class ContextEntry(val name: String, val value: String?)
+    private class ContextEntry(val name: String, val value: String?) {
+        /** The cached expression results of the enclosing context, restored on exit. */
+        var savedExpressions: Map<VersionedIdentifier?, MutableMap<String?, ExpressionResult?>?>? =
+            null
+
+        /** The value of this context in [contextValues] before it was entered, if it had one. */
+        var savedContextValue: String? = null
+        var hadSavedContextValue: Boolean = false
+    }
 
     private val contextEntries = ArrayDeque<ContextEntry>()
 
@@ -500,6 +518,9 @@ constructor(
     ) {
         val newActivationFrame =
             ActivationFrame(element, this.getCurrentLibrary()?.identifier, contextName, startTime)
+        // A definition's frame is pushed before it enters its context, so take the value it will
+        // inherit there rather than the current one
+        newActivationFrame.contextValue = contextName?.let { inheritedContextValue(it) }
         if (isTracingEnabled && this.stack.isNotEmpty()) {
             currentTraceParent.innerActivationFrames.add(newActivationFrame)
         }
@@ -564,6 +585,10 @@ constructor(
 
     @Deprecated("use enter/exit context instead")
     fun setContextValue(context: String, contextValue: String?) {
+        updateContextValue(context, contextValue)
+    }
+
+    private fun updateContextValue(context: String, contextValue: String?) {
         val containsKey = contextValues.containsKey(context)
         val valueFromContextValues = contextValues[context]
         val valuesAreEqual = contextValue == valueFromContextValues
@@ -578,24 +603,58 @@ constructor(
         cache.expressions.clear()
     }
 
+    /**
+     * Enters [context] with [value], which takes precedence over any enclosing entry for the same
+     * context until the matching [exitContext].
+     *
+     * A null [value] means the context has no value of its own (such as Unfiltered): it is not
+     * recorded in [contextValues] and does not invalidate cached expression results.
+     *
+     * When this changes the value of a context entered further out (a related-context retrieve, for
+     * example), the cached expression results of the enclosing context are set aside and restored,
+     * along with its value in [contextValues], by the matching [exitContext].
+     */
     fun enterContext(context: String?, value: String?): Boolean {
-        if (context != null) {
-            setContextValue(context, value)
-            contextEntries.addFirst(ContextEntry(context, value))
-
-            return true
+        if (context == null) {
+            return false
         }
 
-        return false
+        val entry = ContextEntry(context, value)
+        if (value != null) {
+            val hadValue = contextValues.containsKey(context)
+            val previousValue = contextValues[context]
+            if (contextEntries.isNotEmpty() && (!hadValue || previousValue != value)) {
+                entry.hadSavedContextValue = hadValue
+                entry.savedContextValue = previousValue
+                entry.savedExpressions = LinkedHashMap(cache.expressions)
+            }
+            updateContextValue(context, value)
+        }
+        contextEntries.addFirst(entry)
+
+        return true
     }
 
-    fun enterContext(value: String): Boolean {
-        return enterContext(value, inheritedContextValue(value))
-    }
+    /**
+     * Enters [context] with the value it has in the enclosing contexts, or failing that the value
+     * set with [setContextValue].
+     */
+    fun enterContext(context: String?): Boolean =
+        enterContext(context, context?.let { inheritedContextValue(it) })
 
     fun exitContext(isEnteredContext: Boolean) {
         if (isEnteredContext) {
-            contextEntries.removeFirst()
+            val entry = contextEntries.removeFirst()
+            val savedExpressions = entry.savedExpressions
+            if (savedExpressions != null) {
+                if (entry.hadSavedContextValue) {
+                    contextValues[entry.name] = entry.savedContextValue
+                } else {
+                    contextValues.remove(entry.name)
+                }
+                cache.expressions.clear()
+                cache.expressions.putAll(savedExpressions)
+            }
         }
     }
 
@@ -604,8 +663,12 @@ constructor(
     val currentContextValue: String?
         get() = contextEntries.firstOrNull()?.value
 
+    /**
+     * The value of [context] in the innermost entry for it, or failing that the value set with
+     * [setContextValue].
+     */
     fun inheritedContextValue(context: String): String? =
-        contextEntries.firstOrNull { it.name == context }?.value
+        contextEntries.firstOrNull { it.name == context }?.value ?: contextValues[context]
 
     @Deprecated("Automatic tracking of evaluated resources is deprecated.")
     val evaluatedResources: MutableSet<Value?>?
