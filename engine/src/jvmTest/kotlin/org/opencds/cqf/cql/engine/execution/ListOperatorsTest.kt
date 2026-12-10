@@ -769,7 +769,7 @@ internal class ListOperatorsTest : CqlTestBase() {
         assertEquals(Boolean.FALSE, value)
 
         value = results["ProperlyIncludesNullLeft"]!!.value
-        assertEquals(Boolean.FALSE, value)
+        assertNull(value)
 
         value = results["ProperlyIncludes1And111"]!!.value
         assertEquals(Boolean.FALSE, value)
