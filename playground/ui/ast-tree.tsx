@@ -41,16 +41,31 @@ function isQualifiedIdentifier(node: TNode): boolean {
   );
 }
 
-/** The identifier as written in the source, with its quotes. */
+/** The identifier as written in the source, with its quotes and escapes. */
 function writtenIdentifier(identifier: TNode): string {
   switch (identifier.style) {
     case "quoted":
-      return `"${identifier.value}"`;
+      return quote('"', identifier.value);
     case "delimited":
-      return `\`${identifier.value}\``;
+      return quote("`", identifier.value);
     default:
       return identifier.value;
   }
+}
+
+/** `value` between `delimiter`s, escaped as the CQL Printer escapes it. */
+function quote(delimiter: string, value: string): string {
+  const escapes: Record<string, string> = {
+    [delimiter]: `\\${delimiter}`,
+    "\\": "\\\\",
+    "\n": "\\n",
+    "\r": "\\r",
+    "\t": "\\t",
+    "\f": "\\f",
+  };
+  return (
+    delimiter + [...value].map((c) => escapes[c] ?? c).join("") + delimiter
+  );
 }
 
 function Locator({ locator }: { locator: TNode }) {
