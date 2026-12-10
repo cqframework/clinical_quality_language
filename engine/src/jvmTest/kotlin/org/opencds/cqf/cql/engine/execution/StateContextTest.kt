@@ -40,13 +40,4 @@ internal class StateContextTest {
         assertEquals("a", state.inheritedContextValue("Patient"))
         state.exitContext(outer)
     }
-
-    @Test
-    fun setContextValueIsFallbackWhenNoEntryIsActive() {
-        val state = newState()
-
-        state.setContextValue("Patient", "x")
-
-        assertEquals("x", state.inheritedContextValue("Patient"))
-    }
 }

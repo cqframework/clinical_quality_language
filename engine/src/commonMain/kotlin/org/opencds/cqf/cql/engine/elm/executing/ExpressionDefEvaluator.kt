@@ -15,7 +15,7 @@ object ExpressionDefEvaluator {
         var isEnteredContext = false
         val context = expressionDef!!.context
         if (context != null) {
-            isEnteredContext = state!!.enterContext(context, state.inheritedContextValue(context))
+            isEnteredContext = state!!.enterContext(context)
         }
         try {
             state!!.pushEvaluatedResourceStack()
