@@ -59,6 +59,21 @@ class BuilderMalformedInputTest {
         )
     }
 
+    /**
+     * When the parser repairs the input by inserting a missing token, it records no exception on
+     * the context, which then holds an error node in place of the token.
+     */
+    @Test
+    fun reportsARepairedExpressionAsASyntaxErrorOnly() {
+        val result = Builder().parseLibrary("define A: X on or Y")
+        assertEquals(
+            listOf("missing {'before', 'after'} at 'Y'"),
+            result.problems.map { it.message },
+        )
+        assertTrue(result.problems.none { it.internal })
+        assertReportedWithoutThrowing("define A: X on or Y", "define A: X starts on or Y")
+    }
+
     @Test
     fun reportsInputAfterAnExpression() {
         assertEquals(
