@@ -80,35 +80,54 @@ internal class CqlDateTimeOperatorsTest : CqlTestBase() {
     /** [org.opencds.cqf.cql.engine.elm.execution.DurationBetweenEvaluator.evaluate] */
     @Test
     fun duration() {
+        // DateTime(2005) and DateTime(2010) are both uncertain through milliseconds (#1938)
         var value = engine.expression(library, "DateTimeDurationBetweenYear")
-        assertEquals(5.toCqlInteger(), value)
+        assertIs<Interval>(value)
+        assertEquals(4.toCqlInteger(), value.start)
+        assertEquals(5.toCqlInteger(), value.end)
 
         value = engine.expression(library, "DateTimeDurationBetweenUncertainInterval")
         assertIs<Interval>(value)
-        assertEquals(17.toCqlInteger(), value.start)
+        assertEquals(16.toCqlInteger(), value.start)
         assertEquals(44.toCqlInteger(), value.end)
 
         value = engine.expression(library, "DateTimeDurationBetweenUncertainInterval2")
         assertIs<Interval>(value)
-        assertEquals(5.toCqlInteger(), value.start)
+        assertEquals(4.toCqlInteger(), value.start)
         assertEquals(16.toCqlInteger(), value.end)
 
         //        assertThat(((Uncertainty)result).getUncertaintyInterval(), is(new Interval(5,
         // true, 17, true)));
         value = engine.expression(library, "DateTimeDurationBetweenUncertainAdd")
         assertIs<Interval>(value)
-        assertEquals(34.toCqlInteger(), value.start)
+        assertEquals(32.toCqlInteger(), value.start)
         assertEquals(88.toCqlInteger(), value.end)
 
+        // The result of arithmetic on uncertainties ranges over every pair of values from the two
+        // operands: [16, 44] - [4, 16] is [16 - 16, 44 - 4]
         value = engine.expression(library, "DateTimeDurationBetweenUncertainSubtract")
         assertIs<Interval>(value)
-        assertEquals(12.toCqlInteger(), value.start)
-        assertEquals(28.toCqlInteger(), value.end)
+        assertEquals(0.toCqlInteger(), value.start)
+        assertEquals(40.toCqlInteger(), value.end)
+        assertTrue(value.isUncertain)
 
         value = engine.expression(library, "DateTimeDurationBetweenUncertainMultiply")
         assertIs<Interval>(value)
-        assertEquals(289.toCqlInteger(), value.start)
+        assertEquals(256.toCqlInteger(), value.start)
         assertEquals(1936.toCqlInteger(), value.end)
+
+        // [16, 44] div [4, 16] is [16 div 16, 44 div 4]
+        value = engine.expression(library, "DateTimeDurationBetweenUncertainDiv")
+        assertIs<Interval>(value)
+        assertEquals(1.toCqlInteger(), value.start)
+        assertEquals(11.toCqlInteger(), value.end)
+        assertTrue(value.isUncertain)
+
+        // [16, 44] - [58, 89] is [16 - 89, 44 - 58]
+        value = engine.expression(library, "DateTimeDurationBetweenUncertainSubtractInverted")
+        assertIs<Interval>(value)
+        assertEquals((-73).toCqlInteger(), value.start)
+        assertEquals((-14).toCqlInteger(), value.end)
 
         value = engine.expression(library, "DurationInDaysA")
         assertEquals(Integer.ONE, value)

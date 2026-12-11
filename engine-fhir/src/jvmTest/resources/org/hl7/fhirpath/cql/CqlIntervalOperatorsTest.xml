@@ -191,7 +191,8 @@
 	</group>
 	<group name="Collapse">
 		<test name="TestCollapseNull">
-			<expression>not exists (collapse {Interval(null, null)})</expression>
+			<!-- Interval(null, null) is an interval, not null, so collapse keeps the single interval -->
+			<expression>exists (collapse {Interval(null, null)})</expression>
 			<output>true</output>
 		</test>
 		<test name="IntegerIntervalCollapse">
@@ -401,6 +402,23 @@
 		</test>
 	</group>
 	<group name="End">
+		<test name="TestEndOfMaxIntervalMaximum">
+			<expression>end of Interval[null as Integer, null as Integer] = maximum Integer</expression>
+			<output>true</output>
+		</test>
+		<test name="TestEndOfDateTimeMaxIntervalMaximum">
+			<expression>end of Interval[null as DateTime, null as DateTime] = maximum DateTime</expression>
+			<output>true</output>
+		</test>
+		<test name="TestEndOfHalfOpenNullIntervalNull">
+			<!-- An open null high boundary is unknown -->
+			<expression>end of Interval[null as Integer, null as Integer)</expression>
+			<output>null</output>
+		</test>
+		<test name="TestEndOfUnknownIntervalNull">
+			<expression>end of Interval(null as Integer, null as Integer)</expression>
+			<output>null</output>
+		</test>
 		<test name="IntegerIntervalEnd">
 			<expression>end of Interval[1, 10]</expression>
 			<output>10</output>
@@ -467,6 +485,10 @@
 			<expression>Interval[@T05:59:59.999, @T10:59:59.999] ends Interval[@T01:59:59.999, @T11:59:59.999]</expression>
 			<output>false</output>
 		</test>
+		<test name="TestMaxIntervalEndsFalse">
+			<expression>Interval[1, 10] ends Interval[null, null]</expression>
+			<output>false</output>
+		</test>
 	</group>
 	<group name="Equal">
 		<test name="TestEqualNull">
@@ -516,8 +538,9 @@
 	</group>
 	<group name="Except">
 		<test name="NullInterval">
-			<expression>Interval[null, null]</expression>
-			<output>null</output>
+			<!-- An interval with null boundaries is an interval, not null -->
+			<expression>Interval[null, null] is not null</expression>
+			<output>true</output>
 		</test>
 		<test name="TestExceptNull">
 			<expression>Interval[null, null] except Interval[null, null]</expression>
@@ -565,9 +588,35 @@
 		</test>
 	</group>
 	<group name="In">
-		<test name="TestInNullBoundaries">
+		<test name="TestIntegerInMaxIntervalTrue">
 			<expression>5 in Interval[null, null]</expression>
-			<output>false</output>
+			<output>true</output>
+		</test>
+		<test name="TestDateInMaxIntervalTrue">
+			<expression>@2020-01-01 in Interval[null as Date, null as Date]</expression>
+			<output>true</output>
+		</test>
+		<test name="TestDecimalInMaxIntervalTrue">
+			<expression>1.5 in Interval[null as Decimal, null as Decimal]</expression>
+			<output>true</output>
+		</test>
+		<test name="TestUntypedMaxIntervalIsNotNull">
+			<!-- An interval with null boundaries is an interval, even without a known point type -->
+			<expression>Interval[null, null] is not null</expression>
+			<output>true</output>
+		</test>
+		<test name="TestUnknownIntervalIsNotNull">
+			<!-- Open null boundaries are unknown, but the interval is still an interval -->
+			<expression>Interval(null as Integer, null as Integer) is not null</expression>
+			<output>true</output>
+		</test>
+		<test name="TestHalfOpenNullIntervalIsNotNull">
+			<expression>Interval[null as Integer, null as Integer) is not null</expression>
+			<output>true</output>
+		</test>
+		<test name="TestIntegerInUnknownIntervalNull">
+			<expression>5 in Interval(null, null)</expression>
+			<output>null</output>
 		</test>
 		<test name="IntegerIntervalInTrue">
 			<expression>5 in Interval[1, 10]</expression>
@@ -725,9 +774,11 @@
 			<expression>Interval[@T04:59:59.999, @T09:59:59.999] included in Interval[@T05:59:59.999, @T10:59:59.999]</expression>
 			<output>false</output>
 		</test>
-		<test name="DateTimeIncludedInNull">
+		<test name="DateTimeIncludedInNoMillisecondsTrue">
+			<!-- Seconds and milliseconds are combined as a single precision, so the value given to seconds
+			compares as one with 0 milliseconds. See https://cql.hl7.org/09-b-cqlreference.html#datetime and #1962 -->
 			<expression>Interval [@2017-09-01T00:00:00, @2017-09-01T00:00:00] included in Interval [@2017-09-01T00:00:00.000, @2017-12-30T23:59:59.999]</expression>
-			<output>null</output>
+			<output>true</output>
 		</test>
 		<test name="DateTimeIncludedInPrecisionTrue">
 			<expression>Interval [@2017-09-01T00:00:00, @2017-09-01T00:00:00] included in day of Interval [@2017-09-01T00:00:00.000, @2017-12-30T23:59:59.999]</expression>
@@ -1334,7 +1385,11 @@
 	</group>
 	<group name="PointFrom">
 		<test name="TestPointFromNull">
-			<expression>point from Interval[null, null]</expression>
+			<!-- Interval[null, null] is the maximum interval, which is not a unit interval -->
+			<expression invalid="true">point from Interval[null, null]</expression>
+		</test>
+		<test name="TestPointFromUnknownIntervalNull">
+			<expression>point from Interval(null, null)</expression>
 			<output>null</output>
 		</test>
 		<test name="TestPointFromInteger">
@@ -1359,9 +1414,11 @@
 			<expression>Interval[@T12:00:00.000, @T21:59:59.999] properly includes @T12:00:00.000</expression>
 			<output>false</output>
 		</test>
-		<test name="TimeProperContainsNull">
+		<test name="TimeProperContainsNoMillisecondsFalse">
+			<!-- Seconds and milliseconds are combined as a single precision, so the value given to seconds
+			compares as one with 0 milliseconds. See https://cql.hl7.org/09-b-cqlreference.html#time and #1962 -->
 			<expression>Interval[@T12:00:00.001, @T21:59:59.999] properly includes @T12:00:00</expression>
-			<output>null</output>
+			<output>false</output>
 		</test>
 		<test name="TimeProperContainsPrecisionTrue">
 			<expression>Interval[@T12:00:00.000, @T21:59:59.999] properly includes second of @T12:00:01</expression>
@@ -1385,9 +1442,11 @@
 			<expression>@T12:00:00.000 properly included in  Interval[@T12:00:00.000, @T21:59:59.999]</expression>
 			<output>false</output>
 		</test>
-		<test name="TimeProperInNull">
+		<test name="TimeProperInNoMillisecondsFalse">
+			<!-- Seconds and milliseconds are combined as a single precision, so the value given to seconds
+			compares as one with 0 milliseconds. See https://cql.hl7.org/09-b-cqlreference.html#time and #1962 -->
 			<expression>@T12:00:00 properly included in Interval[@T12:00:00.001, @T21:59:59.999]</expression>
-			<output>null</output>
+			<output>false</output>
 		</test>
 		<test name="TimeProperInPrecisionTrue">
 			<expression>@T12:00:01 properly included in second of Interval[@T12:00:00.000, @T21:59:59.999]</expression>
@@ -1405,7 +1464,7 @@
 	<group name="ProperlyIncludes">
 		<test name="NullBoundariesProperlyIncludesIntegerInterval">
 			<expression>Interval[null as Integer, null as Integer] properly includes Interval[1, 10]</expression>
-			<output>null</output>
+			<output>true</output>
 		</test>
 		<test name="IntegerIntervalProperlyIncludesTrue">
 			<expression>Interval[1, 10] properly includes Interval[4, 10]</expression>
@@ -1449,9 +1508,9 @@
 		</test>
 	</group>
 	<group name="ProperlyIncludedIn">
-		<test name="IntegerIntervalProperlyIncludedInNullBoundaries">
+		<test name="IntegerIntervalProperlyIncludedInMaxIntervalTrue">
 			<expression>Interval[1, 10] properly included in Interval[null, null]</expression>
-			<output>null</output>
+			<output>true</output>
 		</test>
 		<test name="IntegerIntervalProperlyIncludedInTrue">
 			<expression>Interval[4, 10] properly included in Interval[1, 10]</expression>
@@ -1495,6 +1554,23 @@
 		</test>
 	</group>
 	<group name="Start">
+		<test name="TestStartOfMaxIntervalMinimum">
+			<expression>start of Interval[null as Integer, null as Integer] = minimum Integer</expression>
+			<output>true</output>
+		</test>
+		<test name="TestStartOfDateTimeMaxIntervalMinimum">
+			<expression>start of Interval[null as DateTime, null as DateTime] = minimum DateTime</expression>
+			<output>true</output>
+		</test>
+		<test name="TestStartOfHalfOpenNullIntervalMinimum">
+			<!-- A closed null low boundary is the minimum, even when the high boundary is open -->
+			<expression>start of Interval[null as Integer, null as Integer) = minimum Integer</expression>
+			<output>true</output>
+		</test>
+		<test name="TestStartOfUnknownIntervalNull">
+			<expression>start of Interval(null as Integer, null as Integer)</expression>
+			<output>null</output>
+		</test>
 		<test name="IntegerIntervalStart">
 			<expression>start of Interval[1, 10]</expression>
 			<output>1</output>
