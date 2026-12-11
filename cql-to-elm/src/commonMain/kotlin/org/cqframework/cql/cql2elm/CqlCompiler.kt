@@ -50,7 +50,13 @@ class CqlCompiler(
             }
 
             val ldc = context?.libraryDefinition() ?: return null
-            var identifierText = ldc.qualifiedIdentifier().identifier().text
+            // The identifier may be missing when this runs during error recovery (e.g. a bare
+            // `library`). The generated accessors assert that it is present, so look it up
+            // directly.
+            val identifier =
+                ldc.getRuleContext(cqlParser.QualifiedIdentifierContext::class, 0)
+                    ?.getRuleContext(cqlParser.IdentifierContext::class, 0) ?: return null
+            var identifierText = identifier.text
             // The identifier may or may not be surrounded by double quotes. If it is,
             // "unescape" and strip the delimiting double quotes.
             if (identifierText.startsWith("\"")) {
