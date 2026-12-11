@@ -3,6 +3,8 @@ package org.opencds.cqf.cql.engine.elm.executing
 import kotlin.jvm.JvmStatic
 import org.cqframework.cql.shared.RoundingMode
 import org.cqframework.cql.shared.ZERO
+import org.opencds.cqf.cql.engine.exception.InvalidDate
+import org.opencds.cqf.cql.engine.exception.InvalidDateTime
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument
 import org.opencds.cqf.cql.engine.execution.State
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
@@ -61,7 +63,15 @@ object ExpandEvaluator {
                         "Expand(${addTo.typeAsString}, ${per.typeAsString})",
                     )
             }
-        return AddEvaluator.add(addTo, rhs, state)
+        // Date and DateTime arithmetic past the year 9999 throws instead of returning null, so the
+        // result is treated as not representable, as it is for the other point types
+        return try {
+            AddEvaluator.add(addTo, rhs, state)
+        } catch (ignored: InvalidDate) {
+            null
+        } catch (ignored: InvalidDateTime) {
+            null
+        }
     }
 
     /**
@@ -98,6 +108,9 @@ object ExpandEvaluator {
             val end = intervalEnd(start, per, state)
             val fits =
                 if (end == null) {
+                    false
+                } else if (LessEvaluator.less(end, start, state)?.value == true) {
+                    // Time arithmetic wraps past midnight, so an end before the start does not fit
                     false
                 } else {
                     LessOrEqualEvaluator.lessOrEqual(end, interval.end, state)?.value ?: return null
