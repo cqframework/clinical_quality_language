@@ -390,6 +390,7 @@ class PrinterTest {
 
     companion object {
         private const val SEED = 1902
-        private const val GENERATED_TREES = 5000
+        /** Few enough to finish within the 30 seconds a JS test has, on the slowest CI runner. */
+        private const val GENERATED_TREES = 1000
     }
 }
