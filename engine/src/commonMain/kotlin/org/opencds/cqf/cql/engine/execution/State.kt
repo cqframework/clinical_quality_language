@@ -118,24 +118,19 @@ constructor(
 
     private val currentContext = ArrayDeque<String>()
 
-    private val currentLibrary = ArrayDeque<Library?>()
-
     /**
-     * Caches cross-library resolution within this evaluation: calling library + local alias ->
-     * resolved [Library]. The include graph and the library manager are fixed for the duration of
-     * an evaluation, so this short-circuits the repeated resolveLibraryRef +
-     * toVersionedIdentifier + resolveLibrary lookups that [enterLibrary] would otherwise perform on
-     * every cross-library call. [State] is per-evaluation and not shared across threads, so a plain
-     * map is safe here. Keyed on the calling library because the same alias can resolve to
-     * different targets from different libraries.
+     * A library on the [currentLibrary] stack, with the libraries that [enterLibrary] has resolved
+     * its local aliases to since the library was put on the stack.
      *
-     * The outer map MUST be identity-keyed ([createIdentityHashMap]): a [Library] is an ELM node
-     * with a deep, structural `hashCode`/`equals`, so keying it in an ordinary hash map would hash
-     * the whole library graph on every lookup — measurably slower than the resolution this
-     * replaces.
+     * The resolved libraries are held here, and not in a map keyed on the calling [Library],
+     * because a [Library] has a deep, structural `hashCode` and on JS and Wasm
+     * [createIdentityHashMap] hashes a key with the key's own `hashCode`.
      */
-    private val resolvedLibraryCache: MutableMap<Library, MutableMap<kotlin.String, Library?>> =
-        createIdentityHashMap()
+    private class LibraryWithIncludes(val library: Library?) {
+        val resolvedIncludes = HashMap<kotlin.String, LibraryWithIncludes>()
+    }
+
+    private val currentLibrary = ArrayDeque<LibraryWithIncludes>()
 
     val stack = ArrayDeque<ActivationFrame>()
 
@@ -292,7 +287,7 @@ constructor(
     }
 
     fun getCurrentLibrary(): Library? {
-        return currentLibrary.firstOrNull()
+        return currentLibrary.firstOrNull()?.library
     }
 
     fun setParameters(library: Library?, parameters: Map<String, Value?>?) {
@@ -319,19 +314,18 @@ constructor(
 
     fun enterLibrary(libraryName: String?): Boolean {
         if (libraryName != null) {
-            val callingLibrary = getCurrentLibrary()!!
+            val current = currentLibrary.firstOrNull()!!
+            val callingLibrary = current.library!!
             val library =
-                resolvedLibraryCache
-                    .getOrPut(callingLibrary) { HashMap() }
-                    .getOrPut(libraryName) {
-                        val includeDef = Libraries.resolveLibraryRef(libraryName, callingLibrary)
-                        val identifier = Libraries.toVersionedIdentifier(includeDef)
+                current.resolvedIncludes.getOrPut(libraryName) {
+                    val includeDef = Libraries.resolveLibraryRef(libraryName, callingLibrary)
+                    val identifier = Libraries.toVersionedIdentifier(includeDef)
 
-                        // We probably want to just load all relevant libraries into
-                        // memory before we start evaluation. This will further separate
-                        // environment from state.
-                        this.environment.resolveLibrary(identifier)
-                    }
+                    // We probably want to just load all relevant libraries into
+                    // memory before we start evaluation. This will further separate
+                    // environment from state.
+                    LibraryWithIncludes(this.environment.resolveLibrary(identifier))
+                }
 
             currentLibrary.addFirst(library)
 
@@ -398,7 +392,7 @@ constructor(
     fun init(library: Library?) {
         check(this.stack.isEmpty())
 
-        currentLibrary.addFirst(library)
+        currentLibrary.addFirst(LibraryWithIncludes(library))
 
         this.pushEvaluatedResourceStack()
     }
@@ -417,7 +411,7 @@ constructor(
             // stack,
             // so that we can exit each together to evaluate the next library
 
-            currentLibrary.addFirst(library)
+            currentLibrary.addFirst(LibraryWithIncludes(library))
 
             this.pushEvaluatedResourceStack()
         }
