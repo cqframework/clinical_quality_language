@@ -242,11 +242,52 @@ class LibraryBuilder(
         }
     }
 
-    private fun loadConversionMap(model: Model?) {
-        for (conversion in model!!.getConversions()) {
+    /** Models whose conversions have already been added to the conversion map. */
+    private val modelsWithConversionsLoaded: MutableSet<String> = HashSet()
+
+    /**
+     * Adds the conversions of [model] to the conversion map, along with those of every model it
+     * requires, transitively. A layered model such as US Quality Core declares no conversions of
+     * its own; its FHIR-typed elements rely on the conversions of the FHIR model it requires, so
+     * those must be available even when the library does not name FHIR in a `using`. Each model's
+     * conversions are added once, however many times it is reached.
+     *
+     * A model may restate a conversion that another model in the graph defines, such as a derived
+     * model repeating one of FHIR's, and it is then added once. Two models that define different
+     * conversions between the same types are an error.
+     */
+    private fun loadConversionMap(model: Model) {
+        if (!modelsWithConversionsLoaded.add(modelKey(model))) {
+            return
+        }
+        for (conversion in model.getConversions()) {
+            addModelConversion(conversion)
+        }
+        for (requiredModel in model.requiredModels) {
+            loadConversionMap(requiredModel)
+        }
+    }
+
+    /** Adds a conversion from a model, unless the same conversion has already been added. */
+    private fun addModelConversion(conversion: Conversion.OperatorConversion) {
+        val existing = conversionMap.getConversionOperator(conversion.fromType, conversion.toType)
+        val isRestated =
+            existing != null &&
+                existing.name == conversion.operator.name &&
+                existing.libraryName == conversion.operator.libraryName
+        if (!isRestated) {
+            // Throws when a different conversion between the same types is already defined
             conversionMap.add(conversion)
         }
     }
+
+    /**
+     * Identifies a model by url, name and version. The model manager caches models by path, so the
+     * same model can be reached as more than one instance, e.g. through a `using` and through a
+     * `requiredModelInfo` that names its url.
+     */
+    private fun modelKey(model: Model): String =
+        "${model.modelInfo.url}|${model.modelInfo.name}|${model.modelInfo.version}"
 
     private fun buildUsingDef(
         modelIdentifier: ModelIdentifier,

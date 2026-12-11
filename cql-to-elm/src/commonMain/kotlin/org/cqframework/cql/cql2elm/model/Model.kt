@@ -19,6 +19,12 @@ constructor(val modelInfo: ModelInfo, modelManager: ModelManager?) {
     private val conversions: MutableList<Conversion.OperatorConversion> = ArrayList()
     private val contexts: MutableList<ModelContext> = ArrayList()
 
+    /**
+     * The models this model declares in `requiredModelInfo`. The System model is included only if
+     * it is declared explicitly.
+     */
+    @JsExport.Ignore val requiredModels: List<Model>
+
     private val nameIndex: MutableMap<String, DataType> = HashMap()
     private val defaultContext: String?
 
@@ -35,6 +41,7 @@ constructor(val modelInfo: ModelInfo, modelManager: ModelManager?) {
         }
 
         defaultContext = importer.defaultContextName
+        requiredModels = importer.requiredModels.toList()
 
         for (t in index.values) {
             if (t is ClassType && t.label != null) {
