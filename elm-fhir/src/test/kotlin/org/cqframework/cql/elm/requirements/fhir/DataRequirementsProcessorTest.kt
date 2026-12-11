@@ -164,6 +164,60 @@ class DataRequirementsProcessorTest {
     }
 
     @Test
+    fun functionInliningDoesNotDuplicateRequirementsAcrossCallSites() {
+        // Regression guard for the inlining duplication: a function body containing a retrieve is
+        // inlined once per call site, so a function invoked from N call sites would otherwise
+        // report its body's data requirement N times. Each distinct requirement must be emitted
+        // exactly once.
+        val cqlTranslatorOptions = CqlCompilerOptions()
+        cqlTranslatorOptions.collapseDataRequirements = true
+        cqlTranslatorOptions.analyzeDataRequirements = true
+        val setup: Setup =
+            setup(
+                "FunctionRetrieveInvokedMultipleTimesDataRequirements/" +
+                    "FunctionRetrieveInvokedMultipleTimesDataRequirements.cql",
+                cqlTranslatorOptions,
+            )
+        val moduleDefinitionLibrary =
+            DataRequirementsProcessor()
+                .gatherDataRequirements(
+                    setup.manager,
+                    setup.library,
+                    cqlTranslatorOptions,
+                    null,
+                    false,
+                )
+        Assertions.assertNotNull(moduleDefinitionLibrary)
+
+        // The body's [Encounter] retrieve is invoked from three call sites; it must appear once.
+        val encounterRequirements =
+            getDataRequirementsForType(
+                    moduleDefinitionLibrary.getDataRequirement(),
+                    FHIRTypes.ENCOUNTER,
+                )
+                .toList()
+        Assertions.assertEquals(
+            1,
+            encounterRequirements.size,
+            "Expected the inlined function body's [Encounter] requirement to be emitted once, not " +
+                "once per call site",
+        )
+
+        // More generally, no two emitted requirements may be structurally identical.
+        val emitted = moduleDefinitionLibrary.getDataRequirement()
+        for (i in emitted.indices) {
+            for (j in i + 1 until emitted.size) {
+                Assertions.assertFalse(
+                    emitted[i].equalsDeep(emitted[j]),
+                    "Duplicate data requirement emitted at indices $i and $j (type " +
+                        "${emitted[i].getType()}); structurally-identical requirements must be " +
+                        "collapsed to a single entry",
+                )
+            }
+        }
+    }
+
+    @Test
     fun fluentFunctionValueSetParameterCodeFilter() {
         val cqlTranslatorOptions = CqlCompilerOptions()
         cqlTranslatorOptions.collapseDataRequirements = true
@@ -2677,12 +2731,8 @@ class DataRequirementsProcessorTest {
                     and C.onset as dateTime <= @2022-12-31T
         */
         val evaluationDateTime = ZonedDateTime.of(2022, 12, 31, 0, 0, 0, 0, ZoneId.systemDefault())
+        // Each comparison is a Period open at one end: a missing boundary is a missing element
         val expectedPeriodStart1 = evaluationDateTime.toOffsetDateTime().minusDays(90)
-        val expectedPeriodEnd1 =
-            ZonedDateTime.of(9999, 12, 31, 23, 59, 59, 999000000, ZoneId.of("UTC"))
-                .toOffsetDateTime()
-        val expectedPeriodStart2 =
-            ZonedDateTime.of(1, 1, 1, 0, 0, 0, 0, ZoneId.of("UTC")).toOffsetDateTime()
         val expectedPeriodEnd2 = evaluationDateTime.toOffsetDateTime()
         val ed = manager.library.resolveExpressionRef("Date Filter Expression")
         assertTrue(ed!!.expression is Query)
@@ -2707,50 +2757,30 @@ class DataRequirementsProcessorTest {
                 if (dr.getDateFilter().size == 2) {
                     for (dfc in dr.getDateFilter()) {
                         if ("onset" == dfc.getPath()) {
-                            if (dfc.getValue() is Period) {
+                            val period = dfc.getValue()
+                            if (period is Period) {
                                 val expectedPeriodStart1String =
                                     expectedPeriodStart1.format(
                                         DateTimeFormatter.ISO_LOCAL_DATE
                                     ) // "2022-10-02"
-                                val expectedPeriodEnd1String =
-                                    expectedPeriodEnd1.format(
-                                        DateTimeFormatter.ISO_OFFSET_DATE_TIME
-                                    ) // "9999-12-31T23:59:59.999Z"
-                                val expectedPeriodStart2String =
-                                    expectedPeriodStart2
-                                        .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-                                        .replace(":00Z", ":00.000Z") // "0001-01-01T00:00:00.000Z"
                                 val expectedPeriodEnd2String =
                                     expectedPeriodEnd2.format(
                                         DateTimeFormatter.ISO_LOCAL_DATE
                                     ) // "2022-12-31"
                                 if (
-                                    (dfc.getValue() as Period).hasStart() &&
-                                        ((dfc.getValue() as Period).startElement.asStringValue() ==
-                                            expectedPeriodStart1String) &&
-                                        (dfc.getValue() as Period).hasEnd() &&
-                                        ((dfc.getValue() as Period).endElement.asStringValue() ==
-                                            expectedPeriodEnd1String)
+                                    period.hasStart() &&
+                                        period.startElement.asStringValue() ==
+                                            expectedPeriodStart1String &&
+                                        !period.hasEnd()
                                 ) {
                                     hasFilter1 = true
                                 } else if (
-                                    (dfc.getValue() as Period).hasEnd() &&
-                                        (dfc.getValue() as Period).hasStart()
+                                    !period.hasStart() &&
+                                        period.hasEnd() &&
+                                        period.endElement.asStringValue() ==
+                                            expectedPeriodEnd2String
                                 ) {
-                                    val actualPeriodStart2String =
-                                        (dfc.getValue() as Period).startElement.asStringValue()
-                                    val actualPeriodEnd2String =
-                                        (dfc.getValue() as Period).endElement.asStringValue()
-                                    if (
-                                        actualPeriodStart2String == expectedPeriodStart2String &&
-                                            actualPeriodEnd2String == expectedPeriodEnd2String
-                                    ) {
-                                        // &&
-                                        // ((Period)dfc.getValue()).getEndElement().asStringValue().equals(expectedPeriodEnd2String)
-                                        // &&
-                                        // ((Period)dfc.getValue()).getStartElement().asStringValue().equals(expectedPeriodStart2String)
-                                        hasFilter2 = true
-                                    }
+                                    hasFilter2 = true
                                 }
                             }
                         }
