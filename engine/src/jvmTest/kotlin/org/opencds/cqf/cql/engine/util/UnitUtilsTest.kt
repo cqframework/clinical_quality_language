@@ -2,14 +2,17 @@ package org.opencds.cqf.cql.engine.util
 
 import java.math.BigDecimal
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertThrows
+import org.opencds.cqf.cql.engine.elm.executing.DivideEvaluator
+import org.opencds.cqf.cql.engine.elm.executing.MultiplyEvaluator
 import org.opencds.cqf.cql.engine.execution.CqlTestBase
 import org.opencds.cqf.cql.engine.execution.Environment
 import org.opencds.cqf.cql.engine.execution.State
-import kotlin.test.assertFailsWith
+import org.opencds.cqf.cql.engine.runtime.Quantity
+import org.opencds.cqf.cql.engine.runtime.Value
 
 internal class UnitUtilsTest : CqlTestBase() {
     private val state: State by lazy { State(Environment(libraryManager)) }
@@ -63,18 +66,12 @@ internal class UnitUtilsTest : CqlTestBase() {
 
     @Test
     fun preservesAnnotationsContainingDigits() {
-        assertEquals(
-            "mg{dose123}.s",
-            combine("mg{dose123}", "s", UnitOperation.MULTIPLY),
-        )
+        assertEquals("mg{dose123}.s", combine("mg{dose123}", "s", UnitOperation.MULTIPLY))
     }
 
     @Test
     fun preservesAnnotatedDenominator() {
-        assertEquals(
-            "mL.s/{kg.min}",
-            combine("mL/{kg.min}", "s", UnitOperation.MULTIPLY),
-        )
+        assertEquals("mL.s/{kg.min}", combine("mL/{kg.min}", "s", UnitOperation.MULTIPLY))
     }
 
     @Test
@@ -85,10 +82,7 @@ internal class UnitUtilsTest : CqlTestBase() {
 
     @Test
     fun preservesAnnotationsContainingPeriods() {
-        assertEquals(
-            "mg{a.b}.s",
-            combine("mg{a.b}", "s", UnitOperation.MULTIPLY),
-        )
+        assertEquals("mg{a.b}.s", combine("mg{a.b}", "s", UnitOperation.MULTIPLY))
     }
 
     // combineUnits: parenthesis
@@ -154,18 +148,12 @@ internal class UnitUtilsTest : CqlTestBase() {
 
     @Test
     fun divideQuotientByBaseUnitCancelsNumerator() {
-        assertEquals(
-            "/s",
-            combine("m/s", "m", UnitOperation.DIVIDE),
-        )
+        assertEquals("/s", combine("m/s", "m", UnitOperation.DIVIDE))
     }
 
     @Test
     fun divideQuotientsCancelsCommonDenominator() {
-        assertEquals(
-            "m/kg",
-            combine("m/s", "kg/s", UnitOperation.DIVIDE),
-        )
+        assertEquals("m/kg", combine("m/s", "kg/s", UnitOperation.DIVIDE))
     }
 
     @Test
@@ -324,5 +312,100 @@ internal class UnitUtilsTest : CqlTestBase() {
         assertEquals("ug", first.second)
         assertEquals(BigDecimal("1"), second.first)
         assertEquals("ug", second.second)
+    }
+
+    // ---------- combineUnits: numeric factors
+
+    @Test
+    fun multipliesOutSquaredNumericFactorInDenominator() {
+        assertEquals("/10000", combine("/100", "/100", UnitOperation.MULTIPLY))
+    }
+
+    @Test
+    fun multipliesOutSquaredNumericFactorInNumerator() {
+        assertEquals("100.L2", combine("10.L", "10.L", UnitOperation.MULTIPLY))
+    }
+
+    @Test
+    fun multipliesOutNumericFactorWhenDividing() {
+        assertEquals("10000.L", combine("100.L", "/100", UnitOperation.DIVIDE))
+    }
+
+    // ---------- combineUnits: exponents on annotated units
+
+    @Test
+    fun putsExponentBeforeAnnotation() {
+        assertEquals("mg2{dose}", combine("mg{dose}", "mg{dose}", UnitOperation.MULTIPLY))
+    }
+
+    @Test
+    fun repeatsAnnotationThatHasNoUnit() {
+        assertEquals("{beats}.{beats}", combine("{beats}", "{beats}", UnitOperation.MULTIPLY))
+    }
+
+    // ---------- convertToMostGranularCommeasurableUnit: annotations
+
+    @Test
+    fun doesNotConvertBetweenDifferentAnnotations() {
+        val (first, second) =
+            UnitUtils.convertToMostGranularCommeasurableUnit(
+                BigDecimal("3"),
+                "{beats}",
+                BigDecimal("2"),
+                "{breaths}",
+                state,
+            )
+        assertEquals("{beats}", first.second)
+        assertEquals("{breaths}", second.second)
+        assertEquals(BigDecimal("2"), second.first)
+    }
+
+    // ---------- Multiply and Divide: results are valid UCUM with the right amount
+
+    private fun quantity(value: String, unit: String) =
+        Quantity().withValue(BigDecimal(value)).withUnit(unit)
+
+    private fun assertQuantity(expected: String, expectedUnit: String, result: Value?) {
+        val ucumService = libraryManager.ucumService
+        val quantity = result as Quantity
+        assertNull(ucumService.validate(quantity.unit!!), "unit '${quantity.unit}'")
+        val converted = ucumService.convert(quantity.value!!, quantity.unit!!, expectedUnit)
+        assertEquals(0, BigDecimal(expected).compareTo(converted), "$converted '$expectedUnit'")
+    }
+
+    @Test
+    fun multipliesQuantitiesWithNumericFactors() {
+        assertQuantity(
+            "0.001",
+            "1",
+            MultiplyEvaluator.multiply(quantity("5", "/100"), quantity("2", "/100"), state),
+        )
+        assertQuantity(
+            "10000",
+            "L2",
+            MultiplyEvaluator.multiply(quantity("10", "10.L"), quantity("10", "10.L"), state),
+        )
+    }
+
+    @Test
+    fun dividesQuantitiesWithNumericFactors() {
+        assertQuantity(
+            "30000",
+            "L",
+            DivideEvaluator.divide(quantity("6", "100.L"), quantity("2", "/100"), state),
+        )
+    }
+
+    @Test
+    fun multipliesAnnotatedQuantities() {
+        assertQuantity(
+            "2",
+            "mg2",
+            MultiplyEvaluator.multiply(quantity("1", "mg{dose}"), quantity("2", "mg{dose}"), state),
+        )
+        val beats =
+            MultiplyEvaluator.multiply(quantity("3", "{beats}"), quantity("2", "{breaths}"), state)
+        assertEquals("{beats}.{breaths}", (beats as Quantity).unit)
+        assertQuantity("6", "1", beats)
     }
 }

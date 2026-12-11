@@ -30,13 +30,56 @@ object UnitUtils {
         return isMultiple(unit) || isQuotient(unit)
     }
 
+    private val ANNOTATION_REGEX = Regex("""\{[^}]*}""")
+
+    /** Splits a trailing annotation off a simple unit: `mg2{dose}` gives `mg2` and `{dose}`. */
+    private fun splitAnnotation(unit: String): Pair<String, String> {
+        if (!unit.endsWith("}")) {
+            return unit to ""
+        }
+        val start = unit.lastIndexOf('{')
+        return if (start < 0) unit to "" else unit.substring(0, start) to unit.substring(start)
+    }
+
+    private fun isNumber(unit: String): Boolean = unit.isNotEmpty() && unit.all { it.isDigit() }
+
+    /**
+     * Writes [base] raised to [exponent] (at least 1) as a UCUM unit. A numeric factor is
+     * multiplied out, since an exponent written after it would read as more digits, and the
+     * exponent goes before an annotation, which UCUM does not allow an exponent on.
+     */
+    private fun formatFactor(base: String, exponent: Int): String {
+        if (exponent == 1) {
+            return base
+        }
+        val (unit, annotation) = splitAnnotation(base)
+        return when {
+            unit.isEmpty() -> List(exponent) { base }.joinToString(".")
+            isNumber(unit) -> BigDecimal(unit).pow(exponent).toPlainString() + annotation
+            else -> "$unit$exponent$annotation"
+        }
+    }
+
+    /** The annotations in [unit], which UCUM treats as unity but which still mean something. */
+    private fun annotationsOf(unit: String): List<String> =
+        ANNOTATION_REGEX.findAll(unit).map { it.value }.toList()
+
     private fun getBaseUnitAndPower(unit: String): Pair<String, Int> {
 
         if (isComplexUnit(unit)) {
             return unit to 1
         }
 
-        val fixedUnit = checkUnit(unit)
+        val (unitPart, annotation) = splitAnnotation(checkUnit(unit))
+        if (unitPart.isEmpty()) {
+            return annotation to 1
+        }
+
+        val (base, power) = getSimpleBaseUnitAndPower(unitPart)
+        return "$base$annotation" to power
+    }
+
+    private fun getSimpleBaseUnitAndPower(fixedUnit: String): Pair<String, Int> {
         val match = UNIT_REGEX.matchEntire(fixedUnit) ?: error("Invalid unit format: $fixedUnit")
 
         var term = match.groups[1]?.value
@@ -60,8 +103,8 @@ object UnitUtils {
     ): Pair<BigDecimal, String>? {
         val fromPower = getBaseUnitAndPower(fromUnit).second
         val toUnit =
-            if (fromPower == 1) {
-                toBaseUnit
+            if (fromPower > 0) {
+                formatFactor(toBaseUnit, fromPower)
             } else {
                 "${toBaseUnit}${fromPower}"
             }
@@ -78,34 +121,21 @@ object UnitUtils {
     private fun formatFactors(factorPowers: MutableMap<String, Int>, positive: Boolean): String {
         return factorPowers.entries
             .filter { (base, power) -> base != "1" && if (positive) power > 0 else power < 0 }
-            .joinToString(".") { (base, power) ->
-                val exponent = kotlin.math.abs(power)
-                "$base${if (exponent > 1) exponent else ""}"
-            }
+            .joinToString(".") { (base, power) -> formatFactor(base, kotlin.math.abs(power)) }
     }
 
-    private fun addFactors(
-        factorPowers: MutableMap<String, Int>,
-        unit: String,
-        sign: Int,
-    ) {
+    private fun addFactors(factorPowers: MutableMap<String, Int>, unit: String, sign: Int) {
         splitTopLevel(unit, '/').forEachIndexed { index, section ->
             splitTopLevel(section, '.').forEachIndexed { factorIndex, factor ->
                 if (factor.isNotBlank()) {
-                    val factorSign =
-                        if (index > 0 && factorIndex == 0) -sign else sign
+                    val factorSign = if (index > 0 && factorIndex == 0) -sign else sign
 
                     if (factor.startsWith("(") && factor.endsWith(")")) {
-                        addFactors(
-                            factorPowers,
-                            factor.substring(1, factor.length - 1),
-                            factorSign,
-                        )
+                        addFactors(factorPowers, factor.substring(1, factor.length - 1), factorSign)
                     } else {
                         val (base, power) = getBaseUnitAndPower(factor)
 
-                        factorPowers[base] =
-                            (factorPowers[base] ?: 0) + factorSign * power
+                        factorPowers[base] = (factorPowers[base] ?: 0) + factorSign * power
                     }
                 }
             }
@@ -157,7 +187,12 @@ object UnitUtils {
         var normalizedUnit1 = checkUnit(unit1)
         var normalizedUnit2 = checkUnit(unit2)
 
-        if (normalizedUnit1 == normalizedUnit2) {
+        // UCUM converts between any two annotations, since it treats them all as unity, so
+        // '{breaths}' would become '{beats}'. Only convert units that annotate alike.
+        if (
+            normalizedUnit1 == normalizedUnit2 ||
+                annotationsOf(normalizedUnit1) != annotationsOf(normalizedUnit2)
+        ) {
             return Pair(val1, normalizedUnit1) to Pair(val2, normalizedUnit2)
         }
 
@@ -199,12 +234,8 @@ object UnitUtils {
         val right = checkUnit(unit2)
 
         val ucumService = state?.environment?.libraryManager?.ucumService!!
-        ucumService.validate(left)?.let {
-            throw IllegalArgumentException(it)
-        }
-        ucumService.validate(right)?.let {
-            throw IllegalArgumentException(it)
-        }
+        ucumService.validate(left)?.let { throw IllegalArgumentException(it) }
+        ucumService.validate(right)?.let { throw IllegalArgumentException(it) }
 
         return combineUnitsInternal(left, right, operation)
     }
@@ -252,9 +283,7 @@ object UnitUtils {
                 char == '(' -> groupDepth++
                 char == ')' -> groupDepth--
 
-                char == separator &&
-                        groupDepth == 0 &&
-                        parts.size < limit - 1 -> {
+                char == separator && groupDepth == 0 && parts.size < limit - 1 -> {
                     parts.add(unit.substring(start, index))
                     start = index + 1
                 }
