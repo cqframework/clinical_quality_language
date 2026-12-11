@@ -1,7 +1,6 @@
 package org.opencds.cqf.cql.engine.elm.executing
 
 import kotlin.jvm.JvmStatic
-import org.cqframework.cql.cql2elm.ucum.UcumService
 import org.cqframework.cql.shared.BigDecimal
 import org.cqframework.cql.shared.RoundingMode
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument
@@ -12,6 +11,8 @@ import org.opencds.cqf.cql.engine.runtime.Interval
 import org.opencds.cqf.cql.engine.runtime.Quantity
 import org.opencds.cqf.cql.engine.runtime.Value
 import org.opencds.cqf.cql.engine.runtime.toCqlDecimal
+import org.opencds.cqf.cql.engine.util.UnitOperation
+import org.opencds.cqf.cql.engine.util.UnitUtils
 
 /*
 /(left Decimal, right Decimal) Decimal
@@ -28,23 +29,6 @@ If either argument is null, the result is null.
 */
 @Suppress("CyclomaticComplexMethod")
 object DivideEvaluator {
-    private val ONE = BigDecimal("1")
-
-    /**
-     * Decimal places kept when dividing values converted to canonical units, before rounding to the
-     * Decimal precision. Unit sizes such as 1/60 are themselves rounded, so a few digits more than
-     * the 8 a Decimal keeps absorb that error: 3 '[ft_i]' / 1 '[yd_i]' is 1, not 0.99999999.
-     */
-    private const val CANONICAL_DIVISION_SCALE = 20
-
-    /**
-     * The size of [unit] in UCUM canonical units: 0.3048 for '[ft_i]' (in 'm'). UCUM's multiply
-     * gives it exactly where its divideBy rounds it to the significant figures of the unit
-     * definitions (0.305).
-     */
-    private fun canonicalSize(ucumService: UcumService, unit: String): BigDecimal =
-        ucumService.multiply(Pair(ONE, unit), Pair(ONE, "1")).first
-
     private fun divideHelper(left: Decimal, right: Decimal?, state: State?): Decimal? {
         if (EqualEvaluator.equal(right, BigDecimal("0.0").toCqlDecimal(), state)?.value == true) {
             return null
@@ -55,32 +39,6 @@ object DivideEvaluator {
         } catch (e: ArithmeticException) {
             left.value.divide(right!!.value, 8, RoundingMode.FLOOR).toCqlDecimal()
         }
-    }
-
-    /**
-     * Divides [leftValue] in a unit of [leftSize] canonical units by [rightValue] in a unit of
-     * [rightSize], giving the quotient in canonical units.
-     */
-    private fun divideInCanonicalUnits(
-        leftValue: BigDecimal,
-        leftSize: BigDecimal,
-        rightValue: BigDecimal,
-        rightSize: BigDecimal,
-        state: State?,
-    ): Decimal? {
-        if (leftSize.compareTo(rightSize) == 0) {
-            // Units of the same size: Decimal division, -5.5 'mg' / 2.0 'mg' is -2.75 '1'
-            return divideHelper(leftValue.toCqlDecimal(), rightValue.toCqlDecimal(), state)
-        }
-        val quotient =
-            leftValue
-                .multiply(leftSize)
-                .divide(
-                    rightValue.multiply(rightSize),
-                    CANONICAL_DIVISION_SCALE,
-                    RoundingMode.HALF_UP,
-                )
-        return DecimalHelper.verifyPrecision(quotient.stripTrailingZeros(), null).toCqlDecimal()
     }
 
     @JvmStatic
@@ -113,24 +71,29 @@ object DivideEvaluator {
                     divideHelper(leftValue.toCqlDecimal(), rightValue.toCqlDecimal(), state)
                 resultUnit = leftUnit
             } else {
-                val ucumService = state?.environment?.libraryManager?.ucumService!!
                 try {
-                    // UCUM's divideBy gives the result unit, in canonical units, but rounds its
-                    // value to the operands' significant figures (-5.5 / 2.0 gives -2.8). So take
-                    // only the unit from it, and divide the values converted to canonical units.
-                    resultUnit =
-                        ucumService
-                            .divideBy(Pair(ONE, leftUnit), Pair(ONE, rightUnit))
-                            .second
-                            .ifEmpty { "1" }
-                    resultValue =
-                        divideInCanonicalUnits(
+                    val convertedUnits =
+                        UnitUtils.convertToMostGranularCommeasurableUnit(
                             leftValue,
-                            canonicalSize(ucumService, leftUnit),
+                            leftUnit,
                             rightValue,
-                            canonicalSize(ucumService, rightUnit),
+                            rightUnit,
+                            state!!,
+                        )
+                    resultValue =
+                        divideHelper(
+                            convertedUnits.first.first.toCqlDecimal(),
+                            convertedUnits.second.first.toCqlDecimal(),
                             state,
                         )
+                    val rawResultUnit =
+                        UnitUtils.combineUnits(
+                            convertedUnits.first.second,
+                            convertedUnits.second.second,
+                            UnitOperation.DIVIDE,
+                            state,
+                        )
+                    resultUnit = rawResultUnit!!.ifEmpty { "1" }
                 } catch (e: Exception) {
                     @Suppress("TooGenericExceptionThrown") throw RuntimeException(e)
                 }

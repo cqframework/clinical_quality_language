@@ -31,8 +31,8 @@ internal class QuantityDivideTest : CqlTestBase() {
     @Test
     fun convertedUnitsKeepNoTrailingZeros() {
         assertDivide("2 '1'", q("1.0", "g"), q("500", "mg"))
-        assertDivide("2500 'g.m-3'", q("10.0", "mg"), q("4.0", "mL"))
-        assertDivide("0.04 'm'", q("12", "cm2"), q("3", "cm"))
+        assertDivide("2.5 'mg/mL'", q("10.0", "mg"), q("4.0", "mL"))
+        assertDivide("4 'cm'", q("12", "cm2"), q("3", "cm"))
         assertDivide("453.59237 '1'", q("1", "[lb_av]"), q("1", "g"))
         assertDivide("20 '1'", q("1", "h"), q("3", "min"))
     }
