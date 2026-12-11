@@ -2,7 +2,10 @@ package org.opencds.cqf.cql.engine.util
 
 import kotlin.collections.linkedMapOf
 import kotlin.text.Regex
+import org.cqframework.cql.cql2elm.ucum.UcumService
 import org.cqframework.cql.shared.BigDecimal
+import org.cqframework.cql.shared.RoundingMode
+import org.cqframework.cql.shared.ZERO
 import org.opencds.cqf.cql.engine.execution.State
 
 enum class UnitOperation {
@@ -257,11 +260,45 @@ object UnitUtils {
         val ucumService = state?.environment?.libraryManager?.ucumService!!
 
         return try {
-            ucumService.convert(fromVal, sourceUnit, destUnit)
+            // Throws if the units are not commensurable
+            val converted = ucumService.convert(fromVal, sourceUnit, destUnit)
+            if (ucumService.convert(ZERO, sourceUnit, destUnit).compareTo(ZERO) != 0) {
+                // A scale with an offset, such as 'Cel' to 'K', which unit sizes cannot convert
+                converted
+            } else {
+                // UCUM's convert rounds the conversion factor to the significant figures of the
+                // unit definitions ('[mi_i]' is 1609 'm'), so scale by the exact unit sizes
+                val exact =
+                    fromVal
+                        .multiply(canonicalSize(ucumService, sourceUnit))
+                        .divide(
+                            canonicalSize(ucumService, destUnit),
+                            CONVERSION_SCALE,
+                            RoundingMode.HALF_UP,
+                        )
+                        .stripTrailingZeros()
+                // Keep whole numbers out of exponent notation: 1000000000, not 1E+9
+                if (exact.scale() < 0) exact.setScale(0) else exact
+            }
         } catch (e: Exception) {
             null
         }
     }
+
+    /**
+     * Decimal places kept when converting, before arithmetic rounds to the Decimal precision. Unit
+     * sizes such as 1/60 are themselves rounded, so a few digits more than the 8 a Decimal keeps
+     * absorb that error.
+     */
+    private const val CONVERSION_SCALE = 20
+
+    /**
+     * The size of [unit] in UCUM canonical units: 0.3048 for '[ft_i]' (in 'm'). UCUM's multiply
+     * gives it exactly, where its convert rounds it to the significant figures of the unit
+     * definitions.
+     */
+    private fun canonicalSize(ucumService: UcumService, unit: String): BigDecimal =
+        ucumService.multiply(Pair(BigDecimal("1"), unit), Pair(BigDecimal("1"), "1")).first
 
     private fun splitTopLevel(
         unit: String,

@@ -104,13 +104,9 @@ object DivideEvaluator {
             return if (value != null) Quantity().withValue(value.value).withUnit(left.unit)
             else null
         } else if (left is Interval && right is Interval) {
-            return Interval(
-                divide(left.start, right.start, state),
-                true,
-                divide(left.end, right.end, state),
-                true,
-                state = state,
-            )
+            return UncertaintyArithmetic.combineDivision(left, right, state) { l, r ->
+                divide(l, r, state)
+            }
         }
 
         throw InvalidOperatorArgument(

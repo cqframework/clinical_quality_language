@@ -220,6 +220,12 @@ internal class UnitUtilsTest : CqlTestBase() {
     }
 
     @Test
+    fun convertUsesExactUnitSizes() {
+        // UCUM's convert rounds the mile to 1609 'm'
+        assertEquals(0, convert("1", "[mi_i]", "m")!!.compareTo(BigDecimal("1609.344")))
+    }
+
+    @Test
     fun convertIncompatibleUnitsReturnsNull() {
         assertNull(convert("5", "mg", "day"))
     }
