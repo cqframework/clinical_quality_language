@@ -515,6 +515,8 @@ class BuilderExpressionTest {
     fun parsesExternalConstants() {
         assertExpression("%MeasurementPeriod") { externalConstant("MeasurementPeriod") }
         assertExpression("%default") { externalConstant("default") }
-        assertExpression("%'Quoted Constant'") { externalConstant("Quoted Constant") }
+        assertExpression("%'Quoted Constant'") {
+            externalConstant("Quoted Constant", isString = true)
+        }
     }
 }

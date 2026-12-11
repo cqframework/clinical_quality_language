@@ -2,7 +2,6 @@ package org.hl7.cql.ast
 
 import org.antlr.v4.kotlinruntime.BaseErrorListener
 import org.antlr.v4.kotlinruntime.CharStreams
-import org.antlr.v4.kotlinruntime.CommonToken
 import org.antlr.v4.kotlinruntime.CommonTokenFactory
 import org.antlr.v4.kotlinruntime.Lexer
 import org.antlr.v4.kotlinruntime.LexerNoViableAltException
@@ -108,17 +107,19 @@ internal object StatementBoundaries {
         tokens: MutableList<Token>,
         errors: MutableList<LexerError>,
     ): Int? {
-        val lexer = cqlLexer(CharStreams.fromString(text.substring(start)))
+        val part = text.substring(start)
+        val lexer = cqlLexer(CharStreams.fromString(part))
         // Tokens keep their own text, which otherwise they read from the part by position
         lexer.tokenFactory = CommonTokenFactory(copyText = true)
-        val recorder = ErrorRecorder(start, line - 1)
+        val offsets = Utf16Offsets(part)
+        val recorder = ErrorRecorder(offsets, start, line - 1)
         lexer.removeErrorListeners()
         lexer.addErrorListener(recorder)
         var cut: Int?
         var token: Token
         do {
             val reported = recorder.errors.size
-            token = lexer.nextToken().moveBy(start, line - 1)
+            token = offsets.place(lexer.nextToken(), start, line - 1)
             val newErrors = recorder.errors.drop(reported)
             val spans =
                 newErrors.map { it.startIndex..it.stopIndex } +
@@ -134,19 +135,15 @@ internal object StatementBoundaries {
     }
 
     /**
-     * Moves a token lexed from a part of the text that starts a line to its position in the whole
-     * text.
+     * Records lexer errors, including the text a failed match scanned and discarded, at their
+     * UTF-16 positions in the whole text, given the [offsets] of the part lexed, which starts at
+     * [offset] and [lines] lines down.
      */
-    private fun Token.moveBy(offset: Int, lines: Int): Token =
-        (this as CommonToken).apply {
-            startIndex += offset
-            stopIndex += offset
-            line += lines
-        }
-
-    /** Records lexer errors, including the text a failed match scanned and discarded. */
-    private class ErrorRecorder(private val offset: Int, private val lines: Int) :
-        BaseErrorListener() {
+    private class ErrorRecorder(
+        private val offsets: Utf16Offsets,
+        private val offset: Int,
+        private val lines: Int,
+    ) : BaseErrorListener() {
         val errors = mutableListOf<LexerError>()
 
         override fun syntaxError(
@@ -162,10 +159,10 @@ internal object StatementBoundaries {
             errors +=
                 LexerError(
                     message = msg,
-                    startIndex = failedFrom + offset,
-                    stopIndex = maxOf(failedFrom, failedTo - 1) + offset,
+                    startIndex = offsets.index(failedFrom) + offset,
+                    stopIndex = offsets.stop(maxOf(failedFrom, failedTo - 1)) + offset,
                     line = line + lines,
-                    column = charPositionInLine,
+                    column = offsets.column(failedFrom, charPositionInLine),
                 )
         }
     }

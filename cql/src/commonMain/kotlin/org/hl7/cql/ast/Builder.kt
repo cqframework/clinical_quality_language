@@ -3,22 +3,30 @@ package org.hl7.cql.ast
 import kotlin.js.JsExport
 import kotlinx.serialization.json.Json
 import org.antlr.v4.kotlinruntime.BaseErrorListener
+import org.antlr.v4.kotlinruntime.CharStreams
+import org.antlr.v4.kotlinruntime.CommonTokenFactory
 import org.antlr.v4.kotlinruntime.CommonTokenStream
+import org.antlr.v4.kotlinruntime.DefaultErrorStrategy
 import org.antlr.v4.kotlinruntime.ListTokenSource
+import org.antlr.v4.kotlinruntime.Parser
 import org.antlr.v4.kotlinruntime.ParserRuleContext
 import org.antlr.v4.kotlinruntime.RecognitionException
 import org.antlr.v4.kotlinruntime.Recognizer
 import org.antlr.v4.kotlinruntime.Token
+import org.antlr.v4.kotlinruntime.tree.ErrorNode
 import org.antlr.v4.kotlinruntime.tree.TerminalNode
+import org.cqframework.cql.gen.cqlLexer
 import org.cqframework.cql.gen.cqlParser
 import org.cqframework.cql.shared.BigDecimal
 import org.cqframework.cql.shared.StringEscapeUtils
-import org.hl7.cql.parsetree.createParser
 
 @Suppress("TooManyFunctions", "LongMethod", "CyclomaticComplexMethod", "ReturnCount", "LargeClass")
 class Builder(private val sourceId: String? = null) {
 
     private val problems = mutableListOf<Problem>()
+
+    /** The contexts the parser repaired inline (see [requireComplete]). */
+    private val repaired = mutableSetOf<ParserRuleContext>()
 
     /**
      * Parses a library one top-level declaration at a time (see [StatementBoundaries]), so that a
@@ -27,6 +35,7 @@ class Builder(private val sourceId: String? = null) {
      */
     fun parseLibrary(text: String): LibraryResult {
         problems.clear()
+        repaired.clear()
         val lexed = StatementBoundaries.lex(text)
         val lexerProblems =
             lexed.errors.map {
@@ -143,6 +152,7 @@ class Builder(private val sourceId: String? = null) {
 
     private fun parseLibrary(tokens: List<Token>): ParsedLibrary {
         val parser = cqlParser(CommonTokenStream(ListTokenSource(tokens)))
+        parser.errorHandler = RepairRecorder()
         val listener = ProblemCollector()
         parser.removeErrorListeners()
         parser.addErrorListener(listener)
@@ -212,7 +222,9 @@ class Builder(private val sourceId: String? = null) {
 
     fun parseExpression(text: String): ExpressionResult {
         problems.clear()
-        val parser = createParser(text)
+        repaired.clear()
+        val parser = cqlParser(CommonTokenStream(ListTokenSource(lexAtUtf16Positions(text))))
+        parser.errorHandler = RepairRecorder()
         val listener = ProblemCollector()
         parser.removeErrorListeners()
         parser.addErrorListener(listener)
@@ -228,6 +240,20 @@ class Builder(private val sourceId: String? = null) {
                 )
         }
         return ExpressionResult(expression, problems.toList())
+    }
+
+    /** The tokens of [text], at UTF-16 positions (see [Utf16Offsets]). */
+    private fun lexAtUtf16Positions(text: String): List<Token> {
+        val lexer = cqlLexer(CharStreams.fromString(text))
+        // Tokens keep their own text, since their positions no longer index the stream
+        lexer.tokenFactory = CommonTokenFactory(copyText = true)
+        val offsets = Utf16Offsets(text)
+        val tokens = mutableListOf<Token>()
+        do {
+            val token = offsets.place(lexer.nextToken())
+            tokens += token
+        } while (token.type != Token.EOF)
+        return tokens
     }
 
     private fun buildLibrary(ctx: cqlParser.LibraryContext): Library {
@@ -1000,15 +1026,20 @@ class Builder(private val sourceId: String? = null) {
         ctx.requireComplete()
         val identifier = ctx.identifier()
         val keyword = ctx.keywordIdentifier()
-        val stringToken = ctx.STRING()
+        val string = ctx.STRING()
         val name =
             when {
-                identifier != null -> identifier.toIdentifier().value
-                keyword != null -> keyword.text
-                stringToken != null -> stringToken.text.unquote()
+                identifier != null -> identifier.toIdentifier()
+                keyword != null -> keyword.toIdentifierAsWritten()
+                string != null ->
+                    Identifier(value = string.text.unquote(), locator = string.symbol.toLocator())
                 else -> unexpected(ctx)
             }
-        return ExternalConstantExpression(name = name, locator = ctx.toLocator())
+        return ExternalConstantExpression(
+            name = name,
+            isString = string != null,
+            locator = ctx.toLocator(),
+        )
     }
 
     private fun cqlParser.VersionSpecifierContext.toVersionSpecifier(): VersionSpecifier =
@@ -1897,12 +1928,18 @@ class Builder(private val sourceId: String? = null) {
 
     /**
      * When the parser cannot complete a rule it records the error on that rule's context
-     * ([ParserRuleContext.exception]) and leaves the remaining children out. The generated
-     * accessors for required children assert that they are present, so the Builder checks a context
-     * before reading it and abandons the enclosing node if it is incomplete.
+     * ([ParserRuleContext.exception]) and leaves the remaining children out. When it repairs the
+     * input instead, by inserting a missing token or skipping an extra one, it records no error: it
+     * leaves an [ErrorNode] among the children, or for a choice of tokens such as `'before' |
+     * 'after'` nothing at all, which [RepairRecorder] notes. The generated accessors for required
+     * children assert that they are present, and a repaired context can match none of the Builder's
+     * cases, so the Builder checks a context before reading it and abandons the enclosing node if
+     * it is incomplete or repaired.
      */
     private fun <C : ParserRuleContext> C.requireComplete(): C {
-        if (exception != null) throw IncompleteSyntax()
+        if (exception != null || this in repaired || children?.any { it is ErrorNode } == true) {
+            throw IncompleteSyntax()
+        }
         return this
     }
 
@@ -1947,6 +1984,14 @@ class Builder(private val sourceId: String? = null) {
      */
     private fun unexpected(ctx: ParserRuleContext): Nothing =
         throw UnhandledGrammar(ctx::class.simpleName ?: "rule", ctx.toLocator())
+
+    /** Notes each context the parser repairs by inserting or deleting a token (see [repaired]). */
+    private inner class RepairRecorder : DefaultErrorStrategy() {
+        override fun recoverInline(recognizer: Parser): Token {
+            recognizer.context?.let { repaired += it }
+            return super.recoverInline(recognizer)
+        }
+    }
 
     private inner class ProblemCollector : BaseErrorListener() {
         val problems = mutableListOf<Problem>()

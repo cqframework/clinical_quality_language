@@ -40,6 +40,21 @@ class BuilderFidelityTest {
     }
 
     @Test
+    fun keepsHowAnExternalConstantIsWritten() {
+        fun constant(text: String) =
+            (Builder().parseExpression(text).expression as ExternalConstantExpression).also {
+                assertEquals(text.substring(1), text.spanOf(it.name.locator))
+                assertEquals("x y", it.name.value)
+            }
+        assertEquals(IdentifierStyle.QUOTED, constant("%\"x y\"").name.style)
+        assertEquals(IdentifierStyle.DELIMITED, constant("%`x y`").name.style)
+        assertEquals(
+            listOf(false, false, true),
+            listOf("%\"x y\"", "%`x y`", "%'x y'").map { constant(it).isString },
+        )
+    }
+
+    @Test
     fun locatesEveryIdentifierAtTheTextItWasReadFrom() {
         val text =
             """
@@ -70,6 +85,42 @@ class BuilderFidelityTest {
         for (identifier in identifiers) {
             assertEquals(identifier.written(), text.spanOf(identifier.locator), "$identifier")
         }
+    }
+
+    @Test
+    fun locatesTextAfterACharacterOutsideTheBmpInUtf16Units() {
+        // An emoji is one code point but two UTF-16 units, which ANTLR and String count apart
+        val emoji = "\uD83D\uDE00"
+        val text = "define A: 'smile $emoji'\ndefine B: 'x' + '$emoji' + Y"
+        val result = Builder().parseLibrary(text)
+        assertTrue(result.problems.isEmpty(), result.problems.joinToString { it.message })
+        val (a, b) = result.library.statements.map { it as ExpressionDefinition }
+        assertEquals("define A: 'smile $emoji'", text.spanOf(a.locator))
+        assertEquals("'smile $emoji'", text.spanOf(a.expression.locator))
+        assertEquals("define B: 'x' + '$emoji' + Y", text.spanOf(b.locator))
+        val sum = b.expression as OperatorBinaryExpression
+        assertEquals("'$emoji'", text.spanOf((sum.left as OperatorBinaryExpression).right.locator))
+        val y = sum.right
+        assertEquals("Y", text.spanOf(y.locator))
+        assertEquals(2, y.locator.line)
+        assertEquals("define B: 'x' + '$emoji' + ".length, y.locator.column)
+    }
+
+    @Test
+    fun locatesAnExpressionAfterACharacterOutsideTheBmpInUtf16Units() {
+        val text = "'\uD83D\uDE00' + X"
+        val sum = Builder().parseExpression(text).expression as OperatorBinaryExpression
+        assertEquals("'\uD83D\uDE00'", text.spanOf(sum.left.locator))
+        assertEquals("X", text.spanOf(sum.right.locator))
+        assertEquals(text.length - 1, sum.right.locator.column)
+    }
+
+    @Test
+    fun locatesALexerErrorAfterACharacterOutsideTheBmpInUtf16Units() {
+        val text = "define A: '\uD83D\uDE00' + #"
+        val problem = Builder().parseLibrary(text).problems.first()
+        assertEquals("#", text.spanOf(problem.locator), problem.message)
+        assertEquals(text.length - 1, problem.locator.column)
     }
 
     @Test

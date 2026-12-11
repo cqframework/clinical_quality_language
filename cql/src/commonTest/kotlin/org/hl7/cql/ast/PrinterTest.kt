@@ -110,6 +110,13 @@ class PrinterTest {
     }
 
     @Test
+    fun printsHowAnExternalConstantIsWritten() {
+        for (text in listOf("%x", "%\"x\"", "%`x`", "%'x'", "%default", "%\"and\"", "%'it\\'s'")) {
+            assertEquals(text, Printer.print(Builder().parseExpression(text).expression))
+        }
+    }
+
+    @Test
     fun printsTheSameLayoutEveryTime() {
         val printed =
             Printer.print(
@@ -297,7 +304,7 @@ class PrinterTest {
                 BinaryOperator.POWER,
             )
 
-        @Suppress("CyclomaticComplexMethod")
+        @Suppress("CyclomaticComplexMethod", "LongMethod")
         fun expression(depth: Int): Expression {
             if (depth == 0) return leaf()
             fun sub() = expression(depth - 1)
@@ -333,6 +340,32 @@ class PrinterTest {
                         inclusions = emptyList(),
                         where = sub(),
                     )
+                19 -> AsExpression(sub(), namedType())
+                20 -> ExpandCollapseExpression(ExpandCollapseKind.EXPAND, sub())
+                21 ->
+                    ExpandCollapseExpression(
+                        ExpandCollapseKind.COLLAPSE,
+                        sub(),
+                        perPrecision = "day",
+                    )
+                22 ->
+                    ExpandCollapseExpression(
+                        ExpandCollapseKind.EXPAND,
+                        sub(),
+                        perExpression = sub(),
+                    )
+                23 -> CaseExpression(null, listOf(CaseItem(sub(), sub())), sub())
+                24 -> DifferenceBetweenExpression("days", sub(), sub())
+                25 -> DurationOfExpression("days", sub())
+                26 -> WidthExpression(sub())
+                27 -> ElementExtractorExpression(ElementExtractorKind.SINGLETON, sub())
+                28 -> ConversionExpression(sub(), destinationType = namedType())
+                29 ->
+                    IntervalRelationExpression(sub(), IncludesIntervalPhrase(proper = false), sub())
+                30 -> IntervalRelationExpression(sub(), ConcurrentIntervalPhrase(), sub())
+                31 -> MembershipExpression(MembershipOperator.CONTAINS, left = sub(), right = sub())
+                32 -> OperatorUnaryExpression(UnaryOperator.SUCCESSOR, sub())
+                33 -> CaseExpression(sub(), listOf(CaseItem(sub(), sub())), sub())
                 else -> leaf()
             }
         }
@@ -351,12 +384,13 @@ class PrinterTest {
             NamedTypeSpecifier(QualifiedIdentifier(listOf(Identifier("T"))))
 
         companion object {
-            private const val FORMS = 22
+            private const val FORMS = 36
         }
     }
 
     companion object {
         private const val SEED = 1902
-        private const val GENERATED_TREES = 3000
+        /** Few enough to finish within the 30 seconds a JS test has, on the slowest CI runner. */
+        private const val GENERATED_TREES = 1000
     }
 }

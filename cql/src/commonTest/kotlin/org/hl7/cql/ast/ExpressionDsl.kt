@@ -102,7 +102,8 @@ class ExpressionBuilder {
 
     fun identifier(vararg parts: String): Expression = IdentifierExpression(qualified(*parts))
 
-    fun externalConstant(name: String): Expression = ExternalConstantExpression(name)
+    fun externalConstant(name: String, isString: Boolean = false): Expression =
+        ExternalConstantExpression(Identifier(name), isString)
 
     fun index(target: ExpressionSpec, index: ExpressionSpec): Expression =
         IndexExpression(expression(target), expression(index))
