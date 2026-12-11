@@ -50,7 +50,13 @@ class CqlCompiler(
             }
 
             val ldc = context?.libraryDefinition() ?: return null
-            var identifierText = ldc.qualifiedIdentifier().identifier().text
+            // The identifier may be missing when this runs during error recovery (e.g. a bare
+            // `library`). The generated accessors assert that it is present, so look it up
+            // directly.
+            val identifier =
+                ldc.getRuleContext(cqlParser.QualifiedIdentifierContext::class, 0)
+                    ?.getRuleContext(cqlParser.IdentifierContext::class, 0) ?: return null
+            var identifierText = identifier.text
             // The identifier may or may not be surrounded by double quotes. If it is,
             // "unescape" and strip the delimiting double quotes.
             if (identifierText.startsWith("\"")) {
@@ -63,8 +69,12 @@ class CqlCompiler(
             }
             var versionText: String? = null
             if (ldc.versionSpecifier() != null) {
-                versionText = unescapeCql(ldc.versionSpecifier()!!.text)
-                versionText = versionText.substring(1, versionText.length - 1)
+                val text = unescapeCql(ldc.versionSpecifier()!!.text)
+                // The version string may be missing when this runs during error recovery
+                // (e.g. `library A version`), so only strip quotes that are there.
+                if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) {
+                    versionText = text.substring(1, text.length - 1)
+                }
             }
 
             return VersionedIdentifier().apply {

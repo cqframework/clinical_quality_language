@@ -511,6 +511,27 @@ internal class LibraryTests {
         )
     }
 
+    @Test
+    fun syntaxErrorWithMissingLibraryVersion() {
+        // A missing version string must be reported as a syntax error, not throw while
+        // the error listener builds the library identifier
+        val translator = CqlTranslator.fromText("library A version", LibraryManager(ModelManager()))
+        MatcherAssert.assertThat(translator.errors.size, Matchers.greaterThanOrEqualTo(1))
+        MatcherAssert.assertThat(translator.errors[0].locator!!.library!!.id, Matchers.equalTo("A"))
+        MatcherAssert.assertThat(
+            translator.errors[0].locator!!.library!!.version,
+            Matchers.nullValue(),
+        )
+    }
+
+    @Test
+    fun syntaxErrorWithMissingLibraryIdentifier() {
+        // A bare `library` must be reported as a syntax error, not throw while the error
+        // listener builds the library identifier
+        val translator = CqlTranslator.fromText("library", LibraryManager(ModelManager()))
+        MatcherAssert.assertThat(translator.errors.size, Matchers.greaterThanOrEqualTo(1))
+    }
+
     private fun getExpressionDef(library: Library, name: String?): ExpressionDef {
         for (def in library.statements!!.def) {
             if (def.name.equals(name)) {
