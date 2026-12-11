@@ -204,6 +204,10 @@ object CqlSamples {
             "%default",
             "%'Quoted Constant'",
             "%\"Quoted Identifier\"",
+            "%`Delimited`",
+            "%\"and\"",
+            "%'it\\'s'",
+            "% /* why */ Commented",
             // Types
             "1 is Integer",
             "1 as Integer",

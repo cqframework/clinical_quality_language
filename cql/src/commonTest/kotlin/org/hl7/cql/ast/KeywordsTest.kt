@@ -58,7 +58,7 @@ class KeywordsTest {
         fun type(name: String) = NamedTypeSpecifier(QualifiedIdentifier(listOf(Identifier(name))))
         val positions: List<Pair<String, (String) -> Expression>> =
             listOf(
-                "external constant" to { k -> ExternalConstantExpression(k) },
+                "external constant" to { k -> ExternalConstantExpression(Identifier(k)) },
                 "property" to { k -> PropertyAccessExpression(a, Identifier(k)) },
                 "function after a dot" to
                     { k ->

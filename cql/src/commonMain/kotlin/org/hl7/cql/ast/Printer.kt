@@ -738,7 +738,8 @@ private class Writer {
             is IdentifierExpression -> identifierExpression(expression.name)
             is ExternalConstantExpression -> {
                 write("%")
-                write(Identifier(expression.name).written(NameRule.REFERENTIAL))
+                if (expression.isString) write(quote('\'', expression.name.value))
+                else identifier(expression.name, NameRule.REFERENTIAL)
             }
             is OperatorBinaryExpression -> {
                 val level = precedence(expression.operator)

@@ -28,10 +28,16 @@ data class IdentifierExpression(
     override val locator: Locator = Locator.UNKNOWN,
 ) : Expression
 
+/**
+ * A constant defined outside CQL, such as `%name`. [isString] is whether the name is written as a
+ * string, as in `%'name'`, a form only an external constant has; the style of [name] is then
+ * [IdentifierStyle.PLAIN] and has no meaning.
+ */
 @Serializable
 @SerialName("externalConstant")
 data class ExternalConstantExpression(
-    val name: String,
+    val name: Identifier,
+    val isString: Boolean = false,
     override val locator: Locator = Locator.UNKNOWN,
 ) : Expression
 

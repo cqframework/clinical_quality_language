@@ -110,6 +110,13 @@ class PrinterTest {
     }
 
     @Test
+    fun printsHowAnExternalConstantIsWritten() {
+        for (text in listOf("%x", "%\"x\"", "%`x`", "%'x'", "%default", "%\"and\"", "%'it\\'s'")) {
+            assertEquals(text, Printer.print(Builder().parseExpression(text).expression))
+        }
+    }
+
+    @Test
     fun printsTheSameLayoutEveryTime() {
         val printed =
             Printer.print(

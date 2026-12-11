@@ -1026,15 +1026,20 @@ class Builder(private val sourceId: String? = null) {
         ctx.requireComplete()
         val identifier = ctx.identifier()
         val keyword = ctx.keywordIdentifier()
-        val stringToken = ctx.STRING()
+        val string = ctx.STRING()
         val name =
             when {
-                identifier != null -> identifier.toIdentifier().value
-                keyword != null -> keyword.text
-                stringToken != null -> stringToken.text.unquote()
+                identifier != null -> identifier.toIdentifier()
+                keyword != null -> keyword.toIdentifierAsWritten()
+                string != null ->
+                    Identifier(value = string.text.unquote(), locator = string.symbol.toLocator())
                 else -> unexpected(ctx)
             }
-        return ExternalConstantExpression(name = name, locator = ctx.toLocator())
+        return ExternalConstantExpression(
+            name = name,
+            isString = string != null,
+            locator = ctx.toLocator(),
+        )
     }
 
     private fun cqlParser.VersionSpecifierContext.toVersionSpecifier(): VersionSpecifier =

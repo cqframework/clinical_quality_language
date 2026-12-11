@@ -40,6 +40,21 @@ class BuilderFidelityTest {
     }
 
     @Test
+    fun keepsHowAnExternalConstantIsWritten() {
+        fun constant(text: String) =
+            (Builder().parseExpression(text).expression as ExternalConstantExpression).also {
+                assertEquals(text.substring(1), text.spanOf(it.name.locator))
+                assertEquals("x y", it.name.value)
+            }
+        assertEquals(IdentifierStyle.QUOTED, constant("%\"x y\"").name.style)
+        assertEquals(IdentifierStyle.DELIMITED, constant("%`x y`").name.style)
+        assertEquals(
+            listOf(false, false, true),
+            listOf("%\"x y\"", "%`x y`", "%'x y'").map { constant(it).isString },
+        )
+    }
+
+    @Test
     fun locatesEveryIdentifierAtTheTextItWasReadFrom() {
         val text =
             """
