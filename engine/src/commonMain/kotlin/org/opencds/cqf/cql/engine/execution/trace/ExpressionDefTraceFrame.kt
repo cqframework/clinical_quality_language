@@ -77,8 +77,7 @@ class ExpressionDefTraceFrame(
                             activationFrame.library,
                             element,
                             activationFrame.variables.toList().reversed(),
-                            activationFrame.contextName!! to
-                                contextValues[activationFrame.contextName],
+                            activationFrame.context(contextValues),
                             activationFrame.result,
                             subframes,
                         )
@@ -92,8 +91,7 @@ class ExpressionDefTraceFrame(
                             activationFrame.library,
                             element,
                             activationFrame.variables.toList().reversed(),
-                            activationFrame.contextName!! to
-                                contextValues[activationFrame.contextName],
+                            activationFrame.context(contextValues),
                             activationFrame.result,
                             subframes,
                         )
