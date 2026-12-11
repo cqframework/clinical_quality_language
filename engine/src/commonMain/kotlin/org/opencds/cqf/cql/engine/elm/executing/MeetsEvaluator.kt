@@ -30,7 +30,6 @@ object MeetsEvaluator {
         precision: kotlin.String?,
         state: State?,
     ): Boolean? {
-        var precision = precision
         if (left == null && right == null) {
             return null
         }
@@ -50,33 +49,25 @@ object MeetsEvaluator {
                 return SameAsEvaluator.sameAs(
                     SuccessorEvaluator.successor(left),
                     right,
-                    tempPrecision,
+                    null,
                     state,
                 )
             } else if (precision != null && left.isUncertain(Precision.fromString(precision))) {
                 return SameAsEvaluator.sameAs(left, right, precision, state)
             }
 
-            if (precision == null) {
-                precision = tempPrecision
-            }
+            // Without a precision, the value after left compares with right as Same As does
+            // without one, so seconds and milliseconds are a single precision
+            val step = Precision.fromString(precision ?: tempPrecision).toChronoUnit()
 
             // the following blocks adds 1 with the left and check if it is same as right when both
             // params are of type
             // DateTime/Time
             if (left is DateTime && right is DateTime) {
-                val dt =
-                    DateTime(
-                        left.dateTime.plus(1, Precision.fromString(precision).toChronoUnit()),
-                        (left as BaseTemporal).precision,
-                    )
+                val dt = DateTime(left.dateTime.plus(1, step), (left as BaseTemporal).precision)
                 return SameAsEvaluator.sameAs(dt, right, precision, state)
             } else if (left is Time) {
-                val t =
-                    Time(
-                        left.time.plus(1, Precision.fromString(precision).toChronoUnit()),
-                        (left as BaseTemporal).precision,
-                    )
+                val t = Time(left.time.plus(1, step), (left as BaseTemporal).precision)
                 return SameAsEvaluator.sameAs(t, right, precision, state)
             }
         }

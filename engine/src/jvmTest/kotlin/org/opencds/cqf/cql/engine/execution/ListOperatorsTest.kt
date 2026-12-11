@@ -783,6 +783,8 @@ internal class ListOperatorsTest : CqlTestBase() {
         value = results["ProperContainsTimeTrue"]!!.value
         assertEquals(Boolean.TRUE, value)
 
+        // #1962: seconds and milliseconds are a single precision, so a value given to seconds
+        // compares as one with 0 milliseconds
         value = results["ProperContainsTimeNull"]!!.value
         assertEquals(Boolean.FALSE, value)
 
@@ -795,6 +797,8 @@ internal class ListOperatorsTest : CqlTestBase() {
         value = results["ProperInTimeTrue"]!!.value
         assertEquals(Boolean.TRUE, value)
 
+        // #1962: seconds and milliseconds are a single precision, so a value given to seconds
+        // compares as one with 0 milliseconds
         value = results["ProperInTimeNull"]!!.value
         assertEquals(Boolean.FALSE, value)
 
