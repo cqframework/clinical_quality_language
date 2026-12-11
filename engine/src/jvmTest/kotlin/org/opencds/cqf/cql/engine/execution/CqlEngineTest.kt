@@ -9,6 +9,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.cqframework.cql.cql2elm.LibraryManager
+import org.cqframework.cql.cql2elm.StringLibrarySourceProvider
 import org.opencds.cqf.cql.engine.debug.DebugMap
 import org.opencds.cqf.cql.engine.debug.DebugResultEntry
 import org.opencds.cqf.cql.engine.exception.CqlException
@@ -53,6 +55,49 @@ internal class CqlEngineTest : CqlTestBase() {
                 engine.evaluate { library(versionedIdentifier) }.onlyResultOrThrow
             }
         assertContains(exception.message!!, "Library Invalid loaded, but had errors:")
+    }
+
+    @Test
+    fun invalidIncludedCql() {
+        val versionedIdentifier = toElmIdentifier("IncludesInvalid")
+        val exception =
+            assertFailsWith<CqlException> {
+                engine.evaluate { library(versionedIdentifier) }.onlyResultOrThrow
+            }
+        assertEquals(
+            "Library IncludesInvalid loaded, but had errors: Invalid 6:0 Syntax error at define",
+            exception.message,
+        )
+    }
+
+    @Test
+    fun invalidIncludedCqlOfCachedLibrary() {
+        // The including library comes from the library cache, compiled where its include compiled,
+        // so the engine meets the include's errors when it loads the include itself.
+        val versionedIdentifier = toElmIdentifier("IncludesInvalid")
+        val cachingLibraryManager = libraryManager
+        val compilingLibraryManager =
+            LibraryManager(cachingLibraryManager.modelManager, createOptionsMin())
+        compilingLibraryManager.librarySourceLoader.registerProvider(
+            StringLibrarySourceProvider(
+                listOf(
+                    "library IncludesInvalid include Invalid called Invalid define \"Number\": Invalid.\"Number\"",
+                    "library Invalid define \"Number\": 4",
+                )
+            )
+        )
+        cachingLibraryManager.compiledLibraries[versionedIdentifier] =
+            compilingLibraryManager.resolveLibrary(versionedIdentifier)
+        val cachingEngine = CqlEngine(Environment(cachingLibraryManager))
+
+        val exception =
+            assertFailsWith<CqlException> {
+                cachingEngine.evaluate { library(versionedIdentifier) }.onlyResultOrThrow
+            }
+        assertEquals(
+            "library Invalid loaded, but had errors: Invalid 6:0 Syntax error at define",
+            exception.message,
+        )
     }
 
     @Test
