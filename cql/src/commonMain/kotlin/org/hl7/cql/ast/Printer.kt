@@ -221,36 +221,6 @@ private class Writer {
         block()
         indent--
     }
-/**
- * The grammar rules an identifier is read by, which differ in the keywords they take unquoted. A
- * keyword is lexed as itself, so a plain `identifier` takes none; the others take the keywords of
- * their rule in `cql.g4`.
- */
-private enum class NameRule {
-    /** `identifier`: names of declarations, aliases and qualifiers. */
-    IDENTIFIER,
-    /** `referentialIdentifier`: references, properties and tuple elements. */
-    REFERENTIAL,
-    /** `referentialOrTypeNameIdentifier`: the last part of a named type. */
-    TYPE_NAME,
-    /**
-     * `identifierOrFunctionIdentifier`: a function's name where it is defined or called with `.`.
-     */
-    FUNCTION,
-}
-
-/** Whether [value] can be written without quotes where the grammar reads it by [rule]. */
-private fun isPlainAt(value: String, rule: NameRule): Boolean =
-    plainIdentifier.matches(value) &&
-        (value !in Keywords.all ||
-            when (rule) {
-                NameRule.IDENTIFIER -> false
-                NameRule.REFERENTIAL -> value in Keywords.keywordIdentifiers
-                NameRule.TYPE_NAME ->
-                    value in Keywords.keywordIdentifiers || value in Keywords.typeNameIdentifiers
-                NameRule.FUNCTION -> value in Keywords.functionIdentifiers
-            })
-
 
     private fun comment(comment: Comment) {
         if (!atLineStart && out.lastOrNull()?.let { it == ' ' || it == '(' } == false) write(" ")
@@ -569,10 +539,6 @@ private fun isPlainAt(value: String, rule: NameRule): Boolean =
             }
         }
     }
-
-    /** A `qualifiedIdentifierExpression`, every part of which is a `referentialIdentifier`. */
-    private fun identifierExpression(name: QualifiedIdentifier) =
-        qualifiedIdentifier(name, last = NameRule.REFERENTIAL, qualifiers = NameRule.REFERENTIAL)
 
     // Expressions
 
