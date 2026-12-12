@@ -8,6 +8,7 @@ import org.opencds.cqf.cql.engine.elm.executing.MultiplyEvaluator.multiply
 import org.opencds.cqf.cql.engine.execution.State
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
+import org.opencds.cqf.cql.engine.runtime.CalendarDurationHelper
 import org.opencds.cqf.cql.engine.runtime.ClassInstance
 import org.opencds.cqf.cql.engine.runtime.Code
 import org.opencds.cqf.cql.engine.runtime.CodeSystem
@@ -102,14 +103,13 @@ object EquivalentEvaluator {
         if (left is Decimal && right is Decimal) {
             val leftDecimal = DecimalHelper.verifyPrecision(left.value, 0)
             val rightDecimal = DecimalHelper.verifyPrecision(right.value, 0)
-            val minScale = min(leftDecimal.scale(), rightDecimal.scale())
-            if (minScale >= 0) {
-                return (leftDecimal
-                        .setScale(minScale, RoundingMode.HALF_UP)
-                        .compareTo(rightDecimal.setScale(minScale, RoundingMode.HALF_UP)) == 0)
-                    .toCqlBoolean()
-            }
-            return (leftDecimal.compareTo(rightDecimal) == 0).toCqlBoolean()
+            // Stripping trailing zeroes turns 10.0 into 1E+1 (scale -1). Only zeroes after the
+            // decimal point count, so the precision is never below 0 decimal places.
+            val minScale = min(leftDecimal.scale(), rightDecimal.scale()).coerceAtLeast(0)
+            return (leftDecimal
+                    .setScale(minScale, RoundingMode.HALF_UP)
+                    .compareTo(rightDecimal.setScale(minScale, RoundingMode.HALF_UP)) == 0)
+                .toCqlBoolean()
         }
 
         if (left is String && right is String) {
@@ -183,6 +183,15 @@ object EquivalentEvaluator {
             else false
         if (simpleResult) {
             return Boolean.TRUE
+        } else if (
+            CalendarDurationHelper.isCalendarKeyword(left.unit) ||
+                CalendarDurationHelper.isCalendarKeyword(right.unit)
+        ) {
+            // Calendar duration keywords (1 year ~ 365 days); the UCUM service doesn't know them.
+            val values =
+                CalendarDurationHelper.inCommonUnit(left, right, equivalence = true)
+                    ?: return Boolean.FALSE
+            return equivalent(values.first.toCqlDecimal(), values.second.toCqlDecimal())
         } else {
             // The simple rule indicated that the units are not comparable, try to convert the value
             // of right Quantity to the unit of left Quantity and check for equivalence again if the

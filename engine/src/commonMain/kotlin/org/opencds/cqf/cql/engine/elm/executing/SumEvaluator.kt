@@ -25,18 +25,15 @@ object SumEvaluator {
         }
 
         if (source is List) {
-            var sum: Value? = null
-            for (element in source) {
-                if (element == null) {
-                    continue
+            val elements = source.filterNotNull()
+            var sum: Value? = elements.firstOrNull()
+            for (element in elements.drop(1)) {
+                // A null total means the sum overflowed, so the whole sum is null. Carrying on
+                // would restart the total from the next element.
+                if (sum == null) {
+                    break
                 }
-
-                sum =
-                    if (sum == null) {
-                        element
-                    } else {
-                        AddEvaluator.add(sum, element, state)
-                    }
+                sum = AddEvaluator.add(sum, element, state)
             }
 
             return sum
