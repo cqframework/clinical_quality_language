@@ -1,0 +1,3 @@
+[submodule "conformance/cql-tests"]
+	path = conformance/cql-tests
+	url = https://github.com/cqframework/cql-tests.git

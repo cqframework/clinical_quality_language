@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # Proposes bumps of the conformance/cql-tests submodule pin.
+  - package-ecosystem: gitsubmodule
+    directory: "/"
+    schedule:
+      interval: weekly
