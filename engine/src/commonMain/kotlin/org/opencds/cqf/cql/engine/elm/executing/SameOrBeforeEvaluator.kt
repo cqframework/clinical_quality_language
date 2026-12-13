@@ -141,7 +141,6 @@ object SameOrBeforeEvaluator {
         precision: kotlin.String?,
         state: State?,
     ): Boolean? {
-        var precision = precision
         if (left == null || right == null) {
             return null
         }
@@ -151,13 +150,12 @@ object SameOrBeforeEvaluator {
             return onOrBefore(left, right, precision, state)
         }
 
-        if (precision == null) {
-            precision =
-                BaseTemporal.getHighestPrecision(left as BaseTemporal, right as BaseTemporal)
-        }
-
         if (left is BaseTemporal && right is BaseTemporal) {
-            val result = left.compareToPrecision(right, Precision.fromString(precision))
+            // Without a precision, compare as Greater/Less do: from years to the finest precision
+            // of either value, with seconds and milliseconds as a single precision
+            val result =
+                if (precision == null) left.compare(right, false)
+                else left.compareToPrecision(right, Precision.fromString(precision))
             return (if (result == null) null else result == 0 || result < 0)?.toCqlBoolean()
         }
 
