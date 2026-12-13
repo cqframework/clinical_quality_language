@@ -1,7 +1,6 @@
 package org.opencds.cqf.cql.engine.elm.executing
 
 import kotlin.jvm.JvmStatic
-import kotlin.math.abs
 import kotlin.math.pow
 import org.cqframework.cql.shared.BigDecimal
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument
@@ -23,6 +22,31 @@ When invoked with mixed Integer and Decimal arguments, the Integer argument will
 If either argument is null, the result is null.
 */
 object PowerEvaluator {
+    /**
+     * Above this exponent, 1 / base^n is below the smallest Decimal step (10^-8) for any base other
+     * than 0, 1 and -1, so it rounds to the same value as for any larger exponent of the same
+     * parity.
+     */
+    private const val MAX_SIGNIFICANT_NEGATIVE_EXPONENT = 64L
+
+    /**
+     * Integer and Long power with a negative [exponent], as the Decimal 1.0 / base^-exponent. The
+     * division follows the Divide operator, so a zero base gives null and the result is rounded to
+     * Decimal precision.
+     */
+    private fun negativePower(base: kotlin.Long, exponent: kotlin.Long): Value? {
+        // The exponent is reduced to a small value of the same parity before it is negated, so
+        // the minimum Long does not overflow
+        val reduced =
+            if (exponent >= -MAX_SIGNIFICANT_NEGATIVE_EXPONENT) -exponent
+            else MAX_SIGNIFICANT_NEGATIVE_EXPONENT - (exponent and 1L)
+        return DivideEvaluator.divide(
+            BigDecimal("1.0").toCqlDecimal(),
+            BigDecimal(base).pow(reduced.toInt()).toCqlDecimal(),
+            null,
+        )
+    }
+
     @JvmStatic
     fun power(left: Value?, right: Value?): Value? {
         if (left == null || right == null) {
@@ -31,43 +55,30 @@ object PowerEvaluator {
 
         if (left is Integer && right is Integer) {
             if (right.value < 0) {
-                return reciprocalPower(left.value.toLong(), abs(right.value))
+                return negativePower(left.value.toLong(), right.value.toLong())
             }
-            return BigDecimal(left.value).pow(right.value).toInt().toCqlInteger()
+            return CheckedArithmetic.power(left.value, right.value)?.toCqlInteger()
         }
 
         if (left is Long && right is Long) {
             if (right.value < 0) {
-                return reciprocalPower(left.value, abs(right.value.toInt()))
+                return negativePower(left.value, right.value)
             }
 
-            return BigDecimal(left.value).pow(right.value.toInt()).toLong().toCqlLong()
+            return CheckedArithmetic.power(left.value, right.value)?.toCqlLong()
         }
 
         if (left is Decimal && right is Decimal) {
             val result = left.value.toDouble().pow(right.value.toDouble())
-            // If the result cannot be represented as a Decimal (0.0 ^ -1.0 is infinite and
-            // -1.0 ^ 0.5 is undefined), the spec requires the result to be null, as for Exp and Ln.
-            if (result.isInfinite() || result.isNaN()) {
+            if (!result.isFinite()) {
                 return null
             }
-            return DecimalHelper.verifyPrecision(BigDecimal(result), null).toCqlDecimal()
+            return DecimalHelper.validateDecimal(BigDecimal(result), null)?.toCqlDecimal()
         }
 
         throw InvalidOperatorArgument(
             "Power(Integer, Integer), Power(Long, Long) or Power(Decimal, Decimal)",
             "Power(${left.typeAsString}, ${right.typeAsString})",
         )
-    }
-
-    /**
-     * Returns 1 / base^exponent, or null when base is 0, since that division by zero cannot be
-     * represented.
-     */
-    private fun reciprocalPower(base: kotlin.Long, exponent: Int): Decimal? {
-        if (base == 0L) {
-            return null
-        }
-        return BigDecimal(1).divide(BigDecimal(base).pow(exponent)).toCqlDecimal()
     }
 }

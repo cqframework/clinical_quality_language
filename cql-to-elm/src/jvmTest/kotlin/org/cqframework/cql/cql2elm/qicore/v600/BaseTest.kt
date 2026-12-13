@@ -11,6 +11,7 @@ import org.hl7.cql.model.ClassType
 import org.hl7.cql.model.DataType
 import org.hl7.cql.model.ListType
 import org.hl7.elm.r1.And
+import org.hl7.elm.r1.As
 import org.hl7.elm.r1.CalculateAge
 import org.hl7.elm.r1.CalculateAgeAt
 import org.hl7.elm.r1.Equal
@@ -18,11 +19,13 @@ import org.hl7.elm.r1.Equivalent
 import org.hl7.elm.r1.Expression
 import org.hl7.elm.r1.ExpressionDef
 import org.hl7.elm.r1.FunctionRef
+import org.hl7.elm.r1.If
 import org.hl7.elm.r1.InValueSet
 import org.hl7.elm.r1.IncludedIn
 import org.hl7.elm.r1.IsNull
 import org.hl7.elm.r1.Last
 import org.hl7.elm.r1.Not
+import org.hl7.elm.r1.Null
 import org.hl7.elm.r1.Or
 import org.hl7.elm.r1.Property
 import org.hl7.elm.r1.Query
@@ -680,5 +683,23 @@ internal class BaseTest {
         val functionRef = returnClause.expression as FunctionRef?
         assertThat<String?>(functionRef!!.libraryName, CoreMatchers.equalTo<String?>("FHIRHelpers"))
         assertThat<String?>(functionRef.name, CoreMatchers.equalTo<String?>("ToConcept"))
+    }
+
+    @Test
+    @Throws(IOException::class)
+    fun issue1871NullElseBranchStaysNull() {
+        // The null else branch is converted to the choice-typed interval of the other branches;
+        // it must stay null rather than becoming an interval with null boundaries
+        val translator = TestUtils.runSemanticTest("qicore/v600/Issue1871.cql", 0)
+        val defs = translator.toELM()!!.statements!!.def.associateBy { it.name }
+
+        for (name in listOf("abatementIntervalMinimal", "abatementInterval")) {
+            var expression = defs[name]!!.expression
+            while (expression is If) {
+                expression = expression.`else`
+            }
+            assertThat(name, expression, Matchers.instanceOf(As::class.java))
+            assertThat(name, (expression as As).operand, Matchers.instanceOf(Null::class.java))
+        }
     }
 }

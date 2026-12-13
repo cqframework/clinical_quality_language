@@ -4,8 +4,6 @@ import kotlin.jvm.JvmStatic
 import org.cqframework.cql.shared.BigDecimal
 import org.cqframework.cql.shared.ONE
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument
-import org.opencds.cqf.cql.engine.exception.TypeOverflow
-import org.opencds.cqf.cql.engine.exception.TypeUnderflow
 import org.opencds.cqf.cql.engine.runtime.Constants
 import org.opencds.cqf.cql.engine.runtime.Date
 import org.opencds.cqf.cql.engine.runtime.DateTime
@@ -41,19 +39,19 @@ object PredecessorEvaluator {
     private const val MIN_YEAR = 1
 
     /**
-     * Checks if the given BigDecimal value is less than the minimum allowed value for Decimal type.
-     *
-     * @param value the value to check
-     * @return the value if it is not less than the minimum allowed value
-     * @throws TypeOverflow if the value is less than the minimum allowed for Decimal type
+     * Returns [value] as a Decimal, or null if it is less than the minimum Decimal value and so
+     * cannot be represented.
      */
-    private fun checkMinDecimal(value: BigDecimal): BigDecimal {
-        if (value.compareTo(Constants.MIN_DECIMAL) < 0) {
-            throw TypeUnderflow(
-                "The result of the predecessor operation precedes the minimum value allowed for the Decimal type"
-            )
-        }
-        return value
+    private fun decimalOrNull(value: BigDecimal): Decimal? =
+        if (value.compareTo(Constants.MIN_DECIMAL) < 0) null else value.toCqlDecimal()
+
+    /** Applies [predecessor] to the value of [quantity], keeping its unit. */
+    private fun quantityPredecessor(
+        quantity: Quantity,
+        predecessor: (Decimal) -> Value?,
+    ): Quantity? {
+        val value = predecessor(quantity.value!!.toCqlDecimal()) as Decimal? ?: return null
+        return Quantity().withValue(value.value).withUnit(quantity.unit)
     }
 
     @JvmStatic
@@ -62,32 +60,15 @@ object PredecessorEvaluator {
             return null
         }
 
+        // If the argument is already the minimum value for its type, the result is null.
         if (value is Integer) {
-            if (value.value <= Constants.MIN_INT) {
-                throw TypeUnderflow(
-                    "The result of the predecessor operation precedes the minimum value allowed for the Integer type"
-                )
-            }
-            return (value.value - 1).toCqlInteger()
+            return if (value.value <= Constants.MIN_INT) null else (value.value - 1).toCqlInteger()
         } else if (value is Long) {
-            if (value.value <= Constants.MIN_LONG) {
-                throw TypeUnderflow(
-                    "The result of the predecessor operation precedes the minimum value allowed for the Long type"
-                )
-            }
-            return (value.value - 1).toCqlLong()
+            return if (value.value <= Constants.MIN_LONG) null else (value.value - 1).toCqlLong()
         } else if (value is Decimal) {
-            return checkMinDecimal(value.value.subtract(BigDecimal("0.00000001"))).toCqlDecimal()
+            return decimalOrNull(value.value.subtract(BigDecimal("0.00000001")))
         } else if (value is Quantity) {
-            if (value.value!!.compareTo(Constants.MIN_DECIMAL) <= 0) {
-                throw TypeUnderflow(
-                    "The result of the predecessor operation precedes the minimum value allowed for the Decimal type"
-                )
-            }
-            val quantity = value
-            return Quantity()
-                .withValue((predecessor(quantity.value.toCqlDecimal()) as Decimal).value)
-                .withUnit(quantity.unit)
+            return quantityPredecessor(value) { predecessor(it) }
         } else if (value is Date) {
             val prev = value.date.minus(1, value.precision.toChronoUnit())
             // If decrementing underflows the representable year range, the result is null.
@@ -136,17 +117,11 @@ object PredecessorEvaluator {
     @JvmStatic
     fun predecessor(value: Value?, quantity: Quantity): Value? {
         if (value is Decimal) {
-            if (quantity.value!!.scale() > 0) {
-                return checkMinDecimal(
-                        value.value.subtract(ONE.scaleByPowerOfTen(-quantity.value.scale()))
-                    )
-                    .toCqlDecimal()
-            }
-            return checkMinDecimal(value.value.subtract(ONE)).toCqlDecimal()
+            val scale = quantity.value!!.scale()
+            val step = if (scale > 0) ONE.scaleByPowerOfTen(-scale) else ONE
+            return decimalOrNull(value.value.subtract(step))
         } else if (value is Quantity) {
-            return Quantity()
-                .withValue((predecessor(value.value?.toCqlDecimal(), quantity) as Decimal).value)
-                .withUnit(value.unit)
+            return quantityPredecessor(value) { predecessor(it, quantity) }
         }
 
         return predecessor(value)

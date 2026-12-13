@@ -77,40 +77,52 @@ object ExpandEvaluator {
         per: Quantity,
         state: State?,
     ): kotlin.collections.List<Interval>? {
-        var start = interval.start
-        var nextStart = addPer(start!!, per, state)
+        var start: Value? = interval.start
 
-        // per may be too small
-        if (true != LessEvaluator.less(start, nextStart, state)?.value) {
+        // per may be too small. A null next start means start + per overflowed, which is not
+        // a per that is too small.
+        val firstNextStart = addPer(start!!, per, state)
+        if (
+            firstNextStart != null &&
+                true != LessEvaluator.less(start, firstNextStart, state)?.value
+        ) {
             return null
         }
 
+        // Each interval's end is compared with the input's end directly, rather than comparing
+        // the next start with the successor of the input's end, which is null when the input ends
+        // at the maximum value of its point type.
         val returnedIntervals = mutableListOf<Interval>()
-        val endSuccessor = SuccessorEvaluator.successor(interval.end, per)
-        while (true) {
-            val lessOrEqual = LessOrEqualEvaluator.lessOrEqual(nextStart, endSuccessor, state)
-            if (lessOrEqual == null) {
-                return null
-            }
-            if (lessOrEqual.value) {
-                returnedIntervals.add(
-                    Interval(
-                        start,
-                        true,
-                        PredecessorEvaluator.predecessor(nextStart, per),
-                        true,
-                        state = state,
-                    )
-                )
-                start = nextStart
-                nextStart = addPer(start!!, per, state)
+        while (start != null) {
+            // A null end means it cannot be represented, so the interval cannot fit
+            val end = intervalEnd(start, per, state)
+            val fits =
+                if (end == null) {
+                    false
+                } else {
+                    LessOrEqualEvaluator.lessOrEqual(end, interval.end, state)?.value ?: return null
+                }
+            if (fits) {
+                returnedIntervals.add(Interval(start, true, end, true, state = state))
+                // Null when end is the maximum value, so there is no room for another interval
+                start = SuccessorEvaluator.successor(end, per)
             } else {
-                break
+                start = null
             }
         }
 
         return returnedIntervals
     }
+
+    /**
+     * Returns the end of the interval of size [per] that starts at [start]: the predecessor of the
+     * next start, or null if it cannot be represented. When the next start itself cannot be
+     * represented, the end is found as predecessor(start) + per instead, so that an interval ending
+     * at the maximum value of the point type is not lost.
+     */
+    private fun intervalEnd(start: Value, per: Quantity, state: State?): Value? =
+        addPer(start, per, state)?.let { PredecessorEvaluator.predecessor(it, per) }
+            ?: PredecessorEvaluator.predecessor(start, per)?.let { addPer(it, per, state) }
 
     /**
      * Implements the interval overload of the expand operator. The calculation is performed the
