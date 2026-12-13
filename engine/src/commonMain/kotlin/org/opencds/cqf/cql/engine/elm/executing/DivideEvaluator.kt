@@ -11,6 +11,8 @@ import org.opencds.cqf.cql.engine.runtime.Interval
 import org.opencds.cqf.cql.engine.runtime.Quantity
 import org.opencds.cqf.cql.engine.runtime.Value
 import org.opencds.cqf.cql.engine.runtime.toCqlDecimal
+import org.opencds.cqf.cql.engine.util.UnitOperation
+import org.opencds.cqf.cql.engine.util.UnitUtils
 
 /*
 /(left Decimal, right Decimal) Decimal
@@ -69,15 +71,29 @@ object DivideEvaluator {
                     divideHelper(leftValue.toCqlDecimal(), rightValue.toCqlDecimal(), state)
                 resultUnit = leftUnit
             } else {
-                val ucumService = state?.environment?.libraryManager?.ucumService!!
                 try {
-                    val result =
-                        ucumService.divideBy(Pair(leftValue, leftUnit), Pair(rightValue, rightUnit))
-                    val unverifiedResultValue = result.first
+                    val convertedUnits =
+                        UnitUtils.convertToMostGranularCommeasurableUnit(
+                            leftValue,
+                            leftUnit,
+                            rightValue,
+                            rightUnit,
+                            state!!,
+                        )
                     resultValue =
-                        DecimalHelper.verifyPrecision(unverifiedResultValue, null).toCqlDecimal()
-                    val rawResultUnit = result.second
-                    resultUnit = rawResultUnit.ifEmpty { "1" }
+                        divideHelper(
+                            convertedUnits.first.first.toCqlDecimal(),
+                            convertedUnits.second.first.toCqlDecimal(),
+                            state,
+                        )
+                    val rawResultUnit =
+                        UnitUtils.combineUnits(
+                            convertedUnits.first.second,
+                            convertedUnits.second.second,
+                            UnitOperation.DIVIDE,
+                            state,
+                        )
+                    resultUnit = rawResultUnit!!.ifEmpty { "1" }
                 } catch (e: Exception) {
                     @Suppress("TooGenericExceptionThrown") throw RuntimeException(e)
                 }
@@ -88,13 +104,9 @@ object DivideEvaluator {
             return if (value != null) Quantity().withValue(value.value).withUnit(left.unit)
             else null
         } else if (left is Interval && right is Interval) {
-            return Interval(
-                divide(left.start, right.start, state),
-                true,
-                divide(left.end, right.end, state),
-                true,
-                state = state,
-            )
+            return UncertaintyArithmetic.combineDivision(left, right, state) { l, r ->
+                divide(l, r, state)
+            }
         }
 
         throw InvalidOperatorArgument(
