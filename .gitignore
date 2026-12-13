@@ -1,5 +1,6 @@
 .DS_Store
 
+.vscode
 .nb-gradle
 .gradle
 .idea
@@ -34,3 +35,5 @@ gen
 
 # mise-vm specific files
 mise.toml
+
+.vscode/
