@@ -42,6 +42,12 @@ import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMP
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.NATIVE_STACK_TRACE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.QUANTITY_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIME_PRECISION_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.isUnknownPeriodEnd
+import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodCqlType
+import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodEnd
+import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.RangeBound
+import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.toRangeBounds
+import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.toRangeCqlType
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
@@ -58,9 +64,6 @@ import org.opencds.cqf.cql.engine.runtime.String
 import org.opencds.cqf.cql.engine.runtime.Time
 import org.opencds.cqf.cql.engine.runtime.Tuple
 import org.opencds.cqf.cql.engine.runtime.Value
-import org.opencds.cqf.cql.engine.runtime.dateTimeTypeName
-import org.opencds.cqf.cql.engine.runtime.dateTypeName
-import org.opencds.cqf.cql.engine.runtime.quantityTypeName
 
 internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
     override fun toFhirId(value: String?): IIdType? {
@@ -211,71 +214,51 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
+        // cqf-cqlType says whether the boundaries are Dates, DateTimes or Times, since a date-only
+        // boundary could be a Date or a DateTime, and a Time is written as a dateTime
         val period = Period()
-        // A missing boundary is a missing start or end, and cqf-cqlType says whether the
-        // boundaries are Dates or DateTimes, since a date-only boundary could be either.
-        if (value.pointType == dateTimeTypeName) {
-            period.addExtension(CQL_TYPE_EXT_URL, StringType("Interval<System.DateTime>"))
-            if (value.low != null) {
-                period.startElement = toFhirDateTime(value.start as DateTime?) as DateTimeType?
-            }
+        period.addExtension(CQL_TYPE_EXT_URL, StringType(toPeriodCqlType(value)))
+        value.start?.let { period.startElement = toFhirPeriodBoundary(it) }
+        if (isUnknownPeriodEnd(value)) {
+            period.endElement = DateTimeType()
+            period.endElement.addExtension(
+                DATA_ABSENT_REASON_EXT_URL,
+                CodeType(DATA_ABSENT_REASON_UNKNOWN_CODE),
+            )
+        } else {
+            toPeriodEnd(value)?.let { period.endElement = toFhirPeriodBoundary(it) }
+        }
+        return period
+    }
 
-            if (value.high != null) {
-                period.endElement = toFhirDateTime(value.end as DateTime?) as DateTimeType?
-            }
-
-            return period
-        } else if (value.pointType == dateTypeName) {
+    private fun toFhirPeriodBoundary(point: Value): DateTimeType {
+        return when (point) {
+            is DateTime -> toFhirDateTime(point) as DateTimeType
             // A FHIR dateTime can hold a date alone, so keep the Date's own precision rather than
-            // building a DateTime at midnight in the server's time zone, and say that the Period
-            // is an Interval<System.Date>, since its boundaries could also be read as DateTimes.
-            period.addExtension(CQL_TYPE_EXT_URL, StringType("Interval<System.Date>"))
-            if (value.low != null) {
-                period.startElement =
-                    DateTimeType(
-                        toFhirDate(value.start as org.opencds.cqf.cql.engine.runtime.Date?)!!
-                            .valueAsString
-                    )
+            // building a DateTime at midnight in the server's time zone
+            is org.opencds.cqf.cql.engine.runtime.Date -> DateTimeType(point.toStringInner())
+            is Time -> {
+                val result = DateTimeType(toPeriodTimeText(point))
+                toTimePrecisionCode(point.precision)?.let {
+                    result.addExtension(TIME_PRECISION_EXT_URL, CodeType(it))
+                }
+                result
             }
-
-            if (value.high != null) {
-                period.endElement =
-                    DateTimeType(
-                        toFhirDate(value.end as org.opencds.cqf.cql.engine.runtime.Date?)!!
-                            .valueAsString
-                    )
-            }
-
-            return period
+            else -> throw IllegalArgumentException("can't write ${point.typeAsString} in a Period")
         }
-
-        throw IllegalArgumentException(
-            "FHIR Period can only be created from an Interval of Date or DateTime type"
-        )
-    }
-
-    override fun toFhirRange(value: Interval?): ICompositeType? {
-        return when {
-            value == null -> null
-            value.pointType == quantityTypeName -> toFhirQuantityRange(value)
-            else -> toFhirNumericRange(value)
-        }
-    }
-
-    private fun toFhirQuantityRange(value: Interval): Range {
-        val range = Range()
-        range.setLow(toFhirQuantity(value.start as Quantity?) as org.hl7.fhir.r5.model.Quantity?)
-        range.setHigh(toFhirQuantity(value.end as Quantity?) as org.hl7.fhir.r5.model.Quantity?)
-
-        return range
     }
 
     // An Interval of Integer, Long or Decimal is a Range of unitless quantities, with cqf-cqlType
-    // giving the interval type, and quantity-precision on each Decimal bound.
-    private fun toFhirNumericRange(value: Interval): Range {
+    // giving the interval type, and quantity-precision on each Decimal bound. An Interval of
+    // Quantity is a Range of Quantities.
+    override fun toFhirRange(value: Interval?): ICompositeType? {
+        if (value == null) {
+            return null
+        }
+
         val (low, high) = toRangeBounds(value)
         val range = Range()
-        range.addExtension(CQL_TYPE_EXT_URL, StringType(toRangeCqlType(value)))
+        toRangeCqlType(value)?.let { range.addExtension(CQL_TYPE_EXT_URL, StringType(it)) }
         if (low != null) {
             range.setLow(toFhirRangeQuantity(low))
         }
@@ -286,6 +269,10 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
     }
 
     private fun toFhirRangeQuantity(bound: RangeBound): org.hl7.fhir.r5.model.Quantity {
+        if (bound.isQuantity) {
+            return toFhirQuantity(Quantity().withValue(bound.value).withUnit(bound.unit))
+                as org.hl7.fhir.r5.model.Quantity
+        }
         val quantity = org.hl7.fhir.r5.model.Quantity().setValue(bound.value)
         if (bound.precision != null) {
             quantity.valueElement.addExtension(
@@ -430,32 +417,22 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
-        if (value.fhirType() == "Range") {
-            val range = value as Range
-            toCqlNumericInterval(
-                    range,
-                    if (range.hasLow()) range.low.valueElement else null,
-                    if (range.hasHigh()) range.high.valueElement else null,
-                )
-                ?.let {
-                    return it
+        return when (value) {
+            is Range ->
+                toCqlRangeInterval(
+                    value,
+                    if (value.hasLow()) value.low else null,
+                    if (value.hasHigh()) value.high else null,
+                ) {
+                    (it as org.hl7.fhir.r5.model.Quantity).valueElement
                 }
-            return Interval(
-                toCqlQuantity(range.getLow()),
-                true,
-                toCqlQuantity(range.getHigh()),
-                true,
-            )
-        } else if (value.fhirType() == "Period") {
-            val period = value as Period
-            return Interval(
-                toCqlPeriodBoundary(period, period.startElement),
-                true,
-                toCqlPeriodBoundary(period, period.endElement),
-                true,
-            )
-        } else {
-            throw IllegalArgumentException("value is not a FHIR Range or Period")
+            is Period ->
+                toCqlPeriodInterval(
+                    value,
+                    if (value.hasStartElement()) value.startElement else null,
+                    if (value.hasEndElement()) value.endElement else null,
+                )
+            else -> throw IllegalArgumentException("value is not a FHIR Range or Period")
         }
     }
 
