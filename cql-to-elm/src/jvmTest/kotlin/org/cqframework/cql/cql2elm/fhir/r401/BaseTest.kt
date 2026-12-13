@@ -126,9 +126,13 @@ internal class BaseTest {
             )
         val functions = translator.toELM()!!.statements!!.def.associateBy { it.name }
 
-        fun branches(name: String): List<Pair<String, String>> {
+        // A null argument gets the call as it resolved without dispatch, or null if it didn't
+        fun branches(
+            name: String,
+            otherwise: Class<*> = Null::class.java,
+        ): List<Pair<String, String>> {
             val case = functions.getValue(name).expression as Case
-            assertThat(case.`else`, Matchers.instanceOf(Null::class.java))
+            assertThat(case.`else`, Matchers.instanceOf(otherwise))
             return case.caseItem.map { item ->
                 val call = item.then as FunctionRef
                 val argument = call.operand.single() as As
@@ -142,7 +146,10 @@ internal class BaseTest {
             branches("equalTypes"),
             `is`(listOf("AllergyIntolerance" to "AllergyIntolerance", "Condition" to "Condition")),
         )
-        assertThat(branches("subtype"), `is`(listOf("Age" to "Quantity", "Period" to "Period")))
+        assertThat(
+            branches("subtype", FunctionRef::class.java),
+            `is`(listOf("Age" to "Quantity", "Period" to "Period")),
+        )
         assertThat(
             branches("noneEqual"),
             `is`(listOf("Age" to "Quantity", "Condition" to "DomainResource")),
@@ -160,6 +167,41 @@ internal class BaseTest {
     }
 
     @Test
+    fun choiceDispatchConversions() {
+        for (level in listOf("1.5", "2.0")) {
+            val translator =
+                TestUtils.runSemanticTest(
+                    "fhir/r401/TestChoiceDispatchConversions.cql",
+                    0,
+                    CqlCompilerOptions().withCompatibilityLevel(level),
+                )
+            val functions = translator.toELM()!!.statements!!.def.associateBy { it.name }
+
+            // A conversion declared on a supertype takes the subtype
+            assertThat(
+                level,
+                functions.getValue("g").expression,
+                Matchers.instanceOf(FunctionRef::class.java),
+            )
+
+            // Both choice arguments are warned of, as dispatch takes only one
+            val warnings = translator.warnings.map { it.message!! }
+            assertThat(
+                "$level: $warnings",
+                warnings
+                    .filter { it.contains("doesn't take") }
+                    .map { it.substringBefore(" of the") },
+                `is`(
+                    listOf(
+                        "The call to m resolves to m(System.Integer, System.Integer), which doesn't take System.String",
+                        "The call to m resolves to m(System.Integer, System.Integer), which doesn't take System.Boolean",
+                    )
+                ),
+            )
+        }
+    }
+
+    @Test
     fun choiceDispatchCanBeDisabled() {
         assertNoChoiceDispatch(
             CqlCompilerOptions(CqlCompilerOptions.Options.DisableChoiceDispatch)
@@ -174,12 +216,15 @@ internal class BaseTest {
     }
 
     private fun assertNoChoiceDispatch(options: CqlCompilerOptions) {
-        // Calls that two overloads each take part of are ambiguous, and those one overload takes
-        // part of are left as resolved, with a warning
+        // A call that two overloads each take part of is ambiguous, one that no overload takes
+        // without a cast to a subtype doesn't resolve, and one that one overload takes part of is
+        // left as resolved, with a warning
         val translator = TestUtils.runSemanticTest("fhir/r401/TestChoiceDispatch.cql", 2, options)
         assertThat(
-            translator.errors.map { it.message!!.substringBefore("(") },
-            `is`(listOf("Call to operator kind", "Call to operator owner")),
+            translator.errors.map {
+                it.message!!.substringBefore(" with signature").substringBefore("(")
+            },
+            `is`(listOf("Call to operator kind", "Could not resolve call to operator owner")),
         )
         val functions = translator.toELM()!!.statements!!.def.associateBy { it.name }
         assertThat(

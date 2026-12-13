@@ -142,18 +142,23 @@ class LibraryBuilder(
     var compatibilityLevel: String? = null
         set(compatibilityLevel) {
             field = compatibilityLevel
-            if (compatibilityLevel != null) {
-                compatibilityVersion = Version(compatibilityLevel)
-            }
+            conversionMap.isChoiceSubtypeCastEnabled = isChoiceDispatchEnabled
         }
+
+    /**
+     * Whether a call on a choice argument is dispatched on the argument's type (#1872): at
+     * compatibility level 2.0 (FHIR-60112), unless DisableChoiceDispatch is set.
+     */
+    internal val isChoiceDispatchEnabled: Boolean
+        get() =
+            isCompatibleWith("2.0") &&
+                !options.options.contains(CqlCompilerOptions.Options.DisableChoiceDispatch)
 
     val isCompatibilityLevel3: Boolean
         get() = ("1.3" == compatibilityLevel)
 
     val isCompatibilityLevel4: Boolean
         get() = ("1.4" == compatibilityLevel)
-
-    private var compatibilityVersion: Version? = null
 
     init {
         cqlToElmInfo.translatorVersion = getTranslatorVersion()
@@ -163,15 +168,15 @@ class LibraryBuilder(
     }
 
     fun isCompatibleWith(sinceCompatibilityLevel: String?): Boolean {
-        if (compatibilityVersion == null) {
-            // No compatibility version is specified, assume latest functionality
-            return true
-        }
+        val level =
+            compatibilityLevel
+                // No compatibility level is specified, assume latest functionality
+                ?: return true
         require(!sinceCompatibilityLevel.isNullOrEmpty()) {
             "Internal Translator Error: compatibility level is required to perform a compatibility check"
         }
         // At or after the level the feature was introduced in: 2.0 has every feature of 1.5
-        return compareLevels(compatibilityLevel!!, sinceCompatibilityLevel) >= 0
+        return compareLevels(level, sinceCompatibilityLevel) >= 0
     }
 
     // Compares compatibility levels such as 1.5 and 2.0 part by part, as numbers where they are

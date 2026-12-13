@@ -40,6 +40,14 @@ class ConversionMap {
     var isIntervalDemotionEnabled: Boolean = false
     var isIntervalPromotionEnabled: Boolean = false
 
+    /**
+     * Whether a type of a choice that is a subtype of the target converts to it with a cast, so
+     * that an overload taking a supertype of some of a choice's types competes for the call. This
+     * is part of choice dispatch, at compatibility level 2.0 (#1872, FHIR-60112), so it is off
+     * before 2.0 and with DisableChoiceDispatch, where calls resolve as CQL 1.5.3 specifies.
+     */
+    var isChoiceSubtypeCastEnabled: Boolean = false
+
     private fun hasConversion(
         conversion: Conversion.OperatorConversion,
         conversions: List<Conversion.OperatorConversion>,
@@ -107,7 +115,11 @@ class ConversionMap {
         // A type that is a subtype of the target needs only a cast (#1872)
         val matches =
             fromType.types.mapNotNull { choice ->
-                if (toType !is ChoiceType && choice.isSubTypeOf(toType)) {
+                if (
+                    isChoiceSubtypeCastEnabled &&
+                        toType !is ChoiceType &&
+                        choice.isSubTypeOf(toType)
+                ) {
                     Conversion.Cast(choice, toType)
                 } else {
                     findConversion(choice, toType, true, allowPromotionAndDemotion, operatorMap)
