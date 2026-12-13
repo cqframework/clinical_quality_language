@@ -5,13 +5,13 @@
 # One expected difference per line; blank lines and lines starting with # are ignored.
 
 # The published library names functions for the profile they are written for (recorded on
-# Procedure, reasonRefused on ServiceNotRequested); the generated ones take the type the
-# extension's context names (Resource, so DomainResource) and are named after the extension.
-[name] published reasonRefused(QICore.ServiceNotRequested), generated doNotPerformReason(FHIR.DomainResource)
-[name] published recorded(QICore.CommunicationNotDone), generated notDoneRecorded(FHIR.DomainResource)
-[name] published recorded(QICore.MedicationAdministrationNotDone), generated notDoneRecorded(FHIR.DomainResource)
-[name] published recorded(QICore.MedicationDispenseDeclined), generated notDoneRecorded(FHIR.DomainResource)
-[name] published recorded(QICore.Procedure), generated notDoneRecorded(FHIR.DomainResource)
+# Procedure, reasonRefused on ServiceNotRequested); the generated ones are named after the
+# extension, and take the FHIR type of each profile that caps it at 1.
+[name] published reasonRefused(QICore.ServiceNotRequested), generated doNotPerformReason(FHIR.ServiceRequest)
+[name] published recorded(QICore.CommunicationNotDone), generated notDoneRecorded(FHIR.Communication)
+[name] published recorded(QICore.MedicationAdministrationNotDone), generated notDoneRecorded(FHIR.MedicationAdministration)
+[name] published recorded(QICore.MedicationDispenseDeclined), generated notDoneRecorded(FHIR.MedicationDispense)
+[name] published recorded(QICore.Procedure), generated notDoneRecorded(FHIR.Procedure)
 
 # The published toActivityExtent reads qicore-notDoneValueSet and converts the canonical to a
 # ValueSet; the generated function returns the value as it is.
@@ -71,3 +71,9 @@
 [only generated] keyElement(FHIR.ElementDefinition.Type)
 [only generated] keyElement(FHIR.canonical)
 [only generated] serviceRequestAppropriatenessScore(FHIR.ServiceRequest)
+
+# The Resource context of these extensions gives a function on DomainResource, which returns a
+# list: QI-Core caps them only on particular profiles, which get their own functions above.
+[only generated] doNotPerformReason(FHIR.DomainResource)
+[only generated] notDoneReason(FHIR.DomainResource)
+[only generated] notDoneRecorded(FHIR.DomainResource)

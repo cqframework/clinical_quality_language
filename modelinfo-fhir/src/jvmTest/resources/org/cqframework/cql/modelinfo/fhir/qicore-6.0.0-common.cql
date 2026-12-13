@@ -16,8 +16,21 @@ define fluent function diagnosisPresentOnAdmission(diagnosis FHIR.Encounter.Diag
 /*
 @description: Returns the [QICore Do Not Perform Reason](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-doNotPerformReason) extension
 */
+define fluent function doNotPerformReason(deviceRequest FHIR.DeviceRequest):
+  (singleton from (deviceRequest.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-doNotPerformReason')).value as FHIR.CodeableConcept
+
+/*
+@description: Returns the [QICore Do Not Perform Reason](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-doNotPerformReason) extension
+*/
 define fluent function doNotPerformReason(domainResource FHIR.DomainResource):
-  (singleton from (domainResource.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-doNotPerformReason')).value as FHIR.CodeableConcept
+  (domainResource.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-doNotPerformReason') E
+    return E.value as FHIR.CodeableConcept
+
+/*
+@description: Returns the [QICore Do Not Perform Reason](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-doNotPerformReason) extension
+*/
+define fluent function doNotPerformReason(serviceRequest FHIR.ServiceRequest):
+  (singleton from (serviceRequest.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-doNotPerformReason')).value as FHIR.CodeableConcept
 
 /*
 @description: Returns the [QICore IsElective](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-isElective) extension
@@ -51,13 +64,45 @@ define fluent function keyElement(canonical FHIR.canonical):
 @description: Returns the [QICore Not Done Reason](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-notDoneReason) extension
 */
 define fluent function notDoneReason(domainResource FHIR.DomainResource):
-  (singleton from (domainResource.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-notDoneReason')).value as FHIR.CodeableConcept
+  (domainResource.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-notDoneReason') E
+    return E.value as FHIR.CodeableConcept
+
+/*
+@description: Returns the [QICore Not Done Reason](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-notDoneReason) extension
+*/
+define fluent function notDoneReason(observation FHIR.Observation):
+  (singleton from (observation.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-notDoneReason')).value as FHIR.CodeableConcept
+
+/*
+@description: Returns the [QICore Not Done Recorded](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded) extension
+*/
+define fluent function notDoneRecorded(communication FHIR.Communication):
+  (singleton from (communication.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded')).value as FHIR.dateTime
 
 /*
 @description: Returns the [QICore Not Done Recorded](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded) extension
 */
 define fluent function notDoneRecorded(domainResource FHIR.DomainResource):
-  (singleton from (domainResource.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded')).value as FHIR.dateTime
+  (domainResource.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded') E
+    return E.value as FHIR.dateTime
+
+/*
+@description: Returns the [QICore Not Done Recorded](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded) extension
+*/
+define fluent function notDoneRecorded(medicationAdministration FHIR.MedicationAdministration):
+  (singleton from (medicationAdministration.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded')).value as FHIR.dateTime
+
+/*
+@description: Returns the [QICore Not Done Recorded](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded) extension
+*/
+define fluent function notDoneRecorded(medicationDispense FHIR.MedicationDispense):
+  (singleton from (medicationDispense.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded')).value as FHIR.dateTime
+
+/*
+@description: Returns the [QICore Not Done Recorded](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded) extension
+*/
+define fluent function notDoneRecorded(procedure FHIR.Procedure):
+  (singleton from (procedure.extension E where E.url.value = 'http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-recorded')).value as FHIR.dateTime
 
 /*
 @description: Returns the [QICore Not Done ValueSet](http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-notDoneValueSet) extension
