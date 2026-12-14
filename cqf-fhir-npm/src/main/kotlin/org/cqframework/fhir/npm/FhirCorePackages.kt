@@ -11,22 +11,35 @@ import org.hl7.fhir.utilities.npm.NpmPackage
  *
  * The FHIR model for a version is the published one, from [baseModels], unless a core package for
  * that version is loaded and either [baseModels] has no model for it (FHIR 5.0.0, for one) or
- * [usePublished] is false. Then the model is generated from the core package, with a FHIRHelpers
+ * [generate] is true. Then the model is generated from the core package, with a FHIRHelpers
  * generated for it.
+ *
+ * A core package is one such as `hl7.fhir.r4.core` (see [isFhirCore]): other packages share its
+ * canonical, such as `hl7.fhir.r4.examples`.
+ *
+ * Not thread-safe: the provider calls it from its synchronized methods only.
  */
 internal class FhirCorePackages(
     packages: List<NpmPackage>,
     private val baseModels: (ModelIdentifier) -> ModelInfo?,
-    private val usePublished: Boolean,
+    private val generate: Boolean,
     /** The settings the provider has; those whose `modelUrl` is FHIR's apply here. */
     private val settings: () -> List<ModelInfoSettings>,
-    private val warnings: MutableList<String>,
+    private val warnings: MutableCollection<String>,
 ) {
     /** The core packages, by FHIR version. */
     private val cores: Map<String, Core> =
         packages
-            .filter { it.canonical() == SnapshotGenerator.FHIR_CANONICAL }
-            .associate { it.version() to Core(it) }
+            .filter { it.isFhirCore() }
+            .groupBy { it.version() }
+            .mapValues { (version, found) ->
+                if (found.size > 1) {
+                    warnings +=
+                        "FHIR $version: ${found.joinToString { it.name() }} are all core " +
+                            "packages; using ${found[0].name()}"
+                }
+                Core(found[0])
+            }
 
     /** The versions whose published model is being asked of [baseModels]. */
     private val askingBase = HashSet<String>()
@@ -41,9 +54,11 @@ internal class FhirCorePackages(
         return core?.takeIf { it.isGenerated }
     }
 
-    /** The core package with this id. */
-    fun forPackage(packageId: String): Core? =
-        cores.values.firstOrNull { it.npm.name() == packageId }
+    /** The core package with this id, and this version if given. */
+    fun forPackage(packageId: String, version: String? = null): Core? =
+        cores.values.firstOrNull {
+            it.npm.name() == packageId && (version == null || it.version == version)
+        }
 
     /** The FHIR model for this version: published, or generated from its core package. */
     fun model(version: String): ModelInfo {
@@ -72,7 +87,7 @@ internal class FhirCorePackages(
     inner class Core(val npm: NpmPackage) {
         val version: String = npm.version()
 
-        private val generates: Boolean by lazy { !usePublished || published(version) == null }
+        private val generates: Boolean by lazy { generate || published(version) == null }
 
         /** Whether this package's model is generated, rather than published. */
         val isGenerated: Boolean
@@ -109,6 +124,7 @@ internal class FhirCorePackages(
     }
 
     private companion object {
+
         /** Orders versions such as `4.0.1` and `5.0.0` by their numbers. */
         val VERSION_ORDER: Comparator<String> = Comparator { a, b ->
             val x = a.split('.', '-').map { it.toIntOrNull() ?: 0 }
@@ -119,3 +135,16 @@ internal class FhirCorePackages(
         }
     }
 }
+
+private val CORE_NAME = Regex("""hl7\.fhir\.r\d+b?\.core""")
+
+/** The package types of FHIR core packages: R4's is `fhir.core`, R5's `Core`. */
+private val CORE_TYPES = setOf("fhir.core", "Core")
+
+/**
+ * Whether this is a FHIR core package, such as `hl7.fhir.r4.core`: by its type, or by its name.
+ * Other packages, such as `hl7.fhir.r4.examples`, share its canonical.
+ */
+fun NpmPackage.isFhirCore(): Boolean =
+    canonical() == SnapshotGenerator.FHIR_CANONICAL &&
+        (type() in CORE_TYPES || CORE_NAME.matches(name()))

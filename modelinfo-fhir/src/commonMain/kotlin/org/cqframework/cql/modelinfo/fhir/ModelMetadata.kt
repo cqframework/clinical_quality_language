@@ -12,9 +12,9 @@ import org.hl7.elm_modelinfo.r1.SearchInfo
 
 /*
  * The metadata a model carries when `includeMetadata` is set: element documentation, bindings and
- * invariants from the snapshot, searches from SearchParameters, and context relationships from
- * CompartmentDefinitions. The translator does not need any of it; tools such as the language server
- * show it to authors.
+ * invariants from the snapshot, and searches from SearchParameters. The translator does not need
+ * any of it; tools such as the language server show it to authors. Context relationships, from
+ * CompartmentDefinitions, are built here too, but every model has them, metadata or not.
  */
 
 private const val FHIRPATH = "text/fhirpath"

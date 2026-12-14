@@ -76,6 +76,11 @@ internal class FhirCorePackageTests {
             classes.getValue("Transport").primaryCodePath,
             "new in 5.0.0, so not in the settings",
         )
+        assertEquals(
+            "FHIR.SubscriptionStatusCodes",
+            classes.getValue("Subscription").element.single { it.name == "status" }.elementType,
+            "SubscriptionStatus is a resource, so its enum class is named as HAPI's is",
+        )
     }
 
     @Test
@@ -117,8 +122,15 @@ internal class FhirCorePackageTests {
         assertNull(provider.fhirHelpersForPackage("hl7.fhir.r4.core"), "the published one is used")
         assertEquals(bundled, provider.modelForPackage("hl7.fhir.r4.core"))
 
-        val generating =
+        val notAnIg =
             StructureDefinitionModelInfoProvider(listOf(r4), { bundled }, usePublished = false)
+        assertNull(
+            notAnIg.load(ModelIdentifier("FHIR", version = "4.0.1")),
+            "usePublished is about IGs' published models: the FHIR model stays the published one",
+        )
+
+        val generating =
+            StructureDefinitionModelInfoProvider(listOf(r4), { bundled }, generateFhirModel = true)
         val generated = generating.load(ModelIdentifier("FHIR", version = "4.0.1"))
         assertNotNull(generated)
         assertNull(generating.load(ModelIdentifier("FHIR", version = "5.0.0")))
@@ -131,6 +143,29 @@ internal class FhirCorePackageTests {
             "library FHIRHelpers version '4.0.1'",
             generating.fhirHelpersForPackage("hl7.fhir.r4.core")!!.lines()[8],
         )
+    }
+
+    /** A package that shares core's canonical and version, as `hl7.fhir.r4.examples` does. */
+    @Test
+    fun takesOnlyCorePackagesAsCore() {
+        val examples =
+            packageFolder(
+                "hl7.fhir.r4.examples",
+                "4.0.1",
+                files = emptyMap(),
+                canonical = "http://hl7.org/fhir",
+                type = "fhir.examples",
+            )
+        val provider =
+            StructureDefinitionModelInfoProvider(
+                listOf(r4, examples),
+                { null },
+                generateFhirModel = true,
+            )
+        assertEquals("4.0.1", provider.modelForPackage("hl7.fhir.r4.core")?.version)
+        assertNull(provider.modelForPackage("hl7.fhir.r4.examples"))
+        assertTrue(examples.canonical() == "http://hl7.org/fhir" && !examples.isFhirCore())
+        assertTrue(r4.isFhirCore() && r5.isFhirCore(), "R4's type is fhir.core, R5's Core")
     }
 
     private fun translate(cql: String, libraryManager: LibraryManager): List<String?> =

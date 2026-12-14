@@ -41,7 +41,7 @@ data class ImplementationGuideInfo(
  * Models the IG builds on are reached through [resolver]; each one that supplies a type becomes a
  * `requiredModelInfo` entry.
  */
-@Suppress("TooManyFunctions", "LongParameterList")
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class ModelInfoBuilder(
     private val ig: ImplementationGuideInfo,
     structureDefinitions: List<StructureDefinition>,
@@ -72,7 +72,14 @@ class ModelInfoBuilder(
     private val definitions = structureDefinitions.associateBy { it.url }
     private val dependencies = dependencyDefinitions.associateBy { it.url }
     private val contextCompartments = contextCompartments(compartments)
-    private val enumClasses = HashSet<String>()
+    /** The enum classes, in the order they were built. */
+    private val enumClasses = LinkedHashSet<String>()
+
+    /**
+     * The enum class for each binding, by the class name its binding name gives and the value set
+     * it binds: two bindings share a class only when both match.
+     */
+    private val enumClassesByBinding = HashMap<Pair<String, String?>, String>()
 
     /** The names of the classes for the types this model defines, such as `Patient` or `string`. */
     private val definedTypes = HashSet<String>()
@@ -98,6 +105,9 @@ class ModelInfoBuilder(
 
     /** Problems the builder worked around, such as a setting that names no element. */
     val warnings: MutableList<String> = ArrayList()
+
+    /** Classes whose configured primaryCodePath was ignored, which already have a warning. */
+    private val ignoredPrimaryCodePaths = HashSet<String>()
 
     /** This model's classes as the builder builds them, ahead of the models it builds on. */
     private val local =
@@ -195,23 +205,47 @@ class ModelInfoBuilder(
     /**
      * The translator resolves a type name through labels too, so a label that names another class,
      * or that another class also has, would send a retrieve to the wrong class. The Using CQL IG's
-     * settings for FHIR 4.0.1 label CommunicationRequest `AllergyIntolerance`, for one. Such a
-     * configured label is reported in [warnings] and replaced with the default.
+     * settings for FHIR 4.0.1 label CommunicationRequest `AllergyIntolerance`, for one, and five of
+     * R4's lipid profiles are all titled "Example Lipid Profile". Every label is checked, a default
+     * one too, against the names and labels of this model's other classes and of the classes of the
+     * models it requires (an IG profile titled `Patient` would make `[Patient]` ambiguous with
+     * `FHIR.Patient`). A label that clashes is reported in [warnings] and replaced with the
+     * default, if that doesn't clash, else with the class's name.
      */
     private fun checkLabels() {
-        val byLabel = classes.values.filter { it.label != null }.groupBy { it.label!! }
-        fun clash(classInfo: ClassInfo, label: String): ClassInfo? =
-            classes[label]?.takeIf { it !== classInfo }
-                ?: byLabel.getValue(label).firstOrNull { it !== classInfo }
+        val ownNames =
+            classes.values
+                .flatMap { c -> listOfNotNull(c.name, c.label).distinct().map { it to c } }
+                .groupBy({ it.first }, { it.second })
+        val requiredNames =
+            requiredModels.values
+                .map { it.model }
+                .distinctBy { it.name }
+                .flatMap { model ->
+                    model.typeInfo.filterIsInstance<ClassInfo>().flatMap { c ->
+                        listOfNotNull(c.name, c.label).distinct().map {
+                            it to "${model.name}.${c.name}"
+                        }
+                    }
+                }
+                .toMap()
+        // A label that is the class's own name is left to the name: another class that takes
+        // it as its label is the one that clashes
+        fun clash(classInfo: ClassInfo, label: String): String? =
+            if (label == classInfo.name) null
+            else
+                ownNames[label]?.firstOrNull { it !== classInfo }?.let { "$modelName.${it.name}" }
+                    ?: requiredNames[label]
         for ((sdUrl, classInfo) in classesByUrl) {
             val label = classInfo.label
+            val clashes = label?.let { clash(classInfo, it) } ?: continue
             val default = defaultLabel(definitions.getValue(sdUrl))
-            val clashes = label?.takeIf { it != default }?.let { clash(classInfo, it) } ?: continue
+            val replacement =
+                default?.takeIf { it != label && clash(classInfo, it) == null } ?: classInfo.name
             warnings +=
-                "Ignored label '$label' for $sdUrl: $modelName.${clashes.name} has that name or " +
-                    "label" +
-                    (default?.let { "; using '$it'" } ?: "")
-            classInfo.label = default
+                "Ignored label '$label' for $sdUrl: $clashes has that name or label; using " +
+                    "'$replacement'"
+            classInfo.label = replacement
         }
     }
 
@@ -246,18 +280,40 @@ class ModelInfoBuilder(
      * Each class's name: the StructureDefinition's name as an identifier (`observation-bp` gives
      * `ObservationBp`), without the model-name prefix. Where two names give the same class name, as
      * five of R4's lipid profiles, all called "Example Lipid Profile", do, each takes its id
-     * instead.
+     * instead. An id that gives a name already taken has a number added, with a warning.
      */
     private val classNames: Map<String, String> by lazy {
-        val included = definitions.values.filter { isIncluded(it) }
+        val included = definitions.values.filter { isIncluded(it) }.sortedBy { it.url }
         val byName = included.groupBy { identifier(it.name) }
-        included.associate { sd ->
-            val name = identifier(sd.name)
-            sd.url to
-                if (byName.getValue(name).size == 1) name
-                else identifier(sd.id ?: sd.url.substringAfterLast('/'))
+        val names = HashMap<String, String>()
+        val taken = HashSet<String>()
+        for ((name, sds) in byName) {
+            if (sds.size == 1) {
+                names[sds.single().url] = name
+                taken += name
+            }
         }
+        for (sds in byName.values.filter { it.size > 1 }) {
+            for (sd in sds) {
+                val byId = identifier(sd.id ?: sd.url.substringAfterLast('/'))
+                val name = unusedName(byId, taken)
+                if (name != byId) {
+                    warnings +=
+                        "${sd.url} is named $modelName.$name: its name and its id give names " +
+                            "other classes have"
+                }
+                names[sd.url] = name
+                taken += name
+            }
+        }
+        names
     }
+
+    /** [preferred], or else [preferred] with the first number that gives a name not [taken]. */
+    private fun unusedName(preferred: String, taken: Set<String>): String =
+        generateSequence(1) { it + 1 }
+            .map { if (it == 1) preferred else "$preferred$it" }
+            .first { it !in taken }
 
     private fun identifier(name: String): String {
         val identifier = classNameOf(name)
@@ -332,13 +388,15 @@ class ModelInfoBuilder(
             classInfo.contextRelationship =
                 contextRelationships(sd.type, contextCompartments, searchParameters).toMutableList()
         }
-        if (
-            !sd.isSpecialization &&
-                classInfo.retrievable == true &&
-                classInfo.primaryCodePath == null
-        ) {
-            warnings +=
-                "${classInfo.name} is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code"
+        val lacksCodePath = classInfo.retrievable == true && classInfo.primaryCodePath == null
+        // A profile whose configured path was ignored already has a warning
+        if (!sd.isSpecialization && lacksCodePath && classInfo.name !in ignoredPrimaryCodePaths) {
+            DEFAULT_CODE_PATHS.firstOrNull { elementType(classInfo, base, it) != null }
+                ?.let {
+                    warnings +=
+                        "${classInfo.name} is retrievable but has no primaryCodePath, so a " +
+                            "retrieve of it can't filter by code, though it has an element '$it'"
+                }
         }
     }
 
@@ -357,25 +415,30 @@ class ModelInfoBuilder(
         base: ResolvedClass?,
     ): String? {
         val inherited = base?.let { local.inheritedPrimaryCodePath(it.qualifiedName) }
+        val fallback = inherited ?: defaultCodePath(sd, classInfo, base)
         val configured =
             profileSettings(sd)?.primaryCodePath
                 ?: sd.modelInfoExtensions["primaryCodePath"]?.asString()
         val element = configured?.substringBefore('.')
         val type = element?.let { elementType(classInfo, base, it) }
         if (configured != null && type == null) {
+            ignoredPrimaryCodePaths += classInfo.name!!
+            val using =
+                when (fallback) {
+                    null -> ""
+                    inherited -> "; using '$fallback' from ${base?.qualifiedName}"
+                    else -> "; using '$fallback'"
+                }
             warnings +=
                 "Ignored primaryCodePath '$configured' for ${sd.url}: ${classInfo.name} has no " +
-                    "element '$element'" +
-                    (inherited?.let { "; using '$it' from ${base?.qualifiedName}" } ?: "")
+                    "element '$element'$using"
         }
-        val path =
-            when {
-                type == null -> null
-                configured == element && type.itemType() == named("CodeableReference") ->
-                    "$configured.concept"
-                else -> configured
-            }
-        return path ?: inherited ?: defaultCodePath(sd, classInfo)
+        return when {
+            type == null -> fallback
+            configured == element && type.itemType() == named("CodeableReference") ->
+                "$configured.concept"
+            else -> configured
+        }
     }
 
     /** The type of [classInfo]'s element called [name], its own or inherited. */
@@ -389,16 +452,18 @@ class ModelInfoBuilder(
 
     /**
      * For a retrievable resource with no configured path, the first of `code`, `type` and
-     * `category` that is a CodeableConcept, Coding or code (or a list of them). Settings for the
-     * resource override it.
+     * `category` that is a CodeableConcept, Coding or code (or a list of them), its own or
+     * inherited. Settings for the resource override it.
      */
-    private fun defaultCodePath(sd: StructureDefinition, classInfo: ClassInfo): String? {
+    private fun defaultCodePath(
+        sd: StructureDefinition,
+        classInfo: ClassInfo,
+        base: ResolvedClass?,
+    ): String? {
         if (sd.kind != "resource" || classInfo.retrievable != true) return null
         val coded = CODED_TYPES.map { named(it) }.toSet()
-        return DEFAULT_CODE_PATHS.firstOrNull { name ->
-            classInfo.element
-                .firstOrNull { it.name == name }
-                ?.let { ElementType.of(it, modelName)?.itemType() in coded } == true
+        return DEFAULT_CODE_PATHS.firstOrNull {
+            elementType(classInfo, base, it)?.itemType() in coded
         }
     }
 
@@ -444,11 +509,21 @@ class ModelInfoBuilder(
         val name = ed.path.substringAfterLast('.').removeSuffix("[x]")
         val inherited = local.inheritedElement(owner.baseClass, name)
         val itemType = elementType(owner, ed, name, inherited?.type?.unwrapList()) ?: return null
-        val type =
-            if (isList(owner, ed, name, inherited)) ElementType.ListOf(itemType) else itemType
+        val list = isList(ed)
+        // A redeclaration can't widen T to List<T>, so an element the class it inherits from
+        // declares singular stays singular (see isList)
+        val keptSingular = list && inherited != null && inherited.type !is ElementType.ListOf
+        val type = if (list && !keptSingular) ElementType.ListOf(itemType) else itemType
         val prohibited = ed.max == "0"
         val unchanged = inherited?.type == type && !prohibited
         if (settings.emitChangedOnly && unchanged) return null
+        // Reported once, for the model that declares it singular, not for each class of this
+        // model that inherits it
+        if (keptSingular && inherited!!.owner.model.name != modelName) {
+            warnings +=
+                "${owner.className}.$name is singular, as ${inherited.owner.qualifiedName} " +
+                    "declares it, though its data is a list"
+        }
         return ClassInfoElement().also {
             it.name = name
             type.applyTo(it)
@@ -478,14 +553,35 @@ class ModelInfoBuilder(
                 return it
             }
         }
-        val types = ed.types.flatMap { typesOf(it, ed, owner.sd) }.distinct()
-        return when {
+        return declaredType(
+            owner,
+            name,
+            ed.types.flatMap { typesOf(it, ed, owner.sd) }.distinct(),
+            inherited,
+        )
+    }
+
+    /** The type of an element declared with [types], which redeclares [inherited] if not null. */
+    private fun declaredType(
+        owner: ClassContext,
+        name: String,
+        types: List<ElementType>,
+        inherited: ElementType?,
+    ): ElementType? =
+        when {
             types.isEmpty() -> inherited
-            types.size > 1 -> ElementType.Choice(types)
+            types.size > 1 && (inherited == null || inherited is ElementType.Choice) ->
+                ElementType.Choice(types)
+            types.size > 1 -> {
+                // A choice is not a subtype of a single type, so it can't redeclare one
+                warnings +=
+                    "${owner.className}.$name allows ${types.joinToString(", ")}, but a choice " +
+                        "can't redeclare $inherited, so it keeps $inherited"
+                inherited
+            }
             inherited is ElementType.Named && keepsInheritedType(types[0], inherited) -> inherited
             else -> types[0]
         }
-    }
 
     /**
      * A profile cannot widen an element, so a narrower inherited type is kept:
@@ -535,13 +631,21 @@ class ModelInfoBuilder(
 
     /**
      * Under `emitChangedOnly`, removes what the first pass could not tell was unchanged. A
-     * `contentReference` names the backbone class for its path before that class may be dropped;
-     * once it takes the dropped class's inherited type it may be unchanged, and its own class may
-     * then be left with no elements, and so on up.
+     * `contentReference` names the backbone class for its path before that class may be dropped,
+     * and backbone classes can reference each other (`QuestionnaireResponse.item` and
+     * `item.answer`), so a backbone class whose elements differ from the ones it inherits only by
+     * referencing such classes is dropped with them. References to dropped classes take their
+     * inherited types, elements that are then unchanged are removed, and so on until nothing
+     * changes.
      */
     private fun pruneUnchanged() {
         if (!settings.emitChangedOnly) return
         do {
+            val dropped = unchangedBackbones()
+            for ((name, inherited) in dropped) {
+                classes.remove(name.removePrefix("$modelName."))
+                droppedBackbones[name] = inherited
+            }
             replaceDroppedBackbones()
             for (classInfo in classes.values) {
                 val base = classInfo.baseType ?: continue
@@ -551,28 +655,50 @@ class ModelInfoBuilder(
                             local.inheritedElement(base, element.name!!)?.type
                 }
             }
-            val emptied =
-                restatedBackbones.filterKeys {
-                    classes[it.removePrefix("$modelName.")]?.element?.isEmpty() == true
-                }
-            for ((name, inherited) in emptied) {
-                classes.remove(name.removePrefix("$modelName."))
-                droppedBackbones[name] = inherited
-            }
-        } while (emptied.isNotEmpty())
+        } while (dropped.isNotEmpty())
     }
+
+    /**
+     * The restated backbone classes that change nothing once each of them is read as the type it
+     * stands in for: the largest set in which no class has an element that still differs from the
+     * one it inherits.
+     */
+    private fun unchangedBackbones(): Map<String, ElementType> {
+        var candidates =
+            restatedBackbones.filterKeys { classes.containsKey(it.removePrefix("$modelName.")) }
+        while (candidates.isNotEmpty()) {
+            val replacements = resolvedReplacements(candidates)
+            val changed =
+                candidates.keys.filter { name ->
+                    val classInfo = classes.getValue(name.removePrefix("$modelName."))
+                    classInfo.element.any { element ->
+                        val inherited =
+                            classInfo.baseType?.let {
+                                local.inheritedElement(it, element.name!!)?.type
+                            }
+                        element.prohibited == true ||
+                            ElementType.of(element, modelName)?.replace(replacements) !=
+                                inherited?.replace(replacements)
+                    }
+                }
+            if (changed.isEmpty()) break
+            candidates = candidates - changed.toSet()
+        }
+        return candidates
+    }
+
+    /** Each class in [dropped] mapped to the type it stands in for, through dropped classes. */
+    private fun resolvedReplacements(dropped: Map<String, ElementType>): Map<String, ElementType> =
+        dropped.mapValues { (_, type) ->
+            generateSequence(type) { (it as? ElementType.Named)?.qualifiedName?.let(dropped::get) }
+                .last()
+        }
 
     /** References to a dropped backbone class take its inherited type instead. */
     private fun replaceDroppedBackbones() {
         if (droppedBackbones.isEmpty()) return
         // A dropped class's inherited type may itself be a dropped class
-        val replacements =
-            droppedBackbones.mapValues { (_, type) ->
-                generateSequence(type) {
-                        (it as? ElementType.Named)?.qualifiedName?.let(droppedBackbones::get)
-                    }
-                    .last()
-            }
+        val replacements = resolvedReplacements(droppedBackbones)
         for (classInfo in classes.values) {
             val base = classInfo.baseType?.let { replacements[it] as? ElementType.Named }
             if (base != null) classInfo.baseType = base.qualifiedName
@@ -602,26 +728,47 @@ class ModelInfoBuilder(
 
     /**
      * A `code` element of a type definition with a required binding: the enum class for the
-     * binding, built on first use.
+     * binding, built on first use. Two bindings share a class when their names give the same class
+     * name and they bind the same value set. A name another class has takes the suffix `Codes`, as
+     * HAPI's enums do, if that is free; else, as a name the enum class of a different binding has,
+     * it has a number added. Either way with a warning.
      */
     @Suppress("ReturnCount")
     private fun enumType(ed: ElementDefinition): ElementType? {
         val binding = ed.binding ?: return null
         if (ed.types.map { it.code } != listOf("code") || binding.strength != "required")
             return null
-        // R5 binds Subscription.status to `SubscriptionStatus`, which is also a resource
-        val name =
+        val preferred =
             enumClassName(binding.name ?: return null)
                 // A binding name with no letters or digits gives no class
                 .ifEmpty {
                     return null
                 }
-                .let { if (it in classNames.values) "${it}Code" else it }
-        if (enumClasses.add(name)) {
-            require(classes.put(name, enumClass(modelName, name, fhirType("Element"))) == null) {
-                "The enum class for binding ${binding.name} clashes with class $modelName.$name"
+        val valueSet = binding.valueSet?.substringBefore('|')
+        val name =
+            enumClassesByBinding.getOrPut(preferred to valueSet) {
+                val taken = classes.keys + classNames.values
+                // R5 binds Subscription.status to `SubscriptionStatus`, which is also a resource:
+                // its enum class is `SubscriptionStatusCodes`, as HAPI's is
+                val suffixed = "${preferred}Codes"
+                val name =
+                    when {
+                        preferred !in taken -> preferred
+                        preferred !in enumClasses && suffixed !in taken -> suffixed
+                        else -> unusedName(preferred, taken)
+                    }
+                if (name != preferred) {
+                    val other =
+                        if (preferred in enumClasses) "the enum class for another binding"
+                        else "another class"
+                    warnings +=
+                        "The enum class for binding ${binding.name} (${valueSet ?: "no value set"}) " +
+                            "is $modelName.$name: $modelName.$preferred is $other"
+                }
+                classes[name] = enumClass(modelName, name, fhirType("Element"))
+                enumClasses += name
+                name
             }
-        }
         return ElementType.Named("$modelName.$name")
     }
 
@@ -653,8 +800,9 @@ class ModelInfoBuilder(
     }
 
     /**
-     * The classes a type can be: each of its profiles that has a class (several make a choice, so
-     * an expression can reach each of them), else the class for its code.
+     * The classes a type can be: each of its profiles that has a class, else the class for its
+     * code. Several make a choice, so an expression can reach each of them, where the element it
+     * inherits is a choice too (see [elementType]).
      */
     private fun typesOf(
         type: TypeRef,
@@ -758,25 +906,11 @@ class ModelInfoBuilder(
      * element keeps the list-ness of the element it profiles.
      *
      * cqf-tooling used the profile's `max`, so published models declare some of these elements
-     * singular. A redeclaration can't widen `T` to `List<T>`, so an element the class it inherits
-     * from declares singular stays singular, with a warning: the model loads, though the element
-     * fails at run time if it is reached.
+     * singular. A redeclaration can't widen `T` to `List<T>`, so [buildElement] keeps an element
+     * the class it inherits from declares singular singular, with a warning: the model loads,
+     * though the element fails at run time if it is reached.
      */
-    private fun isList(
-        owner: ClassContext,
-        ed: ElementDefinition,
-        name: String,
-        inherited: InheritedElement?,
-    ): Boolean {
-        val list = (ed.baseMax ?: ed.max) !in SINGLE
-        if (list && inherited != null && inherited.type !is ElementType.ListOf) {
-            warnings +=
-                "${owner.className}.$name is singular, as ${inherited.owner.qualifiedName} " +
-                    "declares it, though its data is a list"
-            return false
-        }
-        return list
-    }
+    private fun isList(ed: ElementDefinition): Boolean = (ed.baseMax ?: ed.max) !in SINGLE
 
     private fun parentPath(path: String): String = path.substringBeforeLast('.', "")
 
@@ -799,6 +933,10 @@ class ModelInfoBuilder(
         private val INHERITED_ROOTS =
             setOf("Resource", "DomainResource", "Element", "BackboneElement")
         private val SINGLE = setOf("0", "1")
+        /**
+         * Elements a retrieve would likely filter by: the default primaryCodePath is the first that
+         * is coded, and a class with one but no path is warned.
+         */
         private val DEFAULT_CODE_PATHS = listOf("code", "type", "category")
         private val CODED_TYPES = listOf("CodeableConcept", "Coding", "code")
 

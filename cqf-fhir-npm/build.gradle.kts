@@ -6,7 +6,7 @@ plugins {
 dependencies {
     implementation(project(":cql-to-elm"))
     implementation(project(":cqf-fhir"))
-    implementation(project(":modelinfo-fhir"))
+    api(project(":modelinfo-fhir"))
     implementation(libs.gson)
     implementation(libs.apache.commons.compress)
     // HAPI's worker context, used to generate snapshots, needs it at run time but doesn't declare

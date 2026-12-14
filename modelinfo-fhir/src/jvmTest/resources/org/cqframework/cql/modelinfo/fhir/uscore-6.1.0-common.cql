@@ -23,7 +23,7 @@ define fluent function directEmail(contactPoint FHIR.ContactPoint):
 @description: Returns the [US Core Ethnicity Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity) extension
 */
 define fluent function ethnicity(familyMemberHistory FHIR.FamilyMemberHistory):
-  (singleton from (familyMemberHistory.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity')) E
+  (familyMemberHistory.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity') E
     return {
       ombCategory: (singleton from (E.extension S where S.url.value = 'ombCategory')).value as FHIR.Coding,
       detailed: (E.extension S where S.url.value = 'detailed') S return S.value as FHIR.Coding,
@@ -45,7 +45,7 @@ define fluent function ethnicity(patient FHIR.Patient):
 @description: Returns the [US Core Ethnicity Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity) extension
 */
 define fluent function ethnicity(person FHIR.Person):
-  (singleton from (person.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity')) E
+  (person.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity') E
     return {
       ombCategory: (singleton from (E.extension S where S.url.value = 'ombCategory')).value as FHIR.Coding,
       detailed: (E.extension S where S.url.value = 'detailed') S return S.value as FHIR.Coding,
@@ -56,7 +56,7 @@ define fluent function ethnicity(person FHIR.Person):
 @description: Returns the [US Core Ethnicity Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity) extension
 */
 define fluent function ethnicity(practitioner FHIR.Practitioner):
-  (singleton from (practitioner.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity')) E
+  (practitioner.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity') E
     return {
       ombCategory: (singleton from (E.extension S where S.url.value = 'ombCategory')).value as FHIR.Coding,
       detailed: (E.extension S where S.url.value = 'detailed') S return S.value as FHIR.Coding,
@@ -67,7 +67,7 @@ define fluent function ethnicity(practitioner FHIR.Practitioner):
 @description: Returns the [US Core Ethnicity Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity) extension
 */
 define fluent function ethnicity(relatedPerson FHIR.RelatedPerson):
-  (singleton from (relatedPerson.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity')) E
+  (relatedPerson.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-ethnicity') E
     return {
       ombCategory: (singleton from (E.extension S where S.url.value = 'ombCategory')).value as FHIR.Coding,
       detailed: (E.extension S where S.url.value = 'detailed') S return S.value as FHIR.Coding,
@@ -105,6 +105,13 @@ define fluent function genderIdentity(relatedPerson FHIR.RelatedPerson):
 /*
 @description: Returns the [US Core Jurisdiction Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-jurisdiction) extension
 */
+define fluent function jurisdiction(domainResource FHIR.DomainResource):
+  (domainResource.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-jurisdiction') E
+    return E.value as FHIR.CodeableConcept
+
+/*
+@description: Returns the [US Core Jurisdiction Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-jurisdiction) extension
+*/
 define fluent function jurisdiction(element FHIR.Element):
   (element.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-jurisdiction') E
     return E.value as FHIR.CodeableConcept
@@ -119,7 +126,7 @@ define fluent function questionnaireUri(canonical FHIR.canonical):
 @description: Returns the [US Core Race Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-race) extension
 */
 define fluent function race(familyMemberHistory FHIR.FamilyMemberHistory):
-  (singleton from (familyMemberHistory.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-race')) E
+  (familyMemberHistory.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-race') E
     return {
       ombCategory: (E.extension S where S.url.value = 'ombCategory') S return S.value as FHIR.Coding,
       detailed: (E.extension S where S.url.value = 'detailed') S return S.value as FHIR.Coding,
@@ -141,7 +148,7 @@ define fluent function race(patient FHIR.Patient):
 @description: Returns the [US Core Race Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-race) extension
 */
 define fluent function race(person FHIR.Person):
-  (singleton from (person.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-race')) E
+  (person.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-race') E
     return {
       ombCategory: (E.extension S where S.url.value = 'ombCategory') S return S.value as FHIR.Coding,
       detailed: (E.extension S where S.url.value = 'detailed') S return S.value as FHIR.Coding,
@@ -152,7 +159,7 @@ define fluent function race(person FHIR.Person):
 @description: Returns the [US Core Race Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-race) extension
 */
 define fluent function race(practitioner FHIR.Practitioner):
-  (singleton from (practitioner.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-race')) E
+  (practitioner.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-race') E
     return {
       ombCategory: (E.extension S where S.url.value = 'ombCategory') S return S.value as FHIR.Coding,
       detailed: (E.extension S where S.url.value = 'detailed') S return S.value as FHIR.Coding,
@@ -163,7 +170,7 @@ define fluent function race(practitioner FHIR.Practitioner):
 @description: Returns the [US Core Race Extension](http://hl7.org/fhir/us/core/StructureDefinition/us-core-race) extension
 */
 define fluent function race(relatedPerson FHIR.RelatedPerson):
-  (singleton from (relatedPerson.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-race')) E
+  (relatedPerson.extension E where E.url.value = 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-race') E
     return {
       ombCategory: (E.extension S where S.url.value = 'ombCategory') S return S.value as FHIR.Coding,
       detailed: (E.extension S where S.url.value = 'detailed') S return S.value as FHIR.Coding,

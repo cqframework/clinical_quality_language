@@ -3,7 +3,8 @@
 # generated one. See FhirBaseModelTests.
 
 # FHIR's own profiles, such as vitalsigns and bp, get classes, as any package's profiles do.
-# A class only the generated model has is listed by its class line alone.
+# A class only the generated model has is listed by its class line alone; its elements and
+# backbone classes are compared with fhir-4.0.1-profile-classes.txt.
 + class ActualGroup baseType=FHIR.Group identifier=http://hl7.org/fhir/StructureDefinition/actualgroup label=ActualGroup target=Group retrievable=true primaryCodePath=code
 + class CDSHooksGuidanceResponse baseType=FHIR.GuidanceResponse identifier=http://hl7.org/fhir/StructureDefinition/cdshooksguidanceresponse label=CDSHooksGuidanceResponse target=GuidanceResponse retrievable=true primaryCodePath=module
 + class CDSHooksRequestGroup baseType=FHIR.RequestGroup identifier=http://hl7.org/fhir/StructureDefinition/cdshooksrequestgroup label=CDSHooksRequestGroup target=RequestGroup retrievable=true primaryCodePath=code
@@ -181,11 +182,15 @@
 + relationship Claim Device item.udi
 + relationship Claim Device procedure.udi
 - relationship Claim Device udi
+- relationship Claim Device udi
+- relationship Claim Device udi
+- relationship Claim Device udi
 - relationship Claim Encounter encounter
 + relationship Claim Encounter item.encounter
 - relationship Claim Patient party
 + relationship Claim Patient payee.party
 + relationship Claim Practitioner careTeam.provider
+- relationship Claim Practitioner provider
 - relationship Claim Practitioner party
 + relationship Claim Practitioner payee.party
 - relationship Claim RelatedPerson party
@@ -216,11 +221,15 @@
 + relationship ExplanationOfBenefit Device item.udi
 + relationship ExplanationOfBenefit Device procedure.udi
 - relationship ExplanationOfBenefit Device udi
+- relationship ExplanationOfBenefit Device udi
+- relationship ExplanationOfBenefit Device udi
+- relationship ExplanationOfBenefit Device udi
 - relationship ExplanationOfBenefit Encounter encounter
 + relationship ExplanationOfBenefit Encounter item.encounter
 - relationship ExplanationOfBenefit Patient party
 + relationship ExplanationOfBenefit Patient payee.party
 + relationship ExplanationOfBenefit Practitioner careTeam.provider
+- relationship ExplanationOfBenefit Practitioner provider
 - relationship ExplanationOfBenefit Practitioner party
 + relationship ExplanationOfBenefit Practitioner payee.party
 - relationship ExplanationOfBenefit RelatedPerson party
@@ -335,12 +344,11 @@
 - description uri.value short=Primitive value for uri definition=Primitive value for uri
 + description uri.value short=Primitive value for uri definition=The actual value
 
-# FHIR's own profiles of resources with no code, type or category, such as the shareable
-# ValueSet, have no primaryCodePath, so the builder warns.
-[warning] EHRSFMRecordLifecycleEventProvenance is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] EvidenceSynthesisProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] FamilyMemberHistoryForGeneticsAnalysis is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] PICOElementProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ProvenanceRelevantHistory is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ShareableCodeSystem is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ShareableValueSet is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+# A retrievable profile with no primaryCodePath gets a warning when it has a likely code element
+# (code, type or category) that isn't coded, as PICOElementProfile's type, an enum, isn't. The
+# shareable ValueSet, with none, gets no warning.
+[warning] PICOElementProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code, though it has an element 'type'
+
+# The bundled model repeats some relationships: Claim's and ExplanationOfBenefit's to Device by
+# 'udi' four times, and to Practitioner by 'provider' twice, which the generated model has once.
+# Each extra 'udi' is listed again above, and each extra 'provider' once.

@@ -43,8 +43,7 @@
 [target] Task: published null, generated Task
 
 # The package carries no modelinfo settings or cqf-modelInfo-primaryCodePath extensions; the
-# published values come from a per-IG map in cqf-tooling. The generator uses the base class's,
-# else the first of code, type and category that is coded.
+# published values come from a per-IG map in cqf-tooling. The generator uses the base class's.
 [primaryCodePath] Communication: published topic, generated reasonCode
 [primaryCodePath] CommunicationNotDone: published topic, generated reasonCode
 [primaryCodePath] DeviceUseStatement: published device.type, generated device.code
@@ -102,16 +101,6 @@
 # run time if it is reached.
 [warning] CareTeam.Participant.role is singular, as USCore.CareTeam.Participant declares it, though its data is a list
 [warning] Coverage.payor is singular, as USCore.CoverageProfile declares it, though its data is a list
-
-# A retrievable class with no primaryCodePath can't be retrieved by code, so the builder warns.
-[warning] FamilyMemberHistory is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ImagingStudy is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ImmunizationEvaluation is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ImmunizationRecommendation is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] NutritionOrder is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] Patient is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] Practitioner is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] QuestionnaireResponse is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 
 # The Patient context names the birth date element, as FHIR's does; the published model's doesn't.
 [context birthDateElement] Patient: published null, generated birthDate

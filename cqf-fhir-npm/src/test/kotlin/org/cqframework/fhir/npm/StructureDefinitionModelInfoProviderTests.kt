@@ -11,7 +11,6 @@ import org.cqframework.cql.cql2elm.ModelManager
 import org.hl7.cql.model.NamespaceInfo
 import org.hl7.elm.r1.VersionedIdentifier
 import org.hl7.fhir.r5.context.ILoggingService
-import org.hl7.fhir.utilities.npm.FilesystemPackageCacheManager
 import org.hl7.fhir.utilities.npm.NpmPackage
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -138,7 +137,7 @@ internal class StructureDefinitionModelInfoProviderTests : ILoggingService {
             )
 
         private val packages: List<NpmPackage> by lazy {
-            val cache = FilesystemPackageCacheManager.Builder().build()
+            val cache = testPackageCache
             listOf(
                     "hl7.fhir.r4.core" to "4.0.1",
                     "hl7.fhir.us.core" to "6.1.0",

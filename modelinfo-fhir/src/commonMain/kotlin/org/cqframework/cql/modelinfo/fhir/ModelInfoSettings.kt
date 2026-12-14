@@ -34,8 +34,9 @@ data class ModelInfoSettings(
      */
     val emitChangedOnly: Boolean = false,
     /**
-     * When true, elements carry their documentation, bindings and invariants, and classes carry
-     * their searches and context relationships.
+     * When true, elements carry their documentation, bindings and invariants, and classes for
+     * resources carry their searches. Their context relationships are built either way, as the
+     * published models without metadata have them.
      */
     val includeMetadata: Boolean = false,
     val profiles: Map<String, ProfileSettings> = emptyMap(),

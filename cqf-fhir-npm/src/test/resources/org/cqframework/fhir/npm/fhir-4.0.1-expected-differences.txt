@@ -3,7 +3,8 @@
 # generated one. See FhirBaseModelTests.
 
 # FHIR's own profiles, such as vitalsigns and bp, get classes, as any package's profiles do.
-# A class only the generated model has is listed by its class line alone.
+# A class only the generated model has is listed by its class line alone; its elements and
+# backbone classes are compared with fhir-4.0.1-profile-classes.txt.
 + class ActualGroup baseType=FHIR.Group identifier=http://hl7.org/fhir/StructureDefinition/actualgroup label=ActualGroup target=Group retrievable=true primaryCodePath=code
 + class CDSHooksGuidanceResponse baseType=FHIR.GuidanceResponse identifier=http://hl7.org/fhir/StructureDefinition/cdshooksguidanceresponse label=CDSHooksGuidanceResponse target=GuidanceResponse retrievable=true primaryCodePath=module
 + class CDSHooksRequestGroup baseType=FHIR.RequestGroup identifier=http://hl7.org/fhir/StructureDefinition/cdshooksrequestgroup label=CDSHooksRequestGroup target=RequestGroup retrievable=true primaryCodePath=code
@@ -263,12 +264,7 @@
 + relationship Specimen Practitioner collection.collector
 - relationship Specimen Practitioner collector
 
-# FHIR's own profiles of resources with no code, type or category, such as the shareable
-# ValueSet, have no primaryCodePath, so the builder warns.
-[warning] EHRSFMRecordLifecycleEventProvenance is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] EvidenceSynthesisProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] FamilyMemberHistoryForGeneticsAnalysis is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] PICOElementProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ProvenanceRelevantHistory is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ShareableCodeSystem is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ShareableValueSet is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+# A retrievable profile with no primaryCodePath gets a warning when it has a likely code element
+# (code, type or category) that isn't coded, as PICOElementProfile's type, an enum, isn't. The
+# shareable ValueSet, with none, gets no warning.
+[warning] PICOElementProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code, though it has an element 'type'

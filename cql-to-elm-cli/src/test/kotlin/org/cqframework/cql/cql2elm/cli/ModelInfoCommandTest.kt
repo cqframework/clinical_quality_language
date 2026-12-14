@@ -16,6 +16,22 @@ class ModelInfoCommandTest {
     private fun run(vararg args: String): Int =
         ModelInfoCommand.run(arrayOf(*args), PrintStream(out), PrintStream(err))
 
+    /** A copy of the fixture package, which tests may change. */
+    private fun fixtureCopy(): File {
+        val copy = Files.createTempDirectory("package").toFile()
+        File(javaClass.getResource("example.fhir.differential")!!.toURI())
+            .copyRecursively(copy, overwrite = true)
+        copy.walk().filter { it.name == ".index.json" }.forEach { it.delete() }
+        return copy
+    }
+
+    private fun File.replaceIn(file: String, old: String, new: String) {
+        val target = File(this, file)
+        val text = target.readText()
+        require(old in text) { "'$old' not in $target" }
+        target.writeText(text.replace(old, new))
+    }
+
     @Test
     fun writesModelInfoAndCommonLibrary() {
         val ig = File(javaClass.getResource("example.fhir.differential")!!.toURI())
@@ -52,6 +68,76 @@ class ModelInfoCommandTest {
             run("--ig", "hl7.fhir.r4.core#4.0.1", "--use-published", "--output", output.path),
         )
         assertTrue("published" in err.toString(), err.toString())
+    }
+
+    @Test
+    fun readsAPackageFolderAfreshAndLeavesItUnchanged() {
+        val ig = fixtureCopy()
+        val output = Files.createTempDirectory("modelinfo").toFile()
+        assertEquals(0, run("--ig", ig.path, "--output", output.path), err.toString())
+        assertTrue(ig.walk().none { it.name == ".index.json" }, "no index written")
+
+        File(ig, "package/StructureDefinition-differential-flag.json").delete()
+        File(ig, "package/StructureDefinition-differential-patient.json").delete()
+        assertEquals(0, run("--ig", ig.path, "--output", output.path), err.toString())
+        val library = File(output, "DifferentialCommon.cql").readText()
+        assertTrue("flag" !in library, library)
+    }
+
+    @Test
+    fun aPackageGivenOnTheCommandLineWinsOverADependency() {
+        val ig = fixtureCopy()
+        ig.replaceIn(
+            "package/package.json",
+            "\"name\": \"example.fhir.differential\"",
+            "\"name\": \"example.fhir.a\"",
+        )
+        ig.replaceIn(
+            "package/package.json",
+            "\"hl7.fhir.r4.core\": \"4.0.1\"",
+            "\"hl7.fhir.r4.core\": \"4.0.1\", \"example.fhir.differential\": \"1.0.0\"",
+        )
+        ig.replaceIn(
+            "package/ImplementationGuide-example.fhir.differential.json",
+            "\"name\": \"Differential\"",
+            "\"name\": \"A\"",
+        )
+        val other = fixtureCopy()
+        other.replaceIn("package/package.json", "\"version\": \"1.0.0\"", "\"version\": \"2.0.0\"")
+        val output = Files.createTempDirectory("modelinfo").toFile()
+        assertEquals(
+            0,
+            run("--ig", ig.path, "--package", other.path, "--output", output.path),
+            err.toString(),
+        )
+        assertTrue(
+            "warning: example.fhir.a#1.0.0 depends on example.fhir.differential#1.0.0; using 2.0.0" in
+                err.toString(),
+            err.toString(),
+        )
+    }
+
+    @Test
+    fun rejectsTwoVersionsOfOnePackage() {
+        val other = fixtureCopy()
+        other.replaceIn("package/package.json", "\"version\": \"1.0.0\"", "\"version\": \"2.0.0\"")
+        val output = Files.createTempDirectory("modelinfo").toFile()
+        assertEquals(
+            1,
+            run("--ig", fixtureCopy().path, "--package", other.path, "--output", output.path),
+        )
+        assertTrue(
+            "error: example.fhir.differential is given as both 1.0.0 and 2.0.0" in err.toString(),
+            err.toString(),
+        )
+    }
+
+    @Test
+    fun reportsAnErrorWithoutAStackTrace() {
+        val output = Files.createTempDirectory("modelinfo").toFile()
+        assertEquals(1, run("--ig", "no.such.pkg#1.0.0", "--output", output.path))
+        assertTrue(err.toString().startsWith("error: "), err.toString())
+        assertTrue("\tat " !in err.toString(), err.toString())
     }
 
     @Test
