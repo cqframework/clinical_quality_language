@@ -59,7 +59,6 @@
     <ID>ForbiddenComment:CqlPerformanceIT.kt$CqlPerformanceIT$// TODO: Ratio type not implemented error</ID>
     <ID>ForbiddenComment:DateTimeTest.kt$DateTimeTest$// TODO: It'd be good to extend these across different types of constructors, for example,</ID>
     <ID>ForbiddenComment:FilterEvaluator.kt$FilterEvaluator$// TODO: verify this works for all cases -> will scope always be present?</ID>
-    <ID>ForbiddenComment:IntervalEvaluator.kt$IntervalEvaluator$// TODO: the spec states that it is possible to have an interval with null boundaries, but</ID>
     <ID>ForbiddenComment:ListOperatorsTest.kt$ListOperatorsTest$// TODO: fix test - going to ContainsEvaluator</ID>
     <ID>ForbiddenComment:ListOperatorsTest.kt$ListOperatorsTest$// TODO: fix test - going to InEvaluator</ID>
     <ID>ForbiddenComment:NodeMatcher.kt$NodeMatcher$// TODO: should we ensure that there are no extra children in the node?</ID>
@@ -107,6 +106,7 @@
     <ID>LongMethod:DateTimeTest.kt$DateTimeTest$@Test fun dateStringsTest()</ID>
     <ID>LongMethod:DateTimeTest.kt$DateTimeTest$@Test fun offsetPrecisionsTest()</ID>
     <ID>LongMethod:DifferenceBetweenEvaluator.kt$DifferenceBetweenEvaluator$@JvmStatic fun difference(left: Value?, right: Value?, precision: Precision): Value?</ID>
+    <ID>LongMethod:DivideEvaluator.kt$DivideEvaluator$@JvmStatic fun divide(left: Value?, right: Value?, state: State?): Value?</ID>
     <ID>LongMethod:DurationBetweenEvaluator.kt$DurationBetweenEvaluator$@JvmStatic fun duration(left: Value?, right: Value?, precision: Precision?): Value?</ID>
     <ID>LongMethod:ExceptEvaluator.kt$ExceptEvaluator$@JvmStatic fun except(left: Value?, right: Value?, state: State?): Value?</ID>
     <ID>LongMethod:FunctionRefEvaluator.kt$FunctionRefEvaluator$fun isCompatible(value: Value?, type: TypeSpecifier, state: State?): Boolean?</ID>
@@ -125,7 +125,6 @@
     <ID>LongMethod:QueryEvaluator.kt$QueryEvaluator$fun internalEvaluate( elm: Query, state: State?, visitor: ElmLibraryVisitor&lt;Value?, State?>, ): Value?</ID>
     <ID>LongMethod:QueryEvaluatorTest.kt$QueryEvaluatorTest$@Test fun sortResultTest()</ID>
     <ID>LongMethod:RetrieveEvaluator.kt$RetrieveEvaluator$fun internalEvaluate( elm: Retrieve?, state: State?, visitor: ElmLibraryVisitor&lt;Value?, State?>, ): List?</ID>
-    <ID>LongMethod:SameAsEvaluator.kt$SameAsEvaluator$@JvmStatic fun sameAs(left: Value?, right: Value?, precision: kotlin.String?, state: State?): Boolean?</ID>
     <ID>LongMethod:TemporalHelper.kt$TemporalHelper$fun truncateValueToTargetPrecision( value: kotlin.Long, precision: Precision, targetPrecision: Precision?, ): kotlin.Long</ID>
     <ID>LongParameterList:DateTimeEvaluator.kt$DateTimeEvaluator$( year: Value?, month: Value?, day: Value?, hour: Value?, minute: Value?, second: Value?, milliSecond: Value?, timeZoneOffset: Value?, )</ID>
     <ID>LongParameterList:MessageEvaluator.kt$MessageEvaluator$( state: State?, sourceLocator: SourceLocator?, source: Value?, condition: Boolean?, code: String?, severity: String?, message: String?, )</ID>
@@ -320,7 +319,6 @@
     <ID>NestedBlockDepth:NodeMatcher.kt$NodeMatcher$override fun matchesSafely(node: Profile.Node): Boolean</ID>
     <ID>NestedBlockDepth:RetrieveEvaluator.kt$RetrieveEvaluator$fun internalEvaluate( elm: Retrieve?, state: State?, visitor: ElmLibraryVisitor&lt;Value?, State?>, ): List?</ID>
     <ID>NestedBlockDepth:State.kt$State$fun resolveIdentifierRef(name: String): Value?</ID>
-    <ID>NestedBlockDepth:ToDecimalEvaluator.kt$ToDecimalEvaluator$@JvmStatic fun toDecimal(operand: Value?): Value?</ID>
     <ID>ObjectPropertyNaming:CqlEngineMultipleLibrariesTest.kt$CqlEngineMultipleLibrariesTest.Companion$private val _1900_01_01 = DateTime("1900-01-01", ZoneOffset.UTC)</ID>
     <ID>ObjectPropertyNaming:CqlEngineMultipleLibrariesTest.kt$CqlEngineMultipleLibrariesTest.Companion$private val _1900_01_01_TO_1901_01_01 = Interval(_1900_01_01, true, _1901_01_01, false)</ID>
     <ID>ObjectPropertyNaming:CqlEngineMultipleLibrariesTest.kt$CqlEngineMultipleLibrariesTest.Companion$private val _1901_01_01 = DateTime("1901-01-01", ZoneOffset.UTC)</ID>
