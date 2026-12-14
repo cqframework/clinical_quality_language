@@ -1,0 +1,5 @@
+# Local development overrides (copy to local.properties, which is gitignored).
+# Uncomment and set paths to use local checkouts instead of Maven artifacts.
+
+# cqf-fhir-api (multiplatform FHIR API) - Gradle project root
+#cqf.fhir.api.path=../cqf-fhir-api
