@@ -2,7 +2,9 @@ package org.opencds.cqf.cql.engine.fhir.converter
 
 import org.hl7.fhir.instance.model.api.IBase
 import org.hl7.fhir.instance.model.api.IBaseParameters
+import org.opencds.cqf.cql.engine.runtime.Interval
 import org.opencds.cqf.cql.engine.runtime.List
+import org.opencds.cqf.cql.engine.runtime.Long
 import org.opencds.cqf.cql.engine.runtime.Tuple
 import org.opencds.cqf.cql.engine.runtime.Value
 
@@ -21,7 +23,8 @@ import org.opencds.cqf.cql.engine.runtime.Value
  * - A Tuple is a parameter or part whose parts are its elements. An empty Tuple is a boolean with
  *   no value and cqf-isEmptyTuple.
  * - A List within a List has no FHIR representation, and is written as CQL text.
- * - Any other value is the FHIR value [FhirTypeConverter.toFhirType] gives.
+ * - Any other value is the FHIR value [FhirTypeConverter.toFhirType] gives, without the deprecated
+ *   cqf-cqlType it puts on a Range, a Period or an R4 string for a Long.
  */
 internal class ParameterWriter(private val converter: BaseFhirTypeConverter) {
 
@@ -79,6 +82,11 @@ internal class ParameterWriter(private val converter: BaseFhirTypeConverter) {
             value is List && !value.iterator().hasNext() ->
                 converter.setParameterValue(node, converter.emptyListValue())
             value is List -> converter.setParameterValue(node, converter.toCqlText(value)!!)
+            value is Interval || value is Long ->
+                converter.setParameterValue(
+                    node,
+                    converter.removeCqlType(converter.toFhirType(value)!!),
+                )
             else -> converter.setParameterValue(node, converter.toFhirType(value)!!)
         }
     }

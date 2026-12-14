@@ -152,6 +152,15 @@ internal object RangeBounds {
         }
     }
 
+    /**
+     * The cqf-cqlType of an Interval of Integer, Long or Decimal, e.g. Interval<System.Integer>, or
+     * null for an Interval of Quantity, which is what a Range is read as without one.
+     */
+    fun toRangeCqlType(value: Interval): String? {
+        return if (value.pointType == quantityTypeName) null
+        else "Interval<System.${value.pointType.getLocalPart()}>"
+    }
+
     private const val RANGE_POINT_TYPE_MESSAGE =
         "FHIR Range can only be created from an Interval of Integer, Long, Decimal or Quantity type"
 }

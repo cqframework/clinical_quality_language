@@ -125,6 +125,15 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
     }
 
     /**
+     * Removes the deprecated cqf-cqlType that [toFhirType] puts on a Range, a Period or an R4
+     * string for a Long, which may not appear on the value itself, from [value], and returns it.
+     */
+    internal fun removeCqlType(value: IBase): IBase {
+        (value as? IBaseHasExtensions)?.extension?.removeIf { it.url == CQL_TYPE_EXT_URL }
+        return value
+    }
+
+    /**
      * The CQL value of a FHIR value, read as the CQL type [cqlType] that the cqf-cqlType of its
      * parameter or part gives, if any.
      */

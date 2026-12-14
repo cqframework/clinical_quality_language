@@ -34,6 +34,7 @@ import org.hl7.fhir.r4.model.TimeType
 import org.hl7.fhir.r4.model.Type
 import org.opencds.cqf.cql.engine.elm.executing.ToStringEvaluator
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TEXT_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TYPE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.DATA_ABSENT_REASON_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.DATA_ABSENT_REASON_UNKNOWN_CODE
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_LIST_EXT_URL
@@ -42,10 +43,11 @@ import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.NAT
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.QUANTITY_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIME_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.isUnknownPeriodEnd
-import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.requirePeriodPointType
+import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodCqlType
 import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodEnd
 import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.RangeBound
 import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.toRangeBounds
+import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.toRangeCqlType
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
@@ -93,9 +95,12 @@ internal class R4FhirTypeConverter : BaseFhirTypeConverter() {
 
     // R4 has no integer64, so Using CQL with FHIR maps System.Long to FHIR.string, without the L
     // suffix of the CQL literal. The cqf-cqlType of the parameter that holds it, System.Long, keeps
-    // it from reading back as a System.String.
+    // it from reading back as a System.String. Deprecated: cqf-cqlType on the string itself, for
+    // callers that read it from the value (see toFhirPeriod).
     override fun toFhirLong(value: Long): IBase? {
-        return StringType(value.value.toString())
+        val result = StringType(value.value.toString())
+        result.addExtension(CQL_TYPE_EXT_URL, StringType("System.Long"))
+        return result
     }
 
     override fun toFhirDecimal(value: Decimal?): IPrimitiveType<BigDecimal>? {
@@ -214,8 +219,11 @@ internal class R4FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
-        requirePeriodPointType(value)
+        // Deprecated: cqf-cqlType on the Period, saying whether its boundaries are Dates, DateTimes
+        // or Times, for callers that read it from the value. It belongs on the parameter that holds
+        // the Period, where toFhirParameters puts it, and is removed from the value there (#2022).
         val period = Period()
+        period.addExtension(CQL_TYPE_EXT_URL, StringType(toPeriodCqlType(value)))
         value.start?.let { period.startElement = toFhirPeriodBoundary(it) }
         if (isUnknownPeriodEnd(value)) {
             period.endElement = DateTimeType()
@@ -247,8 +255,8 @@ internal class R4FhirTypeConverter : BaseFhirTypeConverter() {
     }
 
     // An Interval of Integer, Long or Decimal is a Range of unitless quantities, with
-    // quantity-precision on each Decimal bound. An Interval of
-    // Quantity is a Range of Quantities.
+    // quantity-precision on each Decimal bound, and (deprecated, see toFhirPeriod) cqf-cqlType
+    // giving the interval type. An Interval of Quantity is a Range of Quantities.
     override fun toFhirRange(value: Interval?): ICompositeType? {
         if (value == null) {
             return null
@@ -256,6 +264,7 @@ internal class R4FhirTypeConverter : BaseFhirTypeConverter() {
 
         val (low, high) = toRangeBounds(value)
         val range = Range()
+        toRangeCqlType(value)?.let { range.addExtension(CQL_TYPE_EXT_URL, StringType(it)) }
         if (low != null) {
             range.setLow(toFhirRangeQuantity(low))
         }

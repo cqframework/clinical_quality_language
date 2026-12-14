@@ -49,6 +49,11 @@ interface FhirTypeConverter {
     /**
      * Converts an Object to a FHIR structure.
      *
+     * A Range or Period, and in R4 the string for a Long, carries the cqf-cqlType extension giving
+     * its CQL type. That is deprecated and will be removed: the extension may only appear on the
+     * Parameters.parameter or part that holds the value, not on the value itself. To keep the type,
+     * use [toFhirParameters] or [addFhirParameter], which put it on the parameter.
+     *
      * @param value the value to convert
      * @return a FHIR structure
      * @throws IllegalArgumentException is value is an Iterable
@@ -222,15 +227,17 @@ interface FhirTypeConverter {
     fun toFhirCodeableConcept(value: Concept?): ICompositeType?
 
     /**
-     * Converts a CQL Interval to a FHIR Period
+     * Converts a CQL Interval to a FHIR Period, with the deprecated cqf-cqlType described in
+     * [toFhirType].
      *
-     * @param value a Date or DateTime Interval
+     * @param value a Date, DateTime or Time Interval
      * @return a FHIR Period
      */
     fun toFhirPeriod(value: Interval?): ICompositeType?
 
     /**
-     * Converts a CQL Interval to a FHIR Range
+     * Converts a CQL Interval to a FHIR Range, with the deprecated cqf-cqlType described in
+     * [toFhirType] for an Interval of Integer, Long or Decimal.
      *
      * @param value a Quantity, Integer, Long or Decimal Interval
      * @return a FHIR Range
@@ -238,7 +245,8 @@ interface FhirTypeConverter {
     fun toFhirRange(value: Interval?): ICompositeType?
 
     /**
-     * Converts a CQL Interval to FHIR Range or Period
+     * Converts a CQL Interval to FHIR Range or Period, with the deprecated cqf-cqlType described in
+     * [toFhirType].
      *
      * @param value a Quantity, Integer, Long, Decimal, Date, or DateTime interval
      * @return A FHIR Range or Period
