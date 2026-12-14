@@ -56,3 +56,22 @@ define function valueOf(o Observation): o.value
 
 define function unitOf(o Observation):
   case when valueOf(o) is Quantity then valueOf(o).unit else null end
+
+// A query in the branch that declares the tested alias or let's name hides it: its X is another
+// value, which is not narrowed
+define function hidingAlias(L List<Choice<Integer, String>>):
+  L X return case when X is Integer then First(({1.5}) X return X) else null end
+
+define hidingLet:
+  ({1}) Q let X: (if Q = 1 then 1 else 'a') as Choice<Integer, String>
+    return case when X is Integer then First(({2.5}) R let X: R return X) else null end
+
+define function hidingInWhere(L List<Choice<Integer, String>>):
+  L X return if X is Integer then Count(({1.5, 2.5}) X where X > 2) else null
+
+define function hidingSameSource(L List<Choice<Integer, String>>):
+  L X return case when X is String then (L X return X) else null end
+
+// A query in the branch that doesn't hide it still sees the narrowed X
+define function notHiding(L List<Choice<Integer, String>>):
+  L X return case when X is Integer then First(({1.5}) Y return X) else null end
