@@ -282,6 +282,8 @@ internal class BaseTest {
                     "Property code is not on FHIR.Immunization" to 13,
                     "Property code is not on FHIR.Immunization" to 17,
                     "Property code is not on FHIR.Immunization" to 40,
+                    "Property vaccineCode is not on FHIR.Procedure" to 56,
+                    "Property code is not on FHIR.Immunization" to 60,
                 )
             ),
         )

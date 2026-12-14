@@ -38,3 +38,23 @@ define function callsInner(vaccination Choice<Immunization, Procedure>):
 
 define function innerCode(vaccination Choice<Immunization, Procedure>):
   vaccination.code
+
+// No warning: the where keeps only Procedures for the return
+define function whereFiltered(L List<Choice<Immunization, Procedure>>):
+  L V where V is Procedure and V.status = 'completed' return V.code
+
+// No warning: only an Immunization reaches the else
+define function ifElse(vaccination Choice<Immunization, Procedure>):
+  if vaccination is Procedure then vaccination.code else vaccination.vaccineCode
+
+define function caseElse(vaccination Choice<Immunization, Procedure>):
+  case when vaccination is Procedure then vaccination.code else vaccination.vaccineCode end
+
+// Warns: a Procedure that isn't completed reaches the else too
+define function conjunctionElse(vaccination Choice<Immunization, Procedure>):
+  if vaccination is Procedure and vaccination.status = 'completed' then vaccination.code
+  else vaccination.vaccineCode
+
+// Warns: the where tests another alias
+define function otherAliasFiltered(L List<Choice<Immunization, Procedure>>):
+  from L V, L W where W is Procedure return V.code

@@ -3489,10 +3489,17 @@ class LibraryBuilder(
      * Warns when [left], a choice or a list of one, has types that don't have the property, which
      * is null for values of those types (#719). A property none of them has is an error, reported
      * when it is resolved. Only at compatibility level 2.0, where a reference tested for a type is
-     * narrowed to it (FHIR-60113), so an access the author has guarded doesn't warn.
+     * narrowed to it (FHIR-60113), so an access the author has guarded doesn't warn; nor does one
+     * of a reference tested where it isn't narrowed, as after `where X is T` (see
+     * [TestedReferences]).
      */
     private fun warnIfNotOnEveryChoiceType(left: Expression, memberIdentifier: String) {
-        if (nullForOtherChoiceTypesExpected || !isCompatibleWith("2.0")) return
+        if (
+            nullForOtherChoiceTypesExpected ||
+                !isCompatibleWith("2.0") ||
+                left in typeNarrowing.tested
+        )
+            return
         val type = left.resultType
         val choice = (if (type is ListType) type.elementType else type) as? ChoiceType
         val missing = choice?.types?.filterNot { hasProperty(it, memberIdentifier) }.orEmpty()
