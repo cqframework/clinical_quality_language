@@ -26,19 +26,28 @@ import org.hl7.elm.r1.VersionedIdentifier
 import org.hl7.elm_modelinfo.r1.ContextInfo
 import org.hl7.elm_modelinfo.r1.ModelInfo
 import org.hl7.elm_modelinfo.r1.serializing.parseModelInfoXml
+import org.hl7.fhir.utilities.VersionUtilities
 import org.hl7.fhir.utilities.npm.NpmPackage
 
 /**
  * Provides a model, and its Common library, for each IG among [packages], generated from the IG's
  * StructureDefinitions as Derived ModelInfo.
- * - A model is named and versioned by the IG's `cql-modelinfosettings` (found in any of the
- *   packages, by `modelNamespace` or `modelUrl`), else by the IG's name and the package version.
+ * - A model is named and versioned by the IG's `cql-modelinfosettings`, else by the IG's name and
+ *   the package version. Settings are matched by `modelNamespace` or `modelUrl`: those given as
+ *   [settings] first, then those found in any of the packages, if their `modelVersion` is missing
+ *   or is the IG package's version.
  * - A model or Common library the package publishes, as `Library/<name>-ModelInfo` or
  *   `Library/<name>Common`, is used instead of generating one.
  * - A profile whose base is in another of [packages] derives from that package's model, which is
  *   built the same way; one whose base is in FHIR core derives from the FHIR model, which comes
  *   from [baseModels]. StructureDefinitions without a snapshot get one generated.
- * - Each model and library is built once.
+ * - When several of [packages] define a base, as two versions of one IG do, the profile derives
+ *   from the one its `|version` names, else from the one its package depends on.
+ * - A model or library asked for without a version is the latest of those that match.
+ * - Each model and library is built once. The provider may be shared between threads: one builds at
+ *   a time.
+ * - A package with no canonical, in its `package.json` or its ImplementationGuide's url, is skipped
+ *   with a warning.
  *
  * Register it ahead of the bundled providers, or `using USCore version '6.1.0'` resolves to the
  * bundled model: see [register].
@@ -51,6 +60,7 @@ import org.hl7.fhir.utilities.npm.NpmPackage
  *   generating one. QI-Core 6.0.0, for example, publishes its flattened model, which libraries
  *   written for Derived ModelInfo can't compile against.
  */
+@Suppress("TooManyFunctions")
 class StructureDefinitionModelInfoProvider
 @JvmOverloads
 constructor(
@@ -59,61 +69,89 @@ constructor(
     private val settings: List<ModelInfoSettings> = emptyList(),
     private val usePublished: Boolean = true,
 ) : ModelInfoProvider, LibrarySourceProvider, NamespaceAware {
+    private val warningList = LinkedHashSet<String>()
     private val igs: List<IgPackage> by lazy {
         packages
             .filter { it.canonical() != SnapshotGenerator.FHIR_CANONICAL }
             .mapNotNull { npm ->
-                npm.implementationGuide()?.let { IgPackage(npm, it.get("name").asString) }
+                val guide = npm.implementationGuide() ?: return@mapNotNull null
+                val canonical =
+                    npm.canonical()
+                        ?: guide.get("url")?.asString?.substringBefore("/ImplementationGuide/")
+                if (canonical == null) {
+                    warn("Skipped ${npm.name()}#${npm.version()}: it has no canonical")
+                    return@mapNotNull null
+                }
+                IgPackage(npm, guide.get("name")?.asString ?: npm.name(), canonical)
             }
     }
-    private val snapshots = SnapshotGenerator(packages)
+    private val snapshots = SnapshotGenerator(packages) { warn(it) }
     private val models = HashMap<IgPackage, ModelInfo>()
     private val libraries = HashMap<IgPackage, String>()
     private val building = HashSet<IgPackage>()
-    private val warningList = ArrayList<String>()
 
     /** Problems found while building models and libraries. */
     val warnings: List<String>
-        get() = warningList
+        @Synchronized get() = warningList.toList()
 
-    /** Package that defines each StructureDefinition, by canonical url. */
-    private val owners: Map<String, NpmPackage> by lazy {
+    /** A package that defines a StructureDefinition, with the version it gives it. */
+    private class Owner(val npm: NpmPackage, val version: String?)
+
+    /** The packages that define each StructureDefinition, by canonical url. */
+    private val owners: Map<String, List<Owner>> by lazy {
         packages
             .flatMap { npm ->
                 npm.packageResources("StructureDefinition").mapNotNull { entry ->
-                    entry.url?.let { it to npm }
+                    entry.url?.let { it to Owner(npm, entry.version) }
                 }
             }
-            .toMap()
+            .groupBy({ it.first }, { it.second })
     }
 
-    /** The settings that name this package, by `modelNamespace` or `modelUrl`. */
+    /** The settings found in the packages. */
     private val packageSettings: List<ModelInfoSettings> by lazy {
-        settings +
-            packages.flatMap { npm ->
-                npm.packageResources("Parameters").mapNotNull { info ->
-                    val json = npm.read(info)
-                    runCatching { ModelInfoSettings.fromParametersJson(json) }.getOrNull()
-                }
+        packages.flatMap { npm ->
+            npm.packageResources("Parameters").mapNotNull { info ->
+                val json = npm.read(info)
+                runCatching { ModelInfoSettings.fromParametersJson(json) }.getOrNull()
             }
+        }
     }
 
+    @Synchronized
     override fun load(modelIdentifier: ModelIdentifier): ModelInfo? =
-        igs.firstOrNull {
-                it.matches(modelIdentifier.id, modelIdentifier.version, modelIdentifier.system)
-            }
+        latest(
+                igs.filter {
+                    it.matches(modelIdentifier.id, modelIdentifier.version, modelIdentifier.system)
+                }
+            )
             ?.let { modelFor(it) }
 
+    @Synchronized
     override fun getLibrarySource(libraryIdentifier: VersionedIdentifier): Source? {
         val ig =
-            igs.firstOrNull {
-                "${it.modelName}Common" == libraryIdentifier.id &&
-                    it.matches(it.modelName, libraryIdentifier.version, libraryIdentifier.system)
-            } ?: return null
+            latest(
+                igs.filter {
+                    "${it.modelName}Common" == libraryIdentifier.id &&
+                        it.matches(
+                            it.modelName,
+                            libraryIdentifier.version,
+                            libraryIdentifier.system,
+                        )
+                }
+            ) ?: return null
         return Buffer().apply { writeString(commonLibraryFor(ig)) }
     }
 
+    /** The IG with the latest model version, of those that match a request. */
+    private fun latest(matching: List<IgPackage>): IgPackage? =
+        matching.maxWithOrNull { a, b ->
+            runCatching { VersionUtilities.compareVersions(a.modelVersion, b.modelVersion) }
+                .getOrDefault(0)
+        }
+
     /** Registers each IG's package id as a namespace for its canonical, as the CLI does. */
+    @Synchronized
     override fun setNamespaceManager(namespaceManager: NamespaceManager) {
         for (ig in igs) {
             if (
@@ -127,13 +165,32 @@ constructor(
         }
     }
 
-    /** The model for the IG whose package has this id, generated or published. */
-    fun modelForPackage(packageId: String): ModelInfo? =
-        igs.firstOrNull { it.packageId == packageId }?.let { modelFor(it) }
+    /**
+     * The model for the IG whose package has this id, and this version if given, generated or
+     * published.
+     */
+    @Synchronized
+    @JvmOverloads
+    fun modelForPackage(packageId: String, version: String? = null): ModelInfo? =
+        igPackage(packageId, version)?.let { modelFor(it) }
 
-    /** The Common library source for the IG whose package has this id, generated or published. */
-    fun commonLibraryForPackage(packageId: String): String? =
-        igs.firstOrNull { it.packageId == packageId }?.let { commonLibraryFor(it) }
+    /**
+     * The Common library source for the IG whose package has this id, and this version if given,
+     * generated or published.
+     */
+    @Synchronized
+    @JvmOverloads
+    fun commonLibraryForPackage(packageId: String, version: String? = null): String? =
+        igPackage(packageId, version)?.let { commonLibraryFor(it) }
+
+    private fun igPackage(packageId: String, version: String?): IgPackage? =
+        igs.firstOrNull {
+            it.packageId == packageId && (version == null || it.npm.version() == version)
+        }
+
+    private fun warn(message: String) {
+        warningList.add(message)
+    }
 
     private fun modelFor(ig: IgPackage): ModelInfo =
         models.getOrPut(ig) {
@@ -155,7 +212,7 @@ constructor(
                 dependencyDefinitions = coreProfiles,
             )
         return builder.build().also { model ->
-            warningList.addAll(builder.warnings.map { "${model.name} ${model.version}: $it" })
+            builder.warnings.forEach { warn("${model.name} ${model.version}: $it") }
         }
     }
 
@@ -172,7 +229,7 @@ constructor(
                             ig.settings,
                         )
                     builder.build().also {
-                        warningList.addAll(builder.warnings.map { "${builder.libraryName}: $it" })
+                        builder.warnings.forEach { warn("${builder.libraryName}: $it") }
                     }
                 }
         }
@@ -205,15 +262,33 @@ constructor(
     }
 
     /** An IG package, with the name and version its model gets. */
-    private inner class IgPackage(val npm: NpmPackage, val igName: String) {
+    private inner class IgPackage(val npm: NpmPackage, val igName: String, val canonical: String) {
         val packageId: String = npm.name()
-        val canonical: String = npm.canonical()
 
+        /**
+         * The settings that name this package. Those found in a package name a release of it:
+         * settings for US Core 6.1.0 don't apply to US Core 7.0.0.
+         */
         val settings: ModelInfoSettings by lazy {
-            packageSettings.firstOrNull {
-                it.modelNamespace == packageId || it.modelUrl == canonical
-            } ?: ModelInfoSettings()
+            val explicit =
+                this@StructureDefinitionModelInfoProvider.settings.firstOrNull { names(it) }
+            val found = packageSettings.filter { names(it) }
+            val matching =
+                found.firstOrNull { it.modelVersion == null || it.modelVersion == npm.version() }
+            if (explicit == null && matching == null) {
+                found.forEach {
+                    warn(
+                        "Ignored the settings for ${it.modelName} ${it.modelVersion}: " +
+                            "$packageId is version ${npm.version()}"
+                    )
+                }
+            }
+            explicit ?: matching ?: ModelInfoSettings()
         }
+
+        private fun names(settings: ModelInfoSettings): Boolean =
+            settings.modelNamespace == packageId || settings.modelUrl == canonical
+
         val modelName: String
             get() = settings.modelName ?: igName
 
@@ -248,8 +323,7 @@ constructor(
         private var resolver = ModelInfoClassResolver(loaded.toList())
 
         override fun resolveCanonical(url: String): ResolvedClass? =
-            resolver.resolveCanonical(url)
-                ?: loadOwner(url.substringBefore('|'))?.resolveCanonical(url)
+            resolver.resolveCanonical(url) ?: loadOwner(url)?.resolveCanonical(url)
 
         override fun resolveClass(qualifiedName: String): ResolvedClass? =
             resolver.resolveClass(qualifiedName)
@@ -258,7 +332,7 @@ constructor(
 
         @Suppress("ReturnCount")
         private fun loadOwner(url: String): ModelInfoClassResolver? {
-            val owner = owners[url] ?: return null
+            val owner = ownerOf(url) ?: return null
             val dependency = igs.firstOrNull { it.npm === owner && it !== ig } ?: return null
             if (dependency in building) return null
             val model = modelFor(dependency)
@@ -267,6 +341,43 @@ constructor(
                 resolver = ModelInfoClassResolver(loaded.toList())
             }
             return resolver
+        }
+
+        /**
+         * The package that defines the StructureDefinition at [url], which may end in `|version`.
+         * Of several, the IG's own, else the one with that version, else the one the IG depends on,
+         * else the first, with a warning.
+         */
+        @Suppress("ReturnCount")
+        private fun ownerOf(url: String): NpmPackage? {
+            val candidates = owners[url.substringBefore('|')].orEmpty()
+            if (candidates.size <= 1) return candidates.singleOrNull()?.npm
+            candidates
+                .firstOrNull { it.npm === ig.npm }
+                ?.let {
+                    return it.npm
+                }
+            val version = url.substringAfter('|', "").ifEmpty { null }
+            if (version != null) {
+                candidates
+                    .firstOrNull { it.version == version }
+                    ?.let {
+                        return it.npm
+                    }
+            }
+            val dependencies = ig.npm.dependencies().toSet()
+            candidates
+                .firstOrNull { "${it.npm.name()}#${it.npm.version()}" in dependencies }
+                ?.let {
+                    return it.npm
+                }
+            val first = candidates.first().npm
+            warn(
+                "${ig.packageId}#${ig.npm.version()}: ${url.substringBefore('|')} is defined in " +
+                    candidates.joinToString { "${it.npm.name()}#${it.npm.version()}" } +
+                    "; used ${first.name()}#${first.version()}"
+            )
+            return first
         }
     }
 
@@ -304,6 +415,7 @@ constructor(
 private class IndexEntry(
     val filename: String,
     val url: String?,
+    val version: String?,
     val derivation: String?,
     val type: String?,
 )
@@ -322,6 +434,7 @@ private fun NpmPackage.packageResources(resourceType: String): List<IndexEntry> 
             IndexEntry(
                 it.asString("filename"),
                 it.asString("url"),
+                it.asString("version"),
                 it.asString("derivation"),
                 it.asString("type"),
             )
