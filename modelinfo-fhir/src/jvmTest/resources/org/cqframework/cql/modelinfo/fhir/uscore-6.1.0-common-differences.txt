@@ -32,6 +32,9 @@
 
 # Every context an extension declares gets a function, and every extension US Core defines,
 # including ones the published library leaves out (gender identity, direct email, jurisdiction).
+# An Element context covers resources too, so jurisdiction also takes FHIR.DomainResource.
+# US Core caps race and ethnicity only on its Patient profile, so on the other types they return
+# a list.
 [only generated] directEmail(FHIR.ContactPoint)
 [only generated] ethnicity(FHIR.FamilyMemberHistory)
 [only generated] ethnicity(FHIR.Person)
@@ -41,6 +44,7 @@
 [only generated] genderIdentity(FHIR.Person)
 [only generated] genderIdentity(FHIR.Practitioner)
 [only generated] genderIdentity(FHIR.RelatedPerson)
+[only generated] jurisdiction(FHIR.DomainResource)
 [only generated] jurisdiction(FHIR.Element)
 [only generated] questionnaireUri(FHIR.canonical)
 [only generated] race(FHIR.FamilyMemberHistory)

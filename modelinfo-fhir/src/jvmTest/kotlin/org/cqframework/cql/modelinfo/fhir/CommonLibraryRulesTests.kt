@@ -121,6 +121,181 @@ internal class CommonLibraryRulesTests {
     }
 
     @Test
+    fun keywordsTheGrammarDoesNotTakeAsFunctionNamesAreQuoted() {
+        val source =
+            build(
+                    extension("returns", valueTypes = listOf("string")),
+                    extension("external", valueTypes = listOf("string")),
+                    extension("choice", valueTypes = listOf("string")),
+                    extension("date", valueTypes = listOf("string")),
+                    settings =
+                        ModelInfoSettings(
+                            profiles = mapOf("$BASE/choice" to ProfileSettings(label = "Choice"))
+                        ),
+                )
+                .build()
+        assertTrue("define fluent function \"returns\"(patient FHIR.Patient):" in source, source)
+        assertTrue("define fluent function \"external\"(patient FHIR.Patient):" in source, source)
+        assertTrue("define fluent function \"Choice\"(patient FHIR.Patient):" in source, source)
+        assertTrue("define fluent function date(patient FHIR.Patient):" in source, source)
+        assertCompiles(source)
+    }
+
+    @Test
+    fun aDifferentExtensionWithTheSameNameOnARelatedTypeWarns() {
+        val builder =
+            build(
+                extension(
+                    "first",
+                    name = "TestNoteExtension",
+                    contexts = listOf("element" to "Element"),
+                    valueTypes = listOf("string"),
+                ),
+                extension(
+                    "second",
+                    name = "TestNote",
+                    contexts = listOf("element" to "Quantity"),
+                    valueTypes = listOf("string"),
+                ),
+            )
+        val source = builder.build()
+        assertTrue("define fluent function note(element FHIR.Element):" in source, source)
+        assertTrue("define fluent function note(quantity FHIR.Quantity):" in source, source)
+        assertEquals(
+            listOf(
+                "note(FHIR.Quantity) reads $BASE/second, but note(FHIR.Element) reads $BASE/first"
+            ),
+            builder.warnings,
+        )
+        assertCompiles(source)
+    }
+
+    @Test
+    fun anElementContextCoversResources() {
+        val source =
+            build(
+                    extension(
+                        "flag",
+                        contexts = listOf("element" to "Element"),
+                        valueTypes = listOf("boolean"),
+                    ),
+                    extension(
+                        "modifier",
+                        contexts = listOf("element" to "Element", "element" to "Resource"),
+                        valueTypes = listOf("boolean"),
+                        isModifier = true,
+                    ),
+                )
+                .build()
+        assertTrue("define fluent function flag(element FHIR.Element):" in source, source)
+        assertTrue(
+            "define fluent function flag(domainResource FHIR.DomainResource):" in source,
+            source,
+        )
+        assertTrue(
+            "define fluent function modifier(backboneElement FHIR.BackboneElement):\n" +
+                "  (backboneElement.modifierExtension E" in source,
+            source,
+        )
+        assertEquals(
+            1,
+            Regex("define fluent function modifier\\(domainResource").findAll(source).count(),
+            source,
+        )
+        assertCompiles(source)
+    }
+
+    @Test
+    fun aCapAppliesOnlyToTheTypeItIsOn() {
+        val source =
+            build(
+                    extension(
+                        "flag",
+                        contexts =
+                            listOf("element" to "Patient", "element" to "FamilyMemberHistory"),
+                        valueTypes = listOf("boolean"),
+                    ),
+                    extension(
+                        "reason",
+                        contexts = listOf("element" to "Resource"),
+                        valueTypes = listOf("string"),
+                    ),
+                    profileSlicing("flag", max = "1"),
+                    profileSlicing("reason", max = "1"),
+                )
+                .build()
+        assertTrue(
+            "define fluent function flag(patient FHIR.Patient):\n  (singleton from (" in source,
+            source,
+        )
+        assertTrue(
+            "define fluent function flag(familyMemberHistory FHIR.FamilyMemberHistory):\n" +
+                "  (familyMemberHistory.extension E where" in source,
+            source,
+        )
+        assertTrue(
+            "define fluent function reason(domainResource FHIR.DomainResource):\n" +
+                "  (domainResource.extension E where" in source,
+            source,
+        )
+        assertTrue(
+            "define fluent function reason(patient FHIR.Patient):\n  (singleton from (" in source,
+            source,
+        )
+        assertCompiles(source)
+    }
+
+    @Test
+    fun aSubExtensionTypedWithAnotherExtensionReadsItsUrl() {
+        val builder =
+            build(
+                extension(
+                    "complex",
+                    subExtensions =
+                        listOf(
+                            SubExtension(
+                                "status",
+                                max = "1",
+                                valueTypes = emptyList(),
+                                url = null,
+                                profile = "$BASE/status|1.0.0",
+                            ),
+                            SubExtension("other", max = "1", valueTypes = emptyList(), url = null),
+                        ),
+                )
+            )
+        val source = builder.build()
+        assertTrue(
+            "status: singleton from (E.extension S where S.url.value = '$BASE/status')" in source,
+            source,
+        )
+        assertTrue(
+            "other: singleton from (E.extension S where S.url.value = 'other')" in source,
+            source,
+        )
+        assertEquals(
+            listOf("No url for sub-extension 'other' of $BASE/complex: used the slice name"),
+            builder.warnings,
+        )
+        assertCompiles(source)
+    }
+
+    @Test
+    fun aCommentEndInATitleIsBroken() {
+        val source =
+            build(
+                    extension(
+                        "score",
+                        title = "Score (0-10) */ legacy",
+                        valueTypes = listOf("integer"),
+                    )
+                )
+                .build()
+        assertTrue("[Score (0-10) * / legacy]" in source, source)
+        assertCompiles(source)
+    }
+
+    @Test
     fun valuesWithSystemUnknownAndNoTypes() {
         val builder =
             build(
@@ -128,15 +303,31 @@ internal class CommonLibraryRulesTests {
                     "systemValue",
                     valueTypes = listOf("http://hl7.org/fhirpath/System.String"),
                 ),
-                extension("unknownValue", valueTypes = listOf("NoSuchType")),
+                extension("unknownValue", valueTypes = listOf("NoSuchType", "string")),
                 extension("noValue"),
                 extension("singleNoValue"),
                 profileSlicing("singleNoValue", max = "1"),
             )
         val source = builder.build()
-        assertTrue(".value as System.String" in source, source)
-        assertTrue(".value as FHIR.NoSuchType" in source, source)
-        assertEquals(listOf("No FHIR type for value type 'NoSuchType'"), builder.warnings)
+        assertTrue(
+            "(patient.extension E where E.url.value = '$BASE/systemValue') E\n" +
+                "    return E.value\n" in source,
+            source,
+        )
+        assertTrue(
+            "(patient.extension E where E.url.value = '$BASE/unknownValue') E\n" +
+                "    return E.value as FHIR.string\n" in source,
+            source,
+        )
+        assertEquals(
+            listOf(
+                "Dropped value type 'http://hl7.org/fhirpath/System.String' of Extension in " +
+                    "$BASE/systemValue: not a type of Extension.value",
+                "Dropped value type 'NoSuchType' of Extension in $BASE/unknownValue: " +
+                    "not a type of Extension.value",
+            ),
+            builder.warnings,
+        )
         assertTrue(
             "define fluent function noValue(patient FHIR.Patient):\n" +
                 "  patient.extension E where E.url.value = '$BASE/noValue'\n" in source,
@@ -148,6 +339,7 @@ internal class CommonLibraryRulesTests {
                 source,
             source,
         )
+        assertCompiles(source)
     }
 
     @Test
@@ -189,7 +381,13 @@ internal class CommonLibraryRulesTests {
         assertThrows<IllegalArgumentException> { builder.build() }
     }
 
-    private class SubExtension(val name: String, val max: String, val valueTypes: List<String>)
+    private class SubExtension(
+        val name: String,
+        val max: String,
+        val valueTypes: List<String>,
+        val url: String? = name,
+        val profile: String? = null,
+    )
 
     @Suppress("LongParameterList", "LongMethod")
     private fun extension(
@@ -199,12 +397,15 @@ internal class CommonLibraryRulesTests {
         valueTypes: List<String> = emptyList(),
         subExtensions: List<SubExtension> = emptyList(),
         isIncluded: Boolean? = null,
+        isModifier: Boolean = false,
+        title: String? = null,
     ): StructureDefinition =
         StructureDefinition.fromJson(
             buildJsonObject {
                 put("resourceType", "StructureDefinition")
                 put("url", "$BASE/$id")
                 put("name", name)
+                if (title != null) put("title", title)
                 put("type", "Extension")
                 put("kind", "complex-type")
                 put("derivation", "constraint")
@@ -231,15 +432,26 @@ internal class CommonLibraryRulesTests {
                 }
                 putJsonObject("snapshot") {
                     putJsonArray("element") {
-                        add(element("Extension", "Extension"))
+                        add(element("Extension", "Extension", isModifier = isModifier))
                         for (sub in subExtensions) {
                             val sliceId = "Extension.extension:${sub.name}"
-                            add(element(sliceId, "Extension.extension", sub.name, sub.max))
+                            add(
+                                element(
+                                    sliceId,
+                                    "Extension.extension",
+                                    sub.name,
+                                    sub.max,
+                                    types =
+                                        if (sub.profile == null) emptyList()
+                                        else listOf("Extension"),
+                                    profiles = listOfNotNull(sub.profile),
+                                )
+                            )
                             add(
                                 element(
                                     "$sliceId.url",
                                     "Extension.extension.url",
-                                    fixedUri = sub.name,
+                                    fixedUri = sub.url,
                                 )
                             )
                             add(
@@ -302,9 +514,11 @@ internal class CommonLibraryRulesTests {
         types: List<String> = emptyList(),
         profiles: List<String> = emptyList(),
         fixedUri: String? = null,
+        isModifier: Boolean = false,
     ) = buildJsonObject {
         put("id", id)
         put("path", path)
+        if (isModifier) put("isModifier", true)
         if (sliceName != null) put("sliceName", sliceName)
         put("min", 0)
         put("max", max)

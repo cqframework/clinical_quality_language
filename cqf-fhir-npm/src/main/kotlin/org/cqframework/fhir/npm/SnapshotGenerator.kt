@@ -12,9 +12,13 @@ import org.hl7.fhir.utilities.validation.ValidationMessage
 /**
  * Fills in the snapshot of an R4 StructureDefinition that only has a differential, using HAPI's
  * snapshot generator over [packages]. The core package must be among them. Loading the packages
- * into a worker context is slow, so it happens on first use.
+ * into a worker context is slow, so it happens on first use. Errors the generator reports for a
+ * snapshot it still produces go to [warn].
  */
-internal class SnapshotGenerator(private val packages: List<NpmPackage>) {
+internal class SnapshotGenerator(
+    private val packages: List<NpmPackage>,
+    private val warn: (String) -> Unit = {},
+) {
     private val context: SimpleWorkerContext by lazy {
         val core =
             requireNotNull(packages.firstOrNull { it.canonical() == FHIR_CANONICAL }) {
@@ -65,6 +69,7 @@ internal class SnapshotGenerator(private val packages: List<NpmPackage>) {
         require(sd.hasSnapshot()) {
             "Snapshot generation failed for ${sd.url}: ${errors.joinToString { it.message }}"
         }
+        errors.forEach { warn("Snapshot of ${sd.url}: ${it.message}") }
     }
 
     companion object {

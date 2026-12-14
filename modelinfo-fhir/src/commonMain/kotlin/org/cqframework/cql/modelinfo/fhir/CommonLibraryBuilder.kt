@@ -14,8 +14,11 @@ import org.hl7.elm_modelinfo.r1.ModelInfo
  *   camel case: `USCoreRaceExtension` becomes `race`. A `label` in the settings overrides it.
  * - A simple extension returns its value, cast to the extension's value type, or a choice of them.
  *   A complex extension returns a tuple with an element per sub-extension, each typed the same way.
- * - A function returns a single value when every profile in the IG that slices the extension caps
- *   it at 1, and a list otherwise. A sub-extension is a list unless the extension caps it at 1.
+ * - A function returns a single value when the IG's profiles slice the extension on the function's
+ *   type and every such slice caps it at 1, and a list otherwise. A type the profiles cap it on
+ *   that derives from a context type, such as ServiceRequest under a `Resource` context, gets its
+ *   own function returning a single value. A sub-extension is a list unless the extension caps it
+ *   at 1.
  *
  * @param model the model built from the same IG, for the library's name and version
  * @param structureDefinitions the IG's StructureDefinitions: its extensions and the profiles that
@@ -55,6 +58,7 @@ class CommonLibraryBuilder(
                         "${existing.extension.url} already defines it"
                 )
         }
+        warnOverloadsOnRelatedTypes(unique.values)
         return buildString {
             append("/*\n")
             append("@description: Fluent functions for the extensions defined in ")
@@ -81,45 +85,105 @@ class CommonLibraryBuilder(
         val listElement = if (root?.isModifier == true) "modifierExtension" else "extension"
         val name = settings.profiles[sd.url]?.label ?: functionName(sd.name)
         val body = Body(sd, listElement)
-        return sd.contexts.mapNotNull { context ->
-            if (context.type != "element") {
-                warn("Skipped context ${context.type} '${context.expression}' of ${sd.url}")
-                return@mapNotNull null
+        val contextTypes =
+            sd.contexts.flatMap { context ->
+                if (context.type != "element") {
+                    warn("Skipped context ${context.type} '${context.expression}' of ${sd.url}")
+                    return@flatMap emptyList()
+                }
+                val types = contextClasses(context.expression, listElement)
+                if (types.isEmpty()) {
+                    warn(
+                        "Skipped context '${context.expression}' of ${sd.url}: no FHIR type " +
+                            "with $listElement"
+                    )
+                }
+                types
             }
-            val contextType = contextClass(context.expression, listElement)
-            if (contextType == null) {
-                warn(
-                    "Skipped context '${context.expression}' of ${sd.url}: no FHIR type " +
-                        "with $listElement"
-                )
-                return@mapNotNull null
-            }
-            ExtensionFunction(sd, name, contextType, body)
+        val distinctTypes = contextTypes.distinct()
+        // A type a profile caps the extension on, if it derives from a context type, gets its own
+        // function returning a single value: the IG's `Resource` context of doNotPerformReason
+        // gives a list on DomainResource, and its cap on ServiceRequest a single value there.
+        val cappedTypes =
+            extensionSlices
+                .filter { it.url == sd.url }
+                .map { it.onType }
+                .distinct()
+                .filter { it !in distinctTypes && cappedAtOne(sd.url, it) }
+                .filter { type ->
+                    resolver.classChain(type).drop(1).any { it.qualifiedName in distinctTypes }
+                }
+        return (distinctTypes + cappedTypes).map { contextType ->
+            ExtensionFunction(
+                sd,
+                name,
+                contextType,
+                body,
+                isList = !cappedAtOne(sd.url, contextType),
+            )
         }
     }
 
     /**
-     * The FHIR class an extension context names: a type, such as `Patient`, or an element path,
-     * such as `Encounter.diagnosis`. It must have [listElement]; a context of `Resource` means
-     * every resource that can carry extensions, so it maps to `DomainResource`.
+     * The FHIR classes an extension context names: a type, such as `Patient`, or an element path,
+     * such as `Encounter.diagnosis`. Each must have [listElement].
+     * - `Resource` means every resource that can carry extensions, so it maps to `DomainResource`.
+     * - `Element` means any element, and resources too, so it maps to `Element` and
+     *   `DomainResource`. Only a `BackboneElement` has `modifierExtension`, so a modifier extension
+     *   maps to that in place of `Element`.
      */
+    private fun contextClasses(expression: String, listElement: String): List<String> {
+        val roots =
+            when (expression) {
+                "Resource" -> listOf("DomainResource")
+                "Element" ->
+                    listOf(
+                        if (listElement == "modifierExtension") "BackboneElement" else "Element",
+                        "DomainResource",
+                    )
+                else -> listOf(expression)
+            }
+        return roots.mapNotNull { root ->
+            pathClass(root)?.takeIf { resolver.inheritedElement(it, listElement) != null }
+        }
+    }
+
+    /** The FHIR class of an element [path] such as `Encounter.diagnosis`, or null if none. */
     @Suppress("ReturnCount")
-    private fun contextClass(expression: String, listElement: String): String? {
-        val segments = expression.split('.')
-        val root = if (expression == "Resource") "DomainResource" else segments.first()
+    private fun pathClass(path: String): String? {
+        val segments = path.split('.')
         var name =
-            resolver.resolveCanonical(FHIR_STRUCTURE_DEFINITION + root)?.qualifiedName
+            resolver.resolveCanonical(FHIR_STRUCTURE_DEFINITION + segments.first())?.qualifiedName
                 ?: return null
         for (segment in segments.drop(1)) {
             val type = resolver.inheritedElement(name, segment)?.type?.itemType()
             name = (type as? ElementType.Named)?.qualifiedName ?: return null
         }
-        return if (resolver.inheritedElement(name, listElement) != null) name else null
+        return name
+    }
+
+    /**
+     * Warns of functions with the same name for different extensions where one's type derives from
+     * the other's: which extension a call reads then depends on its argument's static type.
+     */
+    private fun warnOverloadsOnRelatedTypes(functions: Collection<ExtensionFunction>) {
+        val byName = functions.groupBy { it.name }
+        for (sub in functions) {
+            val ancestors = resolver.classChain(sub.contextType).drop(1).map { it.qualifiedName }
+            byName
+                .getValue(sub.name)
+                .filter { it.extension.url != sub.extension.url && it.contextType in ancestors }
+                .forEach { base ->
+                    warn(
+                        "${sub.name}(${sub.contextType}) reads ${sub.extension.url}, but " +
+                            "${base.name}(${base.contextType}) reads ${base.extension.url}"
+                    )
+                }
+        }
     }
 
     /** How a function reads its extension: its url, value or sub-extensions, and cardinality. */
     private inner class Body(private val sd: StructureDefinition, private val listElement: String) {
-        private val isList = !cappedAtOne(sd.url)
         private val valueType = valueType("Extension")
         private val subExtensions =
             sd.elements
@@ -129,15 +193,29 @@ class CommonLibraryBuilder(
                     val id = slice.id
                     SubExtension(
                         name = slice.sliceName!!,
-                        url =
-                            sd.elements.firstOrNull { it.id == "$id.url" }?.fixedUri
-                                ?: slice.sliceName,
+                        url = subExtensionUrl(slice),
                         valueType = valueType(id),
                         isList = slice.max != "1",
                     )
                 }
 
-        fun source(parameter: String): String {
+        /**
+         * The url a sub-extension carries: its `url` element's fixed value, or else the extension
+         * the slice is typed with, as `Extension(<canonical>)`. Failing both, the slice name.
+         */
+        private fun subExtensionUrl(slice: ElementDefinition): String {
+            val sliceName = slice.sliceName!!
+            return sd.elements.firstOrNull { it.id == "${slice.id}.url" }?.fixedUri
+                ?: slice.types.flatMap { it.profiles }.firstOrNull()?.substringBefore('|')
+                ?: sliceName.also {
+                    warn(
+                        "No url for sub-extension '$sliceName' of ${sd.url}: " +
+                            "used the slice name"
+                    )
+                }
+        }
+
+        fun source(parameter: String, isList: Boolean): String {
             val select = "$parameter.$listElement E where E.url.value = ${stringLiteral(sd.url)}"
             return when {
                 subExtensions.isNotEmpty() -> {
@@ -149,31 +227,54 @@ class CommonLibraryBuilder(
                     else "  (singleton from ($select)) E\n    return $tuple"
                 }
                 valueType != null ->
-                    if (isList) "  ($select) E\n    return E.value as $valueType"
-                    else "  (singleton from ($select)).value as $valueType"
+                    if (isList) "  ($select) E\n    return ${valueType.of("E.value")}"
+                    else "  ${valueType.of("(singleton from ($select)).value")}"
                 isList -> "  $select"
                 else -> "  singleton from ($select)"
             }
         }
 
-        /** The type of the `value[x]` of the extension at [path], or null if it has none. */
-        private fun valueType(path: String): String? {
+        /**
+         * The type of the `value[x]` of the extension at [path], or null if it has none. Only the
+         * types `Extension.value` allows can be cast to; any other is dropped with a warning, and
+         * with none left the value is returned as it is.
+         */
+        private fun valueType(path: String): ValueType? {
             val element =
                 sd.elements.firstOrNull { it.id == "$path.value[x]" && it.max != "0" }
                     ?: return null
-            val types = element.types.map { typeName(it.code) }.distinct()
-            return when (types.size) {
-                0 -> null
-                1 -> types.single()
-                else -> types.joinToString(", ", "Choice<", ">")
-            }
+            val types =
+                element.types
+                    .mapNotNull { type ->
+                        val name = typeName(type.code)
+                        if (name == null || name !in extensionValueTypes) {
+                            warn(
+                                "Dropped value type '${type.code}' of $path in ${sd.url}: " +
+                                    "not a type of Extension.value"
+                            )
+                        }
+                        name?.takeIf { it in extensionValueTypes }
+                    }
+                    .distinct()
+            return ValueType(
+                when (types.size) {
+                    0 -> null
+                    1 -> types.single()
+                    else -> types.joinToString(", ", "Choice<", ">")
+                }
+            )
         }
+    }
+
+    /** An extension's value: cast to [cast], or returned as it is when that is null. */
+    private class ValueType(val cast: String?) {
+        fun of(value: String): String = if (cast == null) value else "$value as $cast"
     }
 
     private class SubExtension(
         val name: String,
         val url: String,
-        val valueType: String?,
+        val valueType: ValueType?,
         val isList: Boolean,
     ) {
         fun expression(): String {
@@ -181,8 +282,8 @@ class CommonLibraryBuilder(
             return when {
                 valueType == null && isList -> select
                 valueType == null -> "singleton from ($select)"
-                isList -> "($select) S return S.value as $valueType"
-                else -> "(singleton from ($select)).value as $valueType"
+                isList -> "($select) S return ${valueType.of("S.value")}"
+                else -> valueType.of("(singleton from ($select)).value")
             }
         }
     }
@@ -192,41 +293,65 @@ class CommonLibraryBuilder(
         val name: String,
         val contextType: String,
         val body: Body,
+        val isList: Boolean,
     ) {
         val source: String
             get() {
                 val parameter = identifier(parameterName(contextType))
+                val title = commentText(extension.title ?: extension.name)
                 return buildString {
                     append("/*\n")
-                    append("@description: Returns the [${extension.title ?: extension.name}]")
-                    append("(${extension.url}) extension\n")
+                    append("@description: Returns the [$title]")
+                    append("(${commentText(extension.url)}) extension\n")
                     append("*/\n")
                     append("define fluent function ${functionIdentifier(name)}")
                     append("($parameter $contextType):\n")
-                    append(body.source(parameter))
+                    append(body.source(parameter, isList))
                     append('\n')
                 }
             }
     }
 
-    /** True when the IG's profiles slice the extension and every slice caps it at 1. */
-    private fun cappedAtOne(url: String): Boolean {
-        val slices =
-            structureDefinitions
-                .filter { !it.isExtension }
-                .flatMap { it.elements }
-                .filter { it.sliceName != null && it.path.substringAfterLast('.') in LIST_ELEMENTS }
-                .filter { slice ->
-                    slice.types.any { type -> type.profiles.any { it.substringBefore('|') == url } }
-                }
+    /** A profile's slice of an extension: the FHIR class it is on and its cardinality. */
+    private class ExtensionSlice(val url: String, val onType: String, val max: String?)
+
+    private val extensionSlices: List<ExtensionSlice> by lazy {
+        structureDefinitions
+            .filter { !it.isExtension }
+            .flatMap { it.elements }
+            .filter { it.sliceName != null && it.path.substringAfterLast('.') in LIST_ELEMENTS }
+            .flatMap { slice ->
+                val onType = pathClass(slice.path.substringBeforeLast('.'))
+                if (onType == null) emptyList()
+                else
+                    slice.types
+                        .flatMap { it.profiles }
+                        .map { ExtensionSlice(it.substringBefore('|'), onType, slice.max) }
+            }
+    }
+
+    /**
+     * True when the IG's profiles slice the extension on [contextType] itself and every such slice
+     * caps it at 1. A cap on one type says nothing of another, even one it derives from: a Patient
+     * profile's cap doesn't apply to a FamilyMemberHistory.
+     */
+    private fun cappedAtOne(url: String, contextType: String): Boolean {
+        val slices = extensionSlices.filter { it.url == url && it.onType == contextType }
         return slices.isNotEmpty() && slices.all { it.max == "1" || it.max == "0" }
     }
 
-    private fun typeName(code: String): String =
-        if (code.startsWith(SYSTEM_TYPE_PREFIX)) "System." + code.removePrefix(SYSTEM_TYPE_PREFIX)
-        else
-            resolver.resolveCanonical(FHIR_STRUCTURE_DEFINITION + code)?.qualifiedName
-                ?: "FHIR.$code".also { warn("No FHIR type for value type '$code'") }
+    /** The types of `Extension.value`, the only ones an extension's value can be cast to. */
+    private val extensionValueTypes: Set<String> by lazy {
+        when (val type = resolver.inheritedElement(FHIR_EXTENSION, "value")?.type) {
+            is ElementType.Choice ->
+                type.choices.mapNotNull { (it as? ElementType.Named)?.qualifiedName }.toSet()
+            is ElementType.Named -> setOf(type.qualifiedName)
+            else -> emptySet()
+        }
+    }
+
+    private fun typeName(code: String): String? =
+        resolver.resolveCanonical(FHIR_STRUCTURE_DEFINITION + code)?.qualifiedName
 
     /** `USCoreRaceExtension` in a model named `USCore` becomes `race`. */
     private fun functionName(extensionName: String): String {
@@ -246,8 +371,8 @@ class CommonLibraryBuilder(
 
     companion object {
         private const val FHIR_STRUCTURE_DEFINITION = "http://hl7.org/fhir/StructureDefinition/"
-        private const val SYSTEM_TYPE_PREFIX = "http://hl7.org/fhirpath/System."
         private const val EXTENSION = "Extension"
+        private const val FHIR_EXTENSION = "FHIR.Extension"
         private val LIST_ELEMENTS = setOf("extension", "modifierExtension")
 
         /** `Patient` becomes `patient`; `USCDIRequirement` becomes `uscdiRequirement`. */
@@ -270,9 +395,18 @@ class CommonLibraryBuilder(
         internal fun identifier(name: String): String =
             if (IDENTIFIER.matches(name) && name !in KEYWORDS) name else quoted(name)
 
-        /** Function names may be keywords, so only a name that isn't an identifier is quoted. */
+        /**
+         * The grammar takes most keywords as function names, so only a name that isn't an
+         * identifier, or is one of the keywords it doesn't take, is quoted.
+         */
         private fun functionIdentifier(name: String): String =
-            if (IDENTIFIER.matches(name)) name else quoted(name)
+            if (IDENTIFIER.matches(name) && name !in NOT_FUNCTION_NAMES) name else quoted(name)
+
+        /** The keywords `functionIdentifier` in `grammar/cql.g4` leaves out. */
+        private val NOT_FUNCTION_NAMES = setOf("Choice", "external", "returns")
+
+        /** Text for a block comment, which a `*` followed by `/` would end. */
+        private fun commentText(text: String): String = text.replace("*/", "* /")
 
         private fun quoted(name: String): String =
             "\"" + name.replace("\\", "\\\\").replace("\"", "\\\"") + "\""

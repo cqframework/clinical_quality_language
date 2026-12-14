@@ -26,7 +26,7 @@ class NpmPackageManagerTests : ILoggingService {
                 .parseResource(NpmPackageManagerTests::class.java.getResourceAsStream("myig.xml"))
                 as Resource
         val ig = convertor.convertResource(igResource) as ImplementationGuide
-        val pm = NpmPackageManager(ig)
+        val pm = NpmPackageManager(ig, testPackageCache)
         Assertions.assertEquals(1, pm.npmList.size)
     }
 
@@ -39,7 +39,7 @@ class NpmPackageManagerTests : ILoggingService {
                     NpmPackageManagerTests::class.java.getResourceAsStream("mycontentig.xml")
                 ) as Resource
         val ig = convertor.convertResource(igResource) as ImplementationGuide
-        val pm = NpmPackageManager(ig)
+        val pm = NpmPackageManager(ig, testPackageCache)
         Assertions.assertTrue(pm.npmList.size >= 3)
         var hasFHIR = false
         var hasCommon = false
@@ -65,7 +65,7 @@ class NpmPackageManagerTests : ILoggingService {
                     NpmPackageManagerTests::class.java.getResourceAsStream("opioid-mme-r4.xml")
                 ) as Resource
         val ig = convertor.convertResource(igResource) as ImplementationGuide
-        val pm = NpmPackageManager(ig)
+        val pm = NpmPackageManager(ig, testPackageCache)
         Assertions.assertTrue(pm.npmList.size >= 2)
         var hasFHIR = false
         var hasCPG = false
@@ -91,7 +91,7 @@ class NpmPackageManagerTests : ILoggingService {
                     NpmPackageManagerTests::class.java.getResourceAsStream("mycontentig.xml")
                 ) as Resource
         val ig = convertor.convertResource(igResource) as ImplementationGuide
-        val pm = NpmPackageManager(ig)
+        val pm = NpmPackageManager(ig, testPackageCache)
 
         val reader = LibraryLoader("4.0.1")
         val sp = NpmLibrarySourceProvider(pm.npmList, reader, this)
@@ -113,7 +113,7 @@ class NpmPackageManagerTests : ILoggingService {
                 .parseResource(NpmPackageManagerTests::class.java.getResourceAsStream("testig.xml"))
                 as Resource
         val ig = convertor.convertResource(igResource) as ImplementationGuide
-        val pm = NpmPackageManager(ig)
+        val pm = NpmPackageManager(ig, testPackageCache)
         Assertions.assertFalse(pm.npmList.isEmpty())
 
         val reader = LibraryLoader("5.0")

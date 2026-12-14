@@ -340,7 +340,7 @@ define TimeOverlapsAfterFalse: Interval[@T20:00:00.000, @T21:59:59.999] overlaps
 
 
 //PointFrom
-define TestPointFromNull: point from Interval[null, null]
+define TestPointFromNull: point from Interval(null, null)
 define TestPointFromInteger: point from Interval[1, 1]
 define TestPointFromDecimal: point from Interval[1.0, 1.0]
 define TestPointFromQuantity: point from Interval[1.0 'cm', 1.0 'cm']
