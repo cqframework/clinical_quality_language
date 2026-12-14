@@ -15,6 +15,8 @@ dependencies {
     // org.hl7.fhir.utilities still uses Jackson 2 core, which HAPI 9 no longer brings in
     // transitively
     runtimeOnly(libs.jackson2.core)
+    // FhirSettings reads ~/.fhir/fhir-settings.json with Jackson 2 databind when that file exists
+    runtimeOnly(libs.jackson2.databind)
 
     implementation(libs.hapi.fhir.converter)
     implementation(libs.hapi.fhir.structures.hl7org.dstu2)
