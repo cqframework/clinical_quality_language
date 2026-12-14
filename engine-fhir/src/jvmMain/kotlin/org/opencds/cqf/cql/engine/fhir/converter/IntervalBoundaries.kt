@@ -51,19 +51,16 @@ internal object IntervalBoundaries {
      */
 
     /**
-     * The cqf-cqlType of the FHIR Period for an Interval of Date, DateTime or Time, which says how
-     * to read its boundaries: a date-only boundary could be a Date or a DateTime, and a Time
-     * boundary is written as a dateTime.
+     * Requires [value] to be an Interval of Date, DateTime or Time, the intervals a FHIR Period
+     * holds.
      */
-    fun toPeriodCqlType(value: Interval): String {
-        return when (value.pointType) {
-            dateTypeName -> "Interval<System.Date>"
-            dateTimeTypeName -> "Interval<System.DateTime>"
-            timeTypeName -> "Interval<System.Time>"
-            else ->
-                throw IllegalArgumentException(
-                    "FHIR Period can only be created from an Interval of Date, DateTime or Time type"
-                )
+    fun requirePeriodPointType(value: Interval) {
+        require(
+            value.pointType == dateTypeName ||
+                value.pointType == dateTimeTypeName ||
+                value.pointType == timeTypeName
+        ) {
+            "FHIR Period can only be created from an Interval of Date, DateTime or Time type"
         }
     }
 

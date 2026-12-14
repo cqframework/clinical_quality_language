@@ -12,8 +12,7 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.stream.Stream
 import org.cqframework.cql.shared.QName
-import org.hl7.fhir.instance.model.api.IBase
-import org.hl7.fhir.instance.model.api.IBaseResource
+import org.hl7.fhir.instance.model.api.IBaseParameters
 import org.hl7.fhir.instance.model.api.ICompositeType
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.params.ParameterizedTest
@@ -54,6 +53,10 @@ import org.opencds.cqf.cql.engine.runtime.toCqlLong
  * the boundary's own precision (the one its time-precision extension gives, if any) is a closed
  * null.
  *
+ * Each value is the value of a parameter of a FHIR Parameters resource, and the cqf-cqlType on the
+ * parameter, not on the value, gives its CQL type, which says whether a Range holds Integers,
+ * Longs, Decimals or Quantities, and whether a Period holds Dates, DateTimes or Times.
+ *
  * FHIR values are compared as JSON: the expected JSON is parsed and encoded again by the same FHIR
  * version's parser, so the order of its members and its whitespace don't matter.
  */
@@ -64,21 +67,26 @@ internal class IntervalFhirMappingTests {
     fun cqlIntervalRoundTripsThroughFhir(version: FhirVersionEnum, case: CqlCase) {
         val converter = FhirTypeConverterFactory().create(version)
 
-        val fhir = converter.toFhirInterval(case.interval)!!
+        val fhir = converter.toFhirParameters(mapOf(NAME to case.interval))
         Assertions.assertEquals(
-            normalized(version, case.fhirType, case.fhirJson),
-            encoded(version, case.fhirType, fhir),
+            normalized(version, case.fhirType, case.fhirJson, typeOf(case.interval)),
+            encoded(version, fhir),
             "CQL to FHIR",
         )
 
-        val back = converter.toCqlInterval(fhir as ICompositeType)
+        val back = converter.toCqlParameters(fhir)[NAME]
         Assertions.assertEquals(case.back, back, "FHIR to CQL")
+        Assertions.assertEquals(
+            case.back,
+            converter.toCqlParameters(parsed(version, encoded(version, fhir)))[NAME],
+            "FHIR JSON to CQL",
+        )
 
         // The interval read back is written as the same FHIR value, or as the canonical one for a
         // boundary at the limit of its type
         Assertions.assertEquals(
-            normalized(version, case.fhirType, case.backJson),
-            encoded(version, case.fhirType, converter.toFhirInterval(back)!!),
+            normalized(version, case.fhirType, case.backJson, typeOf(case.back)),
+            encoded(version, converter.toFhirParameters(mapOf(NAME to back))),
             "CQL read back, to FHIR again",
         )
     }
@@ -87,14 +95,14 @@ internal class IntervalFhirMappingTests {
     @MethodSource("fhirCases")
     fun fhirValueRoundTripsThroughCql(version: FhirVersionEnum, case: FhirCase) {
         val converter = FhirTypeConverterFactory().create(version)
-        val fhir = parsed(version, case.fhirType, case.fhirJson)
+        val fhir = parsed(version, parameters(case.fhirType, case.fhirJson, case.cqlType))
 
-        val cql = converter.toCqlInterval(fhir)
+        val cql = converter.toCqlParameters(fhir)[NAME] as Interval
         Assertions.assertEquals(case.cql, cql, "FHIR to CQL")
 
         Assertions.assertEquals(
-            normalized(version, case.fhirType, case.backJson),
-            encoded(version, case.fhirType, converter.toFhirInterval(cql)!!),
+            normalized(version, case.fhirType, case.backJson, typeOf(cql)),
+            encoded(version, converter.toFhirParameters(mapOf(NAME to cql))),
             "CQL to FHIR again",
         )
     }
@@ -103,15 +111,40 @@ internal class IntervalFhirMappingTests {
     @MethodSource("versions")
     fun timeBoundaryMustBeOnTheMinimumDate(version: FhirVersionEnum) {
         val converter = FhirTypeConverterFactory().create(version)
-        val period =
+        val fhir =
             parsed(
                 version,
-                "Period",
-                """{ ${cqlType("Interval<System.Time>")}, "start": "2024-01-01T10:30:00Z" }""",
+                parameters(
+                    "Period",
+                    """{ "start": "2024-01-01T10:30:00Z" }""",
+                    "Interval<System.Time>",
+                ),
             )
         Assertions.assertThrows(IllegalArgumentException::class.java) {
-            converter.toCqlInterval(period)
+            converter.toCqlParameters(fhir)
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("versions")
+    fun cqlTypeOnTheValueIsStillRead(version: FhirVersionEnum) {
+        // Earlier versions of the converters put cqf-cqlType on the Range or Period itself
+        val converter = FhirTypeConverterFactory().create(version)
+        val range =
+            value(
+                parsed(
+                    version,
+                    parameters(
+                        "Range",
+                        """{ "extension": [ { "url": "$CQL_TYPE_EXT_URL", "valueString": "Interval<System.Integer>" } ], "low": ${number("5")}, "high": ${number("10")} }""",
+                        null,
+                    ),
+                )
+            )
+        Assertions.assertEquals(
+            Interval(5.toCqlInteger(), true, 10.toCqlInteger(), true),
+            converter.toCqlInterval(range),
+        )
     }
 
     @ParameterizedTest(name = "{0}")
@@ -150,6 +183,8 @@ internal class IntervalFhirMappingTests {
         val fhirJson: String,
         val cql: Interval,
         val backJson: String = fhirJson,
+        /** The cqf-cqlType of the parameter that holds the FHIR value, if any */
+        val cqlType: String? = null,
     ) {
         override fun toString() = name
     }
@@ -185,8 +220,6 @@ internal class IntervalFhirMappingTests {
         val json: (Value) -> String,
         val minJson: String,
         val maxJson: String,
-        /** True when the Range or Period carries cqf-cqlType (all but Interval<System.Quantity>) */
-        val hasCqlType: Boolean = true,
         /**
          * The FHIR JSON for the minimum and maximum when neither boundary has a value, if that
          * differs: a Quantity limit takes the other boundary's unit, or the unit 1 when it has
@@ -219,9 +252,6 @@ internal class IntervalFhirMappingTests {
             val (lowName, highName) = if (isPeriod) "start" to "end" else "low" to "high"
             val alone = !lowBoundary.hasValue() && !highBoundary.hasValue()
             val members = mutableListOf<String>()
-            if (hasCqlType) {
-                members.add(cqlType(cqlType))
-            }
             boundaryJson(lowBoundary, low, lowStep, if (alone) minJsonAlone else minJson)?.let {
                 members.add("\"$lowName\": $it")
             }
@@ -314,9 +344,6 @@ internal class IntervalFhirMappingTests {
             }
         }
 
-        fun cqlType(type: String) =
-            """"extension": [ { "url": "$CQL_TYPE_EXT_URL", "valueString": "$type" } ]"""
-
         fun dataAbsentReason() =
             """"extension": [ { "url": "$DATA_ABSENT_REASON_EXT_URL", "valueCode": "unknown" } ]"""
 
@@ -388,7 +415,6 @@ internal class IntervalFhirMappingTests {
                     { ucum((it as Quantity).value!!.toPlainString(), "mg") },
                     ucum(MIN_DECIMAL, "mg"),
                     ucum(MAX_DECIMAL, "mg"),
-                    hasCqlType = false,
                     minJsonAlone = ucum(MIN_DECIMAL, "1"),
                     maxJsonAlone = ucum(MAX_DECIMAL, "1"),
                 ),
@@ -437,7 +463,7 @@ internal class IntervalFhirMappingTests {
                     "Interval<System.Decimal> (1.0, 1.1) moves in at the next decimal place",
                     Interval(decimal("1.0"), false, decimal("1.1"), false),
                     "Range",
-                    """{ ${cqlType("Interval<System.Decimal>")}, "low": ${number("1.01", 2)}, "high": ${number("1.09", 2)} }""",
+                    """{ "low": ${number("1.01", 2)}, "high": ${number("1.09", 2)} }""",
                     Interval(decimal("1.01"), true, decimal("1.09"), true),
                 ),
                 CqlCase(
@@ -451,7 +477,7 @@ internal class IntervalFhirMappingTests {
                     "Interval<System.Decimal> [1, 5) of whole decimals moves in by one",
                     Interval(decimal("1"), true, decimal("5"), false),
                     "Range",
-                    """{ ${cqlType("Interval<System.Decimal>")}, "low": ${number("1", 0)}, "high": ${number("4", 0)} }""",
+                    """{ "low": ${number("1", 0)}, "high": ${number("4", 0)} }""",
                     Interval(decimal("1"), true, decimal("4"), true),
                 ),
                 CqlCase(
@@ -477,28 +503,28 @@ internal class IntervalFhirMappingTests {
                     "Interval<System.Integer> [5, maximum Integer] reads back with a closed null",
                     Interval(5.toCqlInteger(), true, Int.MAX_VALUE.toCqlInteger(), true),
                     "Range",
-                    """{ ${cqlType("Interval<System.Integer>")}, "low": ${number("5")}, "high": ${number("2147483647")} }""",
+                    """{ "low": ${number("5")}, "high": ${number("2147483647")} }""",
                     Interval(5.toCqlInteger(), true, null, true, integerTypeName),
                 ),
                 CqlCase(
                     "Interval<System.Date> [minimum Date, 2024-01-31] reads back with a closed null",
                     Interval(Date(1, 1, 1), true, Date(2024, 1, 31), true),
                     "Period",
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "0001-01-01", "end": "2024-01-31" }""",
+                    """{ "start": "0001-01-01", "end": "2024-01-31" }""",
                     Interval(null, true, Date(2024, 1, 31), true, dateTypeName),
                 ),
                 CqlCase(
                     "Interval<System.Date> [2024-01, 2024-03) at month precision",
                     Interval(Date(2024, 1), true, Date(2024, 3), false),
                     "Period",
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "2024-01", "end": "2024-02" }""",
+                    """{ "start": "2024-01", "end": "2024-02" }""",
                     Interval(Date(2024, 1), true, Date(2024, 2), true),
                 ),
                 CqlCase(
                     "Interval<System.Date> (2020, 2024) at year precision",
                     Interval(Date(2020), false, Date(2024), false),
                     "Period",
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "2021", "end": "2023" }""",
+                    """{ "start": "2021", "end": "2023" }""",
                     Interval(Date(2021), true, Date(2023), true),
                 ),
                 CqlCase(
@@ -510,7 +536,7 @@ internal class IntervalFhirMappingTests {
                         false,
                     ),
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:00:00-06:00", "_start": ${timePrecision("h")}, "end": "2024-01-01T11:00:00-06:00", "_end": ${timePrecision("h")} }""",
+                    """{ "start": "2024-01-01T10:00:00-06:00", "_start": ${timePrecision("h")}, "end": "2024-01-01T11:00:00-06:00", "_end": ${timePrecision("h")} }""",
                     Interval(
                         DateTime("2024-01-01T10", minusSix),
                         true,
@@ -522,14 +548,14 @@ internal class IntervalFhirMappingTests {
                     "Interval<System.DateTime> (2024-01-01T10:30, null] at minute precision",
                     Interval(DateTime("2024-01-01T10:30", minusSix), false, null, true),
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:31:00-06:00", "_start": ${timePrecision("min")} }""",
+                    """{ "start": "2024-01-01T10:31:00-06:00", "_start": ${timePrecision("min")} }""",
                     Interval(DateTime("2024-01-01T10:31", minusSix), true, null, true),
                 ),
                 CqlCase(
                     "Interval<System.DateTime> [2024-01-01T10:30:15, 2024-01-01T10:30:20) at second precision",
                     Interval(utc("2024-01-01T10:30:15"), true, utc("2024-01-01T10:30:20"), false),
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:15Z", "end": "2024-01-01T10:30:19Z" }""",
+                    """{ "start": "2024-01-01T10:30:15Z", "end": "2024-01-01T10:30:19Z" }""",
                     Interval(utc("2024-01-01T10:30:15"), true, utc("2024-01-01T10:30:19"), true),
                 ),
                 CqlCase(
@@ -541,7 +567,7 @@ internal class IntervalFhirMappingTests {
                         false,
                     ),
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01", "end": "2024-01-30" }""",
+                    """{ "start": "2024-01-01", "end": "2024-01-30" }""",
                     Interval(
                         DateTime("2024-01-01", defaultOffset),
                         true,
@@ -555,37 +581,37 @@ internal class IntervalFhirMappingTests {
                     "Interval<System.DateTime> [2024-01-01T10:30:00, last second of 9999] reads back with a closed null",
                     Interval(utc("2024-01-01T10:30:00"), true, utc("9999-12-31T23:59:59"), true),
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T23:59:59Z" }""",
+                    """{ "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T23:59:59Z" }""",
                     Interval(utc("2024-01-01T10:30:00"), true, null, true),
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00Z" }""",
+                    """{ "start": "2024-01-01T10:30:00Z" }""",
                 ),
                 CqlCase(
                     "Interval<System.Time> [T00, T05) at hour precision reads back with a closed null",
                     Interval(Time("00"), true, Time("05"), false),
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T00:00:00Z", "_start": ${timePrecision("h")}, "end": "0001-01-01T04:00:00Z", "_end": ${timePrecision("h")} }""",
+                    """{ "start": "0001-01-01T00:00:00Z", "_start": ${timePrecision("h")}, "end": "0001-01-01T04:00:00Z", "_end": ${timePrecision("h")} }""",
                     Interval(null, true, Time("04"), true, timeTypeName),
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T00:00:00.000Z", "end": "0001-01-01T04:00:00Z", "_end": ${timePrecision("h")} }""",
+                    """{ "start": "0001-01-01T00:00:00.000Z", "end": "0001-01-01T04:00:00Z", "_end": ${timePrecision("h")} }""",
                 ),
                 CqlCase(
                     "Interval<System.Time> [T10, T12) at hour precision",
                     Interval(Time("10"), true, Time("12"), false),
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T10:00:00Z", "_start": ${timePrecision("h")}, "end": "0001-01-01T11:00:00Z", "_end": ${timePrecision("h")} }""",
+                    """{ "start": "0001-01-01T10:00:00Z", "_start": ${timePrecision("h")}, "end": "0001-01-01T11:00:00Z", "_end": ${timePrecision("h")} }""",
                     Interval(Time("10"), true, Time("11"), true),
                 ),
                 CqlCase(
                     "Interval<System.Time> (T10:30, T11:30] at minute precision",
                     Interval(Time("10:30"), false, Time("11:30"), true),
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T10:31:00Z", "_start": ${timePrecision("min")}, "end": "0001-01-01T11:30:00Z", "_end": ${timePrecision("min")} }""",
+                    """{ "start": "0001-01-01T10:31:00Z", "_start": ${timePrecision("min")}, "end": "0001-01-01T11:30:00Z", "_end": ${timePrecision("min")} }""",
                     Interval(Time("10:31"), true, Time("11:30"), true),
                 ),
                 CqlCase(
                     "Interval<System.Time> [T10:30:00, T11:30:00] at second precision",
                     Interval(Time("10:30:00"), true, Time("11:30:00"), true),
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T10:30:00Z", "end": "0001-01-01T11:30:00Z" }""",
+                    """{ "start": "0001-01-01T10:30:00Z", "end": "0001-01-01T11:30:00Z" }""",
                     Interval(Time("10:30:00"), true, Time("11:30:00"), true),
                 ),
             )
@@ -600,20 +626,21 @@ internal class IntervalFhirMappingTests {
                     "Period",
                     """{ "start": "2024-01-01" }""",
                     Interval(Date(2024, 1, 1), true, null, true),
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "2024-01-01" }""",
+                    """{ "start": "2024-01-01" }""",
                 ),
                 FhirCase(
                     "Period with a dateTime start and no end",
                     "Period",
                     """{ "start": "2024-01-01T10:30:00.123Z" }""",
                     Interval(utc("2024-01-01T10:30:00.123"), true, null, true),
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00.123Z" }""",
+                    """{ "start": "2024-01-01T10:30:00.123Z" }""",
                 ),
                 FhirCase(
                     "Period of Times with no end",
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T10:30:00Z" }""",
+                    """{ "start": "0001-01-01T10:30:00Z" }""",
                     Interval(Time("10:30:00"), true, null, true),
+                    cqlType = "Interval<System.Time>",
                 ),
                 // Period: an absent start is unknown
                 FhirCase(
@@ -621,27 +648,30 @@ internal class IntervalFhirMappingTests {
                     "Period",
                     """{ "end": "2024-01-31" }""",
                     Interval(null, false, Date(2024, 1, 31), true),
-                    """{ ${cqlType("Interval<System.Date>")}, "end": "2024-01-31" }""",
+                    """{ "end": "2024-01-31" }""",
                 ),
                 FhirCase(
                     "Period with neither boundary",
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")} }""",
+                    """{ }""",
                     Interval(null, false, null, true, dateTimeTypeName),
+                    cqlType = "Interval<System.DateTime>",
                 ),
                 // Period: an end with no value is unknown
                 FhirCase(
                     "Period with an end with only a data-absent-reason",
                     "Period",
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "2024-01-01", "_end": { ${dataAbsentReason()} } }""",
+                    """{ "start": "2024-01-01", "_end": { ${dataAbsentReason()} } }""",
                     Interval(Date(2024, 1, 1), true, null, false),
+                    cqlType = "Interval<System.Date>",
                 ),
                 FhirCase(
                     "Period with a start and an end with only a data-absent-reason",
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "_start": { ${dataAbsentReason()} }, "_end": { ${dataAbsentReason()} } }""",
+                    """{ "_start": { ${dataAbsentReason()} }, "_end": { ${dataAbsentReason()} } }""",
                     Interval(null, false, null, false, timeTypeName),
-                    """{ ${cqlType("Interval<System.Time>")}, "_end": { ${dataAbsentReason()} } }""",
+                    """{ "_end": { ${dataAbsentReason()} } }""",
+                    cqlType = "Interval<System.Time>",
                 ),
                 // Period: the minimum and maximum values are closed nulls. A closed null start is
                 // written as the minimum, and a closed null end is absent.
@@ -650,120 +680,135 @@ internal class IntervalFhirMappingTests {
                     "Period",
                     """{ "start": "0001-01-01", "end": "2024-01-31" }""",
                     Interval(null, true, Date(2024, 1, 31), true),
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "0001-01-01", "end": "2024-01-31" }""",
+                    """{ "start": "0001-01-01", "end": "2024-01-31" }""",
                 ),
                 FhirCase(
                     "Period to the maximum Date",
                     "Period",
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "2024-01-01", "end": "9999-12-31" }""",
+                    """{ "start": "2024-01-01", "end": "9999-12-31" }""",
                     Interval(Date(2024, 1, 1), true, null, true),
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "2024-01-01" }""",
+                    """{ "start": "2024-01-01" }""",
+                    cqlType = "Interval<System.Date>",
                 ),
                 FhirCase(
                     "Period between the minimum and maximum DateTimes",
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "0001-01-01T00:00:00.000Z", "end": "9999-12-31T23:59:59.999Z" }""",
+                    """{ "start": "0001-01-01T00:00:00.000Z", "end": "9999-12-31T23:59:59.999Z" }""",
                     Interval(null, true, null, true, dateTimeTypeName),
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "0001-01-01T00:00:00.000Z" }""",
+                    """{ "start": "0001-01-01T00:00:00.000Z" }""",
+                    cqlType = "Interval<System.DateTime>",
                 ),
                 // The maximum DateTime in another offset is still the maximum
                 FhirCase(
                     "Period to the maximum DateTime in another offset",
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00.123Z", "end": "9999-12-31T23:59:59.999-05:00" }""",
+                    """{ "start": "2024-01-01T10:30:00.123Z", "end": "9999-12-31T23:59:59.999-05:00" }""",
                     Interval(utc("2024-01-01T10:30:00.123"), true, null, true),
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00.123Z" }""",
+                    """{ "start": "2024-01-01T10:30:00.123Z" }""",
+                    cqlType = "Interval<System.DateTime>",
                 ),
                 FhirCase(
                     "Period between the minimum and maximum Times",
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T00:00:00.000Z", "end": "0001-01-01T23:59:59.999Z" }""",
+                    """{ "start": "0001-01-01T00:00:00.000Z", "end": "0001-01-01T23:59:59.999Z" }""",
                     Interval(null, true, null, true, timeTypeName),
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T00:00:00.000Z" }""",
+                    """{ "start": "0001-01-01T00:00:00.000Z" }""",
+                    cqlType = "Interval<System.Time>",
                 ),
                 // A Time has no offset, so the offset of a Time boundary is ignored
                 FhirCase(
                     "Period of Times with an offset",
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T10:30:00+05:00", "end": "0001-01-01T11:30:00+05:00" }""",
+                    """{ "start": "0001-01-01T10:30:00+05:00", "end": "0001-01-01T11:30:00+05:00" }""",
                     Interval(Time("10:30:00"), true, Time("11:30:00"), true),
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T10:30:00Z", "end": "0001-01-01T11:30:00Z" }""",
+                    """{ "start": "0001-01-01T10:30:00Z", "end": "0001-01-01T11:30:00Z" }""",
+                    cqlType = "Interval<System.Time>",
                 ),
                 // The minimum and maximum are compared at the boundary's own precision, which
                 // the time-precision extension gives for an hour or minute
                 FhirCase(
                     "Period between the minimum and maximum DateTimes at hour precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "0001-01-01T00:00:00Z", "_start": ${timePrecision("h")}, "end": "9999-12-31T23:00:00Z", "_end": ${timePrecision("h")} }""",
+                    """{ "start": "0001-01-01T00:00:00Z", "_start": ${timePrecision("h")}, "end": "9999-12-31T23:00:00Z", "_end": ${timePrecision("h")} }""",
                     Interval(null, true, null, true, dateTimeTypeName),
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "0001-01-01T00:00:00.000Z" }""",
+                    """{ "start": "0001-01-01T00:00:00.000Z" }""",
+                    cqlType = "Interval<System.DateTime>",
                 ),
                 FhirCase(
                     "Period to the maximum DateTime at minute precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T23:59:00Z", "_end": ${timePrecision("min")} }""",
+                    """{ "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T23:59:00Z", "_end": ${timePrecision("min")} }""",
                     Interval(utc("2024-01-01T10:30:00"), true, null, true),
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00Z" }""",
+                    """{ "start": "2024-01-01T10:30:00Z" }""",
+                    cqlType = "Interval<System.DateTime>",
                 ),
                 FhirCase(
                     "Period to the maximum DateTime at second precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T23:59:59Z" }""",
+                    """{ "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T23:59:59Z" }""",
                     Interval(utc("2024-01-01T10:30:00"), true, null, true),
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00Z" }""",
+                    """{ "start": "2024-01-01T10:30:00Z" }""",
+                    cqlType = "Interval<System.DateTime>",
                 ),
                 FhirCase(
                     "Period between the minimum and maximum DateTimes at year and day precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "0001", "end": "9999-12-31" }""",
+                    """{ "start": "0001", "end": "9999-12-31" }""",
                     Interval(null, true, null, true, dateTimeTypeName),
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "0001-01-01T00:00:00.000Z" }""",
+                    """{ "start": "0001-01-01T00:00:00.000Z" }""",
+                    cqlType = "Interval<System.DateTime>",
                 ),
                 FhirCase(
                     "Period between the minimum and maximum Dates at month precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "0001-01", "end": "9999-12" }""",
+                    """{ "start": "0001-01", "end": "9999-12" }""",
                     Interval(null, true, null, true, dateTypeName),
-                    """{ ${cqlType("Interval<System.Date>")}, "start": "0001-01-01" }""",
+                    """{ "start": "0001-01-01" }""",
+                    cqlType = "Interval<System.Date>",
                 ),
                 FhirCase(
                     "Period between the minimum and maximum Times at hour precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T00:00:00Z", "_start": ${timePrecision("h")}, "end": "0001-01-01T23:00:00Z", "_end": ${timePrecision("h")} }""",
+                    """{ "start": "0001-01-01T00:00:00Z", "_start": ${timePrecision("h")}, "end": "0001-01-01T23:00:00Z", "_end": ${timePrecision("h")} }""",
                     Interval(null, true, null, true, timeTypeName),
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T00:00:00.000Z" }""",
+                    """{ "start": "0001-01-01T00:00:00.000Z" }""",
+                    cqlType = "Interval<System.Time>",
                 ),
                 FhirCase(
                     "Period to the maximum Time at minute precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T10:30:00Z", "end": "0001-01-01T23:59:00Z", "_end": ${timePrecision("min")} }""",
+                    """{ "start": "0001-01-01T10:30:00Z", "end": "0001-01-01T23:59:00Z", "_end": ${timePrecision("min")} }""",
                     Interval(Time("10:30:00"), true, null, true),
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T10:30:00Z" }""",
+                    """{ "start": "0001-01-01T10:30:00Z" }""",
+                    cqlType = "Interval<System.Time>",
                 ),
                 // A value short of the limit at its precision is a value, even when it is the
                 // limit at a coarser precision
                 FhirCase(
                     "Period to the last hour of 9999 at second precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T23:00:00Z" }""",
+                    """{ "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T23:00:00Z" }""",
                     Interval(utc("2024-01-01T10:30:00"), true, utc("9999-12-31T23:00:00"), true),
+                    cqlType = "Interval<System.DateTime>",
                 ),
                 FhirCase(
                     "Period to an hour short of the maximum DateTime at hour precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.DateTime>")}, "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T22:00:00Z", "_end": ${timePrecision("h")} }""",
+                    """{ "start": "2024-01-01T10:30:00Z", "end": "9999-12-31T22:00:00Z", "_end": ${timePrecision("h")} }""",
                     Interval(
                         utc("2024-01-01T10:30:00"),
                         true,
                         utc("9999-12-31T22:00:00").withPrecision(Precision.HOUR),
                         true,
                     ),
+                    cqlType = "Interval<System.DateTime>",
                 ),
                 FhirCase(
                     "Period from a minute after the minimum Time at minute precision",
                     "Period",
-                    """{ ${cqlType("Interval<System.Time>")}, "start": "0001-01-01T00:01:00Z", "_start": ${timePrecision("min")}, "end": "0001-01-01T10:30:00Z" }""",
+                    """{ "start": "0001-01-01T00:01:00Z", "_start": ${timePrecision("min")}, "end": "0001-01-01T10:30:00Z" }""",
                     Interval(Time("00:01"), true, Time("10:30:00"), true),
+                    cqlType = "Interval<System.Time>",
                 ),
                 // Range: an absent bound is unknown
                 FhirCase(
@@ -775,28 +820,32 @@ internal class IntervalFhirMappingTests {
                 FhirCase(
                     "Range of Longs with no low",
                     "Range",
-                    """{ ${cqlType("Interval<System.Long>")}, "high": ${number("4000000000")} }""",
+                    """{ "high": ${number("4000000000")} }""",
                     Interval(null, false, 4000000000L.toCqlLong(), true),
+                    cqlType = "Interval<System.Long>",
                 ),
                 FhirCase(
                     "Range of Integers with neither bound",
                     "Range",
-                    """{ ${cqlType("Interval<System.Integer>")} }""",
+                    """{ }""",
                     Interval(null, false, null, false, integerTypeName),
+                    cqlType = "Interval<System.Integer>",
                 ),
                 // Range: the minimum and maximum values are closed nulls
                 FhirCase(
                     "Range between the minimum and maximum Integers",
                     "Range",
-                    """{ ${cqlType("Interval<System.Integer>")}, "low": ${number("-2147483648")}, "high": ${number("2147483647")} }""",
+                    """{ "low": ${number("-2147483648")}, "high": ${number("2147483647")} }""",
                     Interval(null, true, null, true, integerTypeName),
+                    cqlType = "Interval<System.Integer>",
                 ),
                 FhirCase(
                     "Range from the minimum Decimal, without quantity-precision",
                     "Range",
-                    """{ ${cqlType("Interval<System.Decimal>")}, "low": ${number(MIN_DECIMAL)}, "high": ${number("1.5", 1)} }""",
+                    """{ "low": ${number(MIN_DECIMAL)}, "high": ${number("1.5", 1)} }""",
                     Interval(null, true, decimal("1.5"), true),
-                    """{ ${cqlType("Interval<System.Decimal>")}, "low": ${number(MIN_DECIMAL, 8)}, "high": ${number("1.5", 1)} }""",
+                    """{ "low": ${number(MIN_DECIMAL, 8)}, "high": ${number("1.5", 1)} }""",
+                    cqlType = "Interval<System.Decimal>",
                 ),
                 FhirCase(
                     "Range of Quantities to the maximum Decimal",
@@ -814,38 +863,59 @@ internal class IntervalFhirMappingTests {
             return context
         }
 
-        /** A Parameters resource whose one parameter has the given value. */
-        private fun parameters(type: String, json: String) =
-            """{ "resourceType": "Parameters", "parameter": [ { "name": "result", "value$type": $json } ] }"""
+        private const val NAME = "result"
 
-        /** The FHIR value in [json], as the given version reads it. */
-        fun parsed(version: FhirVersionEnum, type: String, json: String): ICompositeType {
-            val parameters = context(version).newJsonParser().parseResource(parameters(type, json))
+        /** The cqf-cqlType of an Interval, as the parameter that holds it gives it. */
+        fun typeOf(interval: Interval?): String =
+            "Interval<System.${interval!!.pointType.getLocalPart()}>"
+
+        /**
+         * A Parameters resource whose one parameter has the given value, or no value when [json] is
+         * empty, and the given cqf-cqlType, if any.
+         */
+        fun parameters(type: String, json: String, cqlType: String?): String {
+            val members = mutableListOf(""""name": "$NAME"""")
+            if (cqlType != null) {
+                members.add(
+                    """"extension": [ { "url": "$CQL_TYPE_EXT_URL", "valueString": "$cqlType" } ]"""
+                )
+            }
+            if (json != "{ }") {
+                members.add(""""value$type": $json""")
+            }
+            return """{ "resourceType": "Parameters", "parameter": [ { ${members.joinToString(", ")} } ] }"""
+        }
+
+        /** The Parameters resource in [json], as the given version reads it. */
+        fun parsed(version: FhirVersionEnum, json: String): IBaseParameters {
+            return context(version).newJsonParser().parseResource(json) as IBaseParameters
+        }
+
+        /** The value of the one parameter of a Parameters resource. */
+        fun value(parameters: IBaseParameters): ICompositeType {
             val parameter = invoke(parameters, "getParameter").let { (it as List<*>).single()!! }
             return invoke(parameter, "getValue") as ICompositeType
         }
 
-        /** The JSON the given version writes for [json], to compare with [encoded]. */
-        fun normalized(version: FhirVersionEnum, type: String, json: String): String {
+        /**
+         * The JSON the given version writes for a Parameters resource whose one parameter has the
+         * value in [json] and the given cqf-cqlType, to compare with [encoded].
+         */
+        fun normalized(
+            version: FhirVersionEnum,
+            type: String,
+            json: String,
+            cqlType: String,
+        ): String {
             val context = context(version)
             return context
                 .newJsonParser()
-                .encodeResourceToString(
-                    context.newJsonParser().parseResource(parameters(type, json))
-                )
+                .encodeResourceToString(parsed(version, parameters(type, json, cqlType)))
         }
 
-        /** The JSON the given version writes for a FHIR value, as a Parameters resource. */
-        fun encoded(version: FhirVersionEnum, type: String, value: IBase): String {
-            Assertions.assertEquals(type, (value as ICompositeType).fhirType())
-            val context = context(version)
-            val parameters = context.getResourceDefinition("Parameters").newInstance()
-            val parameter = invoke(parameters, "addParameter")!!
-            parameter.javaClass.getMethod("setName", String::class.java).invoke(parameter, "result")
-            parameter.javaClass.methods
-                .first { it.name == "setValue" && it.parameterCount == 1 }
-                .invoke(parameter, value)
-            return context.newJsonParser().encodeResourceToString(parameters as IBaseResource)
+        /** The JSON the given version writes for a Parameters resource. */
+        fun encoded(version: FhirVersionEnum, parameters: IBaseParameters): String {
+            return context(version).newJsonParser().encodeResourceToString(parameters)
         }
 
         private fun invoke(target: Any, method: String): Any? =

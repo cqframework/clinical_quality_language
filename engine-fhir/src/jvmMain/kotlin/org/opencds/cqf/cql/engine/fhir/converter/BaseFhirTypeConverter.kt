@@ -9,7 +9,9 @@ import java.util.*
 import org.apache.commons.lang3.NotImplementedException
 import org.hl7.fhir.instance.model.api.IBase
 import org.hl7.fhir.instance.model.api.IBaseCoding
+import org.hl7.fhir.instance.model.api.IBaseDatatype
 import org.hl7.fhir.instance.model.api.IBaseHasExtensions
+import org.hl7.fhir.instance.model.api.IBaseParameters
 import org.hl7.fhir.instance.model.api.ICompositeType
 import org.hl7.fhir.instance.model.api.IIdType
 import org.hl7.fhir.instance.model.api.IPrimitiveType
@@ -49,6 +51,94 @@ import org.opencds.cqf.cql.engine.runtime.toCqlLong
 import org.opencds.cqf.cql.engine.runtime.toCqlString
 
 internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
+    private val parameterWriter = ParameterWriter(this)
+    private val parameterReader = ParameterReader(this)
+
+    override fun toFhirParameters(values: Map<kotlin.String, Value?>): IBaseParameters {
+        return parameterWriter.toFhirParameters(values)
+    }
+
+    override fun addFhirParameter(
+        parameters: IBaseParameters,
+        name: kotlin.String,
+        value: Value?,
+        cqlType: kotlin.String?,
+    ) {
+        parameterWriter.addParameter(parameters, name, value, cqlType)
+    }
+
+    override fun toCqlParameters(parameters: IBaseParameters): Map<kotlin.String, Value?> {
+        return parameterReader.toCqlParameters(parameters)
+    }
+
+    override fun toCqlTypeSpecifier(value: Value?): kotlin.String? {
+        return CqlTypeSpecifiers.of(value)
+    }
+
+    override fun toFhirTuple(value: Tuple?): IBase? {
+        return value?.let { parameterWriter.toFhirTuple(it) }
+    }
+
+    // The version-specific Parameters structures, for ParameterWriter and ParameterReader
+
+    /** A new, empty Parameters resource. */
+    internal abstract fun newParameters(): IBaseParameters
+
+    /** Adds a parameter with the given name to [parameters], and returns it. */
+    internal abstract fun addParameter(parameters: IBaseParameters, name: kotlin.String?): IBase
+
+    /** Adds a part with the given name to [parameter], and returns it. */
+    internal abstract fun addPart(parameter: IBase, name: kotlin.String): IBase
+
+    /** Sets the value of a parameter or part: its resource for a resource, else its value. */
+    internal abstract fun setParameterValue(parameter: IBase, value: IBase)
+
+    internal abstract fun parametersOf(parameters: IBaseParameters): kotlin.collections.List<IBase>
+
+    internal abstract fun partsOf(parameter: IBase): kotlin.collections.List<IBase>
+
+    internal abstract fun nameOf(parameter: IBase): kotlin.String?
+
+    /** The value of a parameter or part, or its resource, or null when it has neither. */
+    internal abstract fun valueOf(parameter: IBase): IBase?
+
+    /** True for a Parameters.parameter or Parameters.parameter.part. */
+    internal abstract fun isParameter(value: IBase): kotlin.Boolean
+
+    /** A boolean with no value and a data-absent-reason of unknown, for a null. */
+    internal abstract fun dataAbsentValue(): IBase
+
+    /** A boolean with no value and cqf-isEmptyList, for an empty List. */
+    internal abstract fun emptyListValue(): IBase
+
+    /** A boolean with no value and cqf-isEmptyTuple, for an empty Tuple. */
+    internal abstract fun emptyTupleValue(): IBase
+
+    /** Adds cqf-cqlType to a parameter or part, unless [cqlType] is null. */
+    internal fun setCqlType(parameter: IBase, cqlType: kotlin.String?) {
+        if (cqlType == null) {
+            return
+        }
+        val extension = (parameter as IBaseHasExtensions).addExtension()
+        extension.setUrl(CQL_TYPE_EXT_URL)
+        extension.setValue(toFhirString(cqlType.toCqlString()) as IBaseDatatype)
+    }
+
+    /**
+     * The CQL value of a FHIR value, read as the CQL type [cqlType] that the cqf-cqlType of its
+     * parameter or part gives, if any.
+     */
+    internal fun toCqlValue(value: IBase, cqlType: kotlin.String?): Value? {
+        return when {
+            cqlType == "System.Long" && value.fhirType() == "string" ->
+                (value as IPrimitiveType<*>).valueAsString?.toLong()?.toCqlLong()
+            value is ICompositeType &&
+                (value.fhirType() == "Range" || value.fhirType() == "Period") ->
+                toCqlInterval(value, cqlType ?: cqlTypeOf(value))
+            else -> toCqlType(value)
+        }
+    }
+
     override fun isFhirType(value: Any): kotlin.Boolean {
         require(value !is Iterable<*>) { "isFhirType can not be used for Iterables" }
         return value is IBase
@@ -225,23 +315,40 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
     }
 
     /**
-     * The Interval a FHIR Range gives. Its cqf-cqlType says whether the bounds are Integers, Longs
-     * or Decimals; without one they are Quantities. A bound that is absent, or has no value, is an
+     * The Interval a FHIR Range or Period gives, as its cqf-cqlType says, if it has one. Using CQL
+     * with FHIR puts cqf-cqlType on the parameter that holds the value, which [toCqlParameters]
+     * reads; a Range or Period from an earlier version of this converter has it on the value.
+     */
+    override fun toCqlInterval(value: ICompositeType?): Interval? {
+        return value?.let { toCqlInterval(it, cqlTypeOf(it)) }
+    }
+
+    /**
+     * The Interval a FHIR Range or Period gives, read as the CQL type [cqlType] when one is given.
+     *
+     * @throws IllegalArgumentException if [value] is not a Range or Period
+     */
+    protected abstract fun toCqlInterval(value: ICompositeType, cqlType: kotlin.String?): Interval
+
+    /**
+     * The Interval a FHIR Range gives. Its CQL type says whether the bounds are Integers, Longs or
+     * Decimals; without one they are Quantities. A bound that is absent, or has no value, is an
      * open null boundary, and a bound at the minimum or maximum value of the point type is a closed
      * null boundary.
      *
+     * @param cqlType the CQL type of the Range, such as Interval<System.Integer>, if known
      * @param low the Range's low Quantity, or null when the Range has none
      * @param high the Range's high Quantity, or null when the Range has none
      * @param valueOf the value element of a Range Quantity
      */
     protected fun toCqlRangeInterval(
-        range: IBase,
+        cqlType: kotlin.String?,
         low: ICompositeType?,
         high: ICompositeType?,
         valueOf: (ICompositeType) -> IPrimitiveType<BigDecimal>?,
     ): Interval {
         val (pointType, toPoint) =
-            when (toCqlType(range)) {
+            when (cqlType) {
                 "Interval<System.Integer>" ->
                     integerTypeName to
                         { q: ICompositeType ->
@@ -273,7 +380,7 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
     }
 
     /**
-     * The Interval a FHIR Period gives. Its cqf-cqlType says whether the boundaries are Dates,
+     * The Interval a FHIR Period gives. Its CQL type says whether the boundaries are Dates,
      * DateTimes or Times; without one each boundary's precision decides between Date and DateTime.
      *
      * An absent start, or one with no value, is an open null boundary. An absent end is a closed
@@ -281,15 +388,15 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
      * only a data-absent-reason, is an open null boundary. A boundary at the minimum or maximum
      * value of the point type is a closed null boundary.
      *
+     * @param cqlType the CQL type of the Period, such as Interval<System.Date>, if known
      * @param start the Period's start element, or null when it has none
      * @param end the Period's end element, or null when it has none
      */
     protected fun toCqlPeriodInterval(
-        period: IBase,
+        cqlType: kotlin.String?,
         start: IPrimitiveType<java.util.Date>?,
         end: IPrimitiveType<java.util.Date>?,
     ): Interval {
-        val cqlType = toCqlType(period)
         val startPoint = start?.takeIf { it.value != null }?.let { toCqlPeriodPoint(cqlType, it) }
         val endPoint = end?.takeIf { it.value != null }?.let { toCqlPeriodPoint(cqlType, it) }
         val (lowValue, lowClosed) = IntervalBoundaries.toCqlLowBoundary(startPoint)
@@ -447,12 +554,20 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
         return value.getValue()?.toCqlString()
     }
 
+    /**
+     * The Tuple a parameter or part gives, as [toFhirTuple] writes it.
+     *
+     * @throws NotImplementedException for any other FHIR value
+     */
     override fun toCqlTuple(value: IBase?): Tuple? {
         if (value == null) {
             return null
         }
 
-        throw NotImplementedException("toCqlTuple is not yet implemented")
+        if (!isParameter(value)) {
+            throw NotImplementedException("toCqlTuple can only read a parameter or part")
+        }
+        return parameterReader.read(value, cqlTypeOf(value)) as? Tuple
     }
 
     protected fun toTime(calendar: Calendar, calendarConstant: Int): Time {
@@ -568,10 +683,18 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
     }
 
     /** The value of the cqf-cqlType extension on a FHIR element, or null when it has none. */
-    protected fun toCqlType(value: IBase): kotlin.String? {
+    internal fun cqlTypeOf(value: IBase): kotlin.String? {
+        return extensionValue(value, CQL_TYPE_EXT_URL)
+    }
+
+    /**
+     * The value of an extension on a FHIR element, as a string, or null when the element has no
+     * such extension.
+     */
+    internal fun extensionValue(value: IBase, url: kotlin.String): kotlin.String? {
         return (value as? IBaseHasExtensions)
             ?.extension
-            ?.firstOrNull { it.url == CQL_TYPE_EXT_URL }
+            ?.firstOrNull { it.url == url }
             ?.let { (it.value as? IPrimitiveType<*>)?.valueAsString }
     }
 
