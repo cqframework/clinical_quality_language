@@ -108,6 +108,13 @@ class OperatorSpecConformanceTest : CqlTestBase() {
                 "(expand { Interval[@T20:00, @T23:59:59.999] } per 1 hour) = " +
                     "{ Interval[@T20, @T20], Interval[@T21, @T21], Interval[@T22, @T22], " +
                     "Interval[@T23, @T23] } | true",
+                // A step of a day or more wraps past midnight and can land after its start, and
+                // no Time interval can hold one
+                "Count(expand { Interval[@T01:00, @T23:00] } per 25 hours) | 0",
+                "Count(expand { Interval[@T00:00, @T23:59] } per 1440 minutes) | 0",
+                "Count(expand Interval[@T01:00, @T23:00] per 25 hours) | 0",
+                "(expand { Interval[@T00:00, @T23:00] } per 23 hours) = " +
+                    "{ Interval[@T00, @T22] } | true",
                 // Date and DateTime arithmetic past the year 9999 throws rather than returning
                 // null, so an interval that would end after the maximum does not fit
                 "(expand { Interval[@9999-12-29, @9999-12-31] } per 1 day) = " +
