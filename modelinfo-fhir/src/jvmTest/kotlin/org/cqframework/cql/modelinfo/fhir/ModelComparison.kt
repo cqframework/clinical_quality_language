@@ -8,9 +8,9 @@ import org.hl7.elm_modelinfo.r1.ModelInfo
  *
  * Published models name backbone classes by resource path (`Observation.Component`); generated ones
  * name them by profile (`BloodPressureProfile.Component`). Before comparing a class, the names of
- * its own profile's backbone classes are mapped to the resource-path names, so the comparison sees
- * only real differences. A reference to another profile's backbone class is left as it is, so it
- * shows as a difference.
+ * its own profile's backbone classes are mapped to the resource-path names, in element types and
+ * its base type, so the comparison sees only real differences. A reference to another profile's
+ * backbone class is left as it is, so it shows as a difference.
  */
 internal class ModelComparison(
     private val published: ModelInfo,
@@ -135,10 +135,10 @@ internal class ModelComparison(
             attr("target", p.target, g.target)
             attr("primaryCodePath", p.primaryCodePath, g.primaryCodePath)
         }
-        attr("retrievable", p.retrievable, g.retrievable)
-        attr("baseType", normalize(p.baseType), normalize(g.baseType))
-
         val profile = g.name!!.substringBefore('.')
+        attr("retrievable", p.retrievable, g.retrievable)
+        attr("baseType", normalize(p.baseType), normalize(g.baseType, profile))
+
         val pElements = p.element.associateBy { it.name!! }
         val gElements = g.element.associateBy { it.name!! }
         for ((elementName, pe) in pElements) {

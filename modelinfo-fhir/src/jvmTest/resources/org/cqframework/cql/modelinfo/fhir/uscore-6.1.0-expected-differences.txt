@@ -32,7 +32,8 @@
 [primaryCodePath] SmokingStatusProfile: published null, generated code
 
 # us-cql-ig's settings give primaryCodePath 'code' for profiles whose resource has no code element.
-# The generator ignores those, falls back to the base class's, and warns.
+# The generator ignores those, falls back to the base class's, and warns, once per class: where
+# the base class has none either, this is also the warning that the class has no primaryCodePath.
 [warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-documentreference: DocumentReferenceProfile has no element 'code'
 [warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-location: Location has no element 'code'; using 'type' from FHIR.Location
 [warning] Ignored primaryCodePath 'code' for http://hl7.org/fhir/us/core/StructureDefinition/us-core-organization: OrganizationProfile has no element 'code'
@@ -44,8 +45,10 @@
 
 # Backbone classes are named per profile. A profile of a profile (e.g. Blood Pressure of Vital Signs)
 # gets backbone classes that derive from its base profile's, not from FHIR's.
-[baseType] Observation.Component: published FHIR.Observation.Component, generated USCore.Observation.Component
-[baseType] Observation.ReferenceRange: published FHIR.Observation.ReferenceRange, generated USCore.Observation.ReferenceRange
+[baseType] Observation.Component: published FHIR.Observation.Component, generated USCore.ObservationClinicalResultProfile.Component
+[baseType] Observation.Component: published FHIR.Observation.Component, generated USCore.VitalSignsProfile.Component
+[baseType] Observation.ReferenceRange: published FHIR.Observation.ReferenceRange, generated USCore.ObservationClinicalResultProfile.ReferenceRange
+[baseType] Observation.ReferenceRange: published FHIR.Observation.ReferenceRange, generated USCore.VitalSignsProfile.ReferenceRange
 
 # A profile that caps a list-valued element at 1 doesn't make it singular: the data a retrieve
 # returns is still the base resource, whose property is a list, and the data access layer can't
@@ -94,14 +97,6 @@
 [element only generated] QuestionnaireResponseProfile: subject
 [only generated] QuestionnaireResponseProfile.Item.Answer:
 [only generated] QuestionnaireResponseProfile.Item:
-
-# A retrievable class with no primaryCodePath can't be retrieved by code, so the builder warns.
-[warning] DocumentReferenceProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] OrganizationProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] PatientProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] PractitionerProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] Provenance is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] QuestionnaireResponseProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
 
 # The published model has only the Patient context. The builder gives each of FHIR's contexts the
 # profile of its resource that every other profile of it derives from.

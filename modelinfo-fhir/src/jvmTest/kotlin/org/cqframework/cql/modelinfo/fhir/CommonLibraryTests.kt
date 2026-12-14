@@ -259,6 +259,15 @@ internal class CommonLibraryTests {
                 extensionUrl == other.extensionUrl &&
                 (theirs == mine || theirs.isSubTypeOf(mine))
         }
+
+        /**
+         * True if this function's operand is [other]'s or derives from it, as overloads resolve.
+         */
+        fun isAtLeastAsSpecificAs(other: Function): Boolean {
+            val mine = operands.first()
+            val theirs = other.operands.first()
+            return mine == theirs || mine.isSubTypeOf(theirs)
+        }
     }
 
     private fun functions(compiled: Compiled, extensionUrls: Set<String>): List<Function> {
@@ -308,6 +317,9 @@ internal class CommonLibraryTests {
                     val candidates = generated.filter { it.covers(p) }
                     val g =
                         candidates.firstOrNull { it.operands.first() == p.operands.first() }
+                            ?: candidates.firstOrNull { c ->
+                                candidates.all { c.isAtLeastAsSpecificAs(it) }
+                            }
                             ?: candidates.firstOrNull()
                     if (g == null) {
                         lines.add("[only published] ${p.signature}: ${p.extensionUrl}")

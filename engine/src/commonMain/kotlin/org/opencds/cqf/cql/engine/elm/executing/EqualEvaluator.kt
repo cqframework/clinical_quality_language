@@ -6,6 +6,7 @@ import org.opencds.cqf.cql.engine.elm.executing.OrEvaluator.or
 import org.opencds.cqf.cql.engine.execution.State
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
+import org.opencds.cqf.cql.engine.runtime.CalendarDurationHelper
 import org.opencds.cqf.cql.engine.runtime.ClassInstance
 import org.opencds.cqf.cql.engine.runtime.Code
 import org.opencds.cqf.cql.engine.runtime.CodeSystem
@@ -145,6 +146,16 @@ object EqualEvaluator {
         // Try the "simple" rule (equality of alternate spellings for "week" or "month")
         if (unitsEqual(left.unit, right.unit)) {
             return equal(left.value?.toCqlDecimal(), right.value?.toCqlDecimal())
+        }
+
+        // Calendar duration keywords (1 week = 7 days); the UCUM service doesn't know them.
+        if (
+            CalendarDurationHelper.isCalendarKeyword(left.unit) ||
+                CalendarDurationHelper.isCalendarKeyword(right.unit)
+        ) {
+            val values =
+                CalendarDurationHelper.inCommonUnit(left, right, equivalence = false) ?: return null
+            return equal(values.first.toCqlDecimal(), values.second.toCqlDecimal())
         }
 
         // The simple rule indicated that the units are not comparable, try to convert the value of
@@ -308,22 +319,27 @@ object EqualEvaluator {
             return Boolean.FALSE
         }
 
+        // "For tuple types, this means that equality returns true if and only if the tuples are of
+        // the same type, and the values for all elements that have values, by name, are equal,
+        // defined as a conjunction of equality comparisons." As in a conjunction, a false element
+        // makes the result false wherever it is, and an unknown one only makes it null when no
+        // element is false: { x: 1, y: 1 } = { x: null, y: 2 } is false.
+        var hasUnknownElement = false
         for (key in right.keys) {
-            if (left.containsKey(key)) {
-                if (right[key] == null && left[key] == null) {
-                    continue
-                }
-                val equal = equal(right[key], left[key], state)
-                if (equal == null) {
-                    return null
-                } else if (!equal.value) {
-                    return Boolean.FALSE
-                }
-            } else {
+            if (!left.containsKey(key)) {
+                return Boolean.FALSE
+            }
+            if (right[key] == null && left[key] == null) {
+                continue
+            }
+            val equal = equal(right[key], left[key], state)
+            if (equal == null) {
+                hasUnknownElement = true
+            } else if (!equal.value) {
                 return Boolean.FALSE
             }
         }
 
-        return Boolean.TRUE
+        return if (hasUnknownElement) null else Boolean.TRUE
     }
 }

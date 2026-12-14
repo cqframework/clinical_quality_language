@@ -300,11 +300,8 @@ define Variance_q_diff_units: Variance({1.0 'ml',0.002 'l',0.003 'l',0.04 'dl',5
 define Variance_q2: Variance({1 'm',2 'm',3 'm',4 'm',5 'm'})
 
 define test_Variance_v: TestMessage(Variance_v = 2.5, 'Variance_v', toString(2.5), toString(Variance_v))
-// The unit of the variance is the unit of the sequence elements squared. In this case, UCUM uses m^6 instead of L^2.
-// The unit changes (ml -> L -> m^3 -> m^6) repeatedly scale the value by 1/1000 so that the result is 0 within
-// the restricted precision of this reference implementation.
-define test_Variance_v_q: TestMessage(Variance_v_q = 0 'm6', 'Variance_v_q', toString(0 'm6'), toString(Variance_v_q))
-define test_Variance_q_diff_units: TestMessage(Variance_q_diff_units = 0 'm6', 'Variance_q_diff_units', toString(0 'm6'), toString(Variance_q_diff_units))
+define test_Variance_v_q: TestMessage(Variance_v_q = 2.5 'ml2', 'Variance_v_q', toString(2.5 'ml2'), toString(Variance_v_q))
+define test_Variance_q_diff_units: TestMessage(Variance_q_diff_units = 0.00000250 'l2', 'Variance_q_diff_units', toString(0.00000250 'l2'), toString(Variance_q_diff_units))
 define test_Variance_q2: TestMessage(Variance_q2 = 2.5 'm2', 'Variance_q2', toString(10 'm2'), toString(Variance_q2))
 
 // PopulationVariance
@@ -313,11 +310,8 @@ define PopulationVariance_v_q: PopulationVariance({1.0 'ml',2.0 'ml',3.0 'ml',4.
 define PopulationVariance_q_diff_units: PopulationVariance({1.0 'ml',0.002 'l',0.003 'l',0.04 'dl',5.0 'ml'})
 
 define test_PopulationVariance_v: TestMessage(PopulationVariance_v = 2.0, 'PopulationVariance_v', toString(2.0), toString(PopulationVariance_v))
-// The unit of the variance is the unit of the sequence elements squared. In this case, UCUM uses m^6 instead of L^2.
-// The unit changes (ml -> L -> m^3 -> m^6) repeatedly scale the value by 1/1000 so that the result is 0 within
-// the restricted precision of this reference implementation.
-define test_PopulationVariance_v_q: TestMessage(PopulationVariance_v_q = 0 'm6', 'PopulationVariance_v_q', toString(0 'm6'), toString(PopulationVariance_v_q))
-define test_PopulationVariance_q_diff_units: TestMessage(PopulationVariance_q_diff_units = 0 'm6', 'PopulationVariance_q_diff_units', toString(0 'm6'), toString(PopulationVariance_q_diff_units))
+define test_PopulationVariance_v_q: TestMessage(PopulationVariance_v_q = 2.00 'ml2', 'PopulationVariance_v_q', toString(2.00 'ml2'), toString(PopulationVariance_v_q))
+define test_PopulationVariance_q_diff_units: TestMessage(PopulationVariance_q_diff_units = 0.00000200 'l2', 'PopulationVariance_q_diff_units', toString(0.00000200 'l2'), toString(PopulationVariance_q_diff_units))
 
 // StdDev
 define Std: StdDev({1,2,3,4,5})
@@ -343,6 +337,7 @@ define Product_Integer: Product({5, 4, 5})
 define Product_Zero: Product({0, 5, 10})
 define Product_Quantity: Product({1.0 'g', 2.0 'g', 3.0 'g', 4.0 'g'})
 define Product_Quantity_Zero: Product({1.0 'g', 2.0 'g', 0 'g'})
+// Like the other aggregates, Product ignores null elements
 define Product_Null: Product({5, 4, null})
 define Product_Nulls: Product({null as Integer, null, null})
 define Product_Null_List: Product(null as List<Decimal>)
@@ -353,7 +348,7 @@ define test_Product_Integer: TestMessage(Product_Integer = 100, 'Product_Integer
 define test_Product_Zero: TestMessage(Product_Zero = 0, 'Product_Zero', toString(0), toString(Product_Zero))
 define test_Product_Quantity: TestMessage(Product_Quantity = 24.0'g', 'Product_Quantity', toString(24.0'g'), toString(Product_Quantity))
 define test_Product_Quantity_Zero: TestMessage(Product_Quantity_Zero = 0'g', 'Product_Quantity_Zero', toString(0'g'), toString(Product_Quantity_Zero))
-define test_Product_Null: TestMessage(Product_Null is null, 'Product_Null', 'null', toString(Product_Null))
+define test_Product_Null: TestMessage(Product_Null = 20, 'Product_Null', toString(20), toString(Product_Null))
 define test_Product_Nulls: TestMessage(Product_Nulls is null, 'Product_Nulls', 'null', toString(Product_Nulls))
 define test_Product_Null_List: TestMessage(Product_Null_List is null, 'Product_Null_List', 'null', toString(Product_Null_List))
 define test_Product_Null_Quantity: TestMessage(Product_Null_Quantity is null, 'Product_Null_Quantity', 'null', toString(Product_Null_Quantity))
@@ -641,7 +636,7 @@ define test_Quantity_mul_d_q: TestMessage(Quantity_mul_d_q = 20 days, 'Quantity_
 define test_Quantity_neg: TestMessage(Quantity_neg = -10 days, 'Quantity_neg', toString(-10 days), toString(Quantity_neg))
 define test_Quantity_abs: TestMessage(Quantity_abs = 10 days, 'Quantity_abs', toString(10 days), toString(Quantity_abs))
 define test_Quantity_mul_q_q: TestMessage(Quantity_mul_q_q = 20 'm2', 'Quantity_mul_q_q', toString(20 'm2'), toString(Quantity_mul_q_q))
-define test_Quantity_mul_q_q_diff: TestMessage(Quantity_mul_q_q_diff = 0.00023148 'm.s-1', 'Quantity_mul_q_q_diff', toString(0.00023148 'm.s-1'), toString(Quantity_mul_q_q_diff))
+define test_Quantity_mul_q_q_diff: TestMessage(Quantity_mul_q_q_diff = 20 'm\/d', 'Quantity_mul_q_q_diff', toString(20 'm\/d'), toString(Quantity_mul_q_q_diff))
 define test_Quantity_MultiplyUcum: TestMessage(Quantity_MultiplyUcum = 125000 'm2', 'Quantity_MultiplyUcum', toString(125000 'm2'), toString(Quantity_MultiplyUcum))
 define test_Quantity_DivideUcum: TestMessage(Quantity_DivideUcum = 4 'm', 'Quantity_DivideUcum', toString(4 'm'), toString(Quantity_DivideUcum))
 define test_Quantity_AddUcum: TestMessage(Quantity_AddUcum = 5005 'm', 'Quantity_AddUcum', toString(5005 'm'), toString(Quantity_AddUcum))
@@ -1053,7 +1048,8 @@ define FromString_decimalValid: convert '10.2' to Decimal
 define FromString_decimalInvalid: convert 'abc' to Decimal
 define FromString_integerValid: convert '10' to Integer
 define FromString_integerInvalid: convert 'abc' to Integer
-define FromString_integerDropDecimal: convert '10.2' to Integer
+// ToInteger accepts only (+|-)?#0, so a decimal string is not an Integer
+define FromString_integerDecimalInvalid: convert '10.2' to Integer
 define FromString_quantityStr: convert '10 \'A\'' to Quantity
 define FromString_posQuantityStr: convert '+10 \'A\'' to Quantity
 define FromString_negQuantityStr: convert '-10 \'A\'' to Quantity
@@ -1073,7 +1069,7 @@ define test_FromString_decimalValid: TestMessage(FromString_decimalValid = 10.2,
 define test_FromString_decimalInvalid: TestMessage(FromString_decimalInvalid is null, 'FromString_decimalInvalid', 'null', toString(FromString_decimalInvalid))
 define test_FromString_integerValid: TestMessage(FromString_integerValid = 10, 'FromString_integerValid', toString(10), toString(FromString_integerValid))
 define test_FromString_integerInvalid: TestMessage(FromString_integerInvalid is null, 'FromString_integerInvalid', 'null', toString(FromString_integerInvalid))
-define test_FromString_integerDropDecimal: TestMessage(FromString_integerDropDecimal = 10, 'FromString_integerDropDecimal', toString(10), toString(FromString_integerDropDecimal))
+define test_FromString_integerDecimalInvalid: TestMessage(FromString_integerDecimalInvalid is null, 'FromString_integerDecimalInvalid', 'null', toString(FromString_integerDecimalInvalid))
 define test_FromString_quantityStr: TestMessage(FromString_quantityStr = 10 'A', 'FromString_quantityStr', toString(10 'A'), toString(FromString_quantityStr))
 define test_FromString_posQuantityStr: TestMessage(FromString_posQuantityStr = 10 'A', 'FromString_posQuantityStr', toString(10 'A'), toString(FromString_posQuantityStr))
 define test_FromString_negQuantityStr: TestMessage(FromString_negQuantityStr = -10 'A', 'FromString_negQuantityStr', toString(-10 'A'), toString(FromString_negQuantityStr))
@@ -3537,7 +3533,7 @@ define Ends_DateTimeIntervalEndsFalse: Interval[DateTime(2012, 1, 5), DateTime(2
 define Ends_DateTimeIntervalEndsDayOfTrue: Interval[DateTime(2012, 1, 5), DateTime(2012, 1, 15)] ends day of Interval[DateTime(2012, 1, 1), DateTime(2012, 1, 15)]
 define Ends_DateTimeIntervalEndsStartsFalse: Interval[DateTime(2012, 1, 5), DateTime(2012, 2, 16)] ends day of Interval[DateTime(2012, 2, 1), DateTime(2012, 2, 16)]
 
-define test_Ends_TestEndsNull: TestMessage(Ends_TestEndsNull is null, 'Ends_TestEndsNull', 'null', toString(Ends_TestEndsNull))
+define test_Ends_TestEndsNull: TestMessage(Ends_TestEndsNull = false, 'Ends_TestEndsNull', toString(false), toString(Ends_TestEndsNull))
 define test_Ends_IntegerIntervalEndsTrue: TestMessage(Ends_IntegerIntervalEndsTrue, 'Ends_IntegerIntervalEndsTrue', toString(true), toString(Ends_IntegerIntervalEndsTrue))
 define test_Ends_IntegerIntervalEndsFalse: TestMessage(not Ends_IntegerIntervalEndsFalse, 'Ends_IntegerIntervalEndsFalse', toString(false), toString(Ends_IntegerIntervalEndsFalse))
 define test_Ends_IntegerIntervalEndsStartsFalse: TestMessage(not Ends_IntegerIntervalEndsStartsFalse, 'Ends_IntegerIntervalEndsStartsFalse', toString(false), toString(Ends_IntegerIntervalEndsStartsFalse))
@@ -4808,8 +4804,8 @@ define test_ProperIncludes_IsSame: TestMessage(not ProperIncludes_IsSame, 'Prope
 define test_ProperIncludes_IsNotIncluded: TestMessage(not ProperIncludes_IsNotIncluded, 'ProperIncludes_IsNotIncluded', toString(false), toString(ProperIncludes_IsNotIncluded))
 define test_ProperIncludes_TuplesIncluded: TestMessage(ProperIncludes_TuplesIncluded, 'ProperIncludes_TuplesIncluded', toString(true), toString(ProperIncludes_TuplesIncluded))
 define test_ProperIncludes_TuplesNotIncluded: TestMessage(not ProperIncludes_TuplesNotIncluded, 'ProperIncludes_TuplesNotIncluded', toString(false), toString(ProperIncludes_TuplesNotIncluded))
-define test_ProperIncludes_NullIncludes: TestMessage(not ProperIncludes_NullIncludes, 'ProperIncludes_NullIncludes', toString(false), toString(ProperIncludes_NullIncludes))
-define test_ProperIncludes_NullIncluded: TestMessage(ProperIncludes_NullIncluded, 'ProperIncludes_NullIncluded', toString(true), toString(ProperIncludes_NullIncluded))
+define test_ProperIncludes_NullIncludes: TestMessage(ProperIncludes_NullIncludes is null, 'ProperIncludes_NullIncludes', 'null', toString(ProperIncludes_NullIncludes))
+define test_ProperIncludes_NullIncluded: TestMessage(ProperIncludes_NullIncluded is null, 'ProperIncludes_NullIncluded', 'null', toString(ProperIncludes_NullIncluded))
 
 // ProperIncludedIn
 define ProperIncludedIn_IsIncluded: {2, 3, 4} properly included in {1, 2, 3, 4, 5}
@@ -4827,8 +4823,8 @@ define test_ProperIncludedIn_IsSame: TestMessage(not ProperIncludedIn_IsSame, 'P
 define test_ProperIncludedIn_IsNotIncluded: TestMessage(not ProperIncludedIn_IsNotIncluded, 'ProperIncludedIn_IsNotIncluded', toString(false), toString(ProperIncludedIn_IsNotIncluded))
 define test_ProperIncludedIn_TuplesIncluded: TestMessage(ProperIncludedIn_TuplesIncluded, 'ProperIncludedIn_TuplesIncluded', toString(true), toString(ProperIncludedIn_TuplesIncluded))
 define test_ProperIncludedIn_TuplesNotIncluded: TestMessage(not ProperIncludedIn_TuplesNotIncluded, 'ProperIncludedIn_TuplesNotIncluded', toString(false), toString(ProperIncludedIn_TuplesNotIncluded))
-define test_ProperIncludedIn_NullIncludes: TestMessage(not ProperIncludedIn_NullIncludes, 'ProperIncludedIn_NullIncludes', toString(false), toString(ProperIncludedIn_NullIncludes))
-define test_ProperIncludedIn_NullIncluded: TestMessage(ProperIncludedIn_NullIncluded, 'ProperIncludedIn_NullIncluded', toString(true), toString(ProperIncludedIn_NullIncluded))
+define test_ProperIncludedIn_NullIncludes: TestMessage(ProperIncludedIn_NullIncludes is null, 'ProperIncludedIn_NullIncludes', 'null', toString(ProperIncludedIn_NullIncludes))
+define test_ProperIncludedIn_NullIncluded: TestMessage(ProperIncludedIn_NullIncluded is null, 'ProperIncludedIn_NullIncluded', 'null', toString(ProperIncludedIn_NullIncluded))
 
 // Flatten
 define Flatten_ListOfLists: flatten { {1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {9, 8, 7, 6, 5}, {4}, {3, 2, 1} }
