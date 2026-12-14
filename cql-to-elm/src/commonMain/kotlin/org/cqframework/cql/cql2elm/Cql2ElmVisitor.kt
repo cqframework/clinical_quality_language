@@ -248,7 +248,7 @@ class Cql2ElmVisitor(
             of.createParameterDef()
                 .withAccessLevel(parseAccessModifier(ctx.accessModifier()))
                 .withName(parseString(ctx.identifier()))
-                .withDefault(narrowing.without { parseLiteralExpression(ctx.expression()) })
+                .withDefault(inDefinition { parseLiteralExpression(ctx.expression()) })
                 .withParameterTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
         var paramType: DataType? = null
         if (param.parameterTypeSpecifier != null) {
@@ -605,7 +605,7 @@ class Cql2ElmVisitor(
     override fun visitExpressionDefinition(ctx: ExpressionDefinitionContext): ExpressionDef? {
         libraryBuilder.pushIdentifierScope()
         return try {
-            val expressionDef = narrowing.without { internalVisitExpressionDefinition(ctx) }
+            val expressionDef = inDefinition { internalVisitExpressionDefinition(ctx) }
             if (this.forwards.isEmpty() || this.forwards.peek().name != expressionDef!!.name) {
                 require(!this.definedExpressionDefinitions.contains(expressionDef!!.name)) {
                     // ERROR:
@@ -1608,14 +1608,18 @@ class Cql2ElmVisitor(
             libraryBuilder.resolveBinaryCall("System", "Xor", xor)
             xor
         } else {
+            // A property null for some of a choice's types is often the point here, as in
+            // X.performed during P or X.authoredOn during P over a union (#719)
             val or =
-                of.createOr()
-                    .withOperand(
-                        listOf(
-                            parseExpression(ctx.expression(0))!!,
-                            parseExpression(ctx.expression(1))!!,
+                libraryBuilder.expectingNullForOtherChoiceTypes(true) {
+                    of.createOr()
+                        .withOperand(
+                            listOf(
+                                parseExpression(ctx.expression(0))!!,
+                                parseExpression(ctx.expression(1))!!,
+                            )
                         )
-                    )
+                }
             libraryBuilder.resolveBinaryCall("System", "Or", or)
             or
         }
@@ -2739,7 +2743,11 @@ class Cql2ElmVisitor(
             of.createIf()
                 .withCondition(condition)
                 .withThen(narrowing.within(condition) { parseExpression(ctx.expression(1)) })
-                .withElse(parseExpression(ctx.expression(2)))
+                .withElse(
+                    narrowing.tested.after(listOf(condition), false) {
+                        parseExpression(ctx.expression(2))
+                    }
+                )
         return resolveIfThenElse(ifObject)
     }
 
@@ -2752,9 +2760,13 @@ class Cql2ElmVisitor(
                 hitElse = true
                 continue
             }
+            // Without a comparand, a reference an item tests the type of is known as tested after
+            // it
+            val tested =
+                if (result.comparand == null) result.caseItem.map { it.`when` } else emptyList()
             if (pt is ExpressionContext) {
                 if (hitElse) {
-                    result.`else` = (parseExpression(pt))
+                    result.`else` = narrowing.tested.after(tested, false) { parseExpression(pt) }
                     resultType =
                         libraryBuilder.ensureCompatibleTypes(
                             resultType,
@@ -2770,7 +2782,7 @@ class Cql2ElmVisitor(
                 caseItemNarrows = result.comparand == null
                 val caseItem =
                     try {
-                        visit(pt) as CaseItem
+                        narrowing.tested.after(tested, false) { visit(pt) as CaseItem }
                     } finally {
                         caseItemNarrows = saveNarrows
                     }
@@ -3490,18 +3502,25 @@ class Cql2ElmVisitor(
                 var where =
                     if (ctx.whereClause() != null) visit(ctx.whereClause()!!) as Expression?
                     else null
+                // An alias the where tests the type of is known as tested in the return and
+                // aggregate clauses, which see only the values the where kept
+                val filter = where
                 if (this.dateRangeOptimization && where != null) {
                     for (aqs: AliasedQuerySource in sources) {
                         where = optimizeDateRangeInQuery(where, aqs)
                     }
                 }
                 var ret =
-                    if (ctx.returnClause() != null) visit(ctx.returnClause()!!) as ReturnClause?
-                    else null
+                    narrowing.tested.after(listOf(filter), true) {
+                        if (ctx.returnClause() != null) visit(ctx.returnClause()!!) as ReturnClause?
+                        else null
+                    }
                 val agg =
-                    if (ctx.aggregateClause() != null)
-                        visit(ctx.aggregateClause()!!) as AggregateClause?
-                    else null
+                    narrowing.tested.after(listOf(filter), true) {
+                        if (ctx.aggregateClause() != null)
+                            visit(ctx.aggregateClause()!!) as AggregateClause?
+                        else null
+                    }
                 if (agg == null && ret == null && sources.size > 1) {
                     ret = of.createReturnClause().withDistinct(true)
                     val returnExpression = of.createTuple()
@@ -4428,12 +4447,14 @@ class Cql2ElmVisitor(
     }
 
     override fun visitFunction(ctx: FunctionContext): Expression? {
-        return narrowing.narrow(
-            resolveFunctionOrQualifiedFunction(
-                parseString(ctx.referentialIdentifier())!!,
-                ctx.paramList(),
-            )
-        )
+        val name = parseString(ctx.referentialIdentifier())!!
+        val resolve = {
+            narrowing.narrow(resolveFunctionOrQualifiedFunction(name, ctx.paramList()))
+        }
+        // As with or, Coalesce(X.performed, X.authoredOn) over a union means whichever is there
+        return if (name == "Coalesce")
+            libraryBuilder.expectingNullForOtherChoiceTypes(true, resolve)
+        else resolve()
     }
 
     override fun visitQualifiedFunction(ctx: QualifiedFunctionContext): Expression? {
@@ -4553,8 +4574,9 @@ class Cql2ElmVisitor(
                     try {
                         libraryBuilder.pushExpressionDefinition(fh.mangledName)
                         try {
-                            functionDef.expression =
-                                narrowing.without { parseExpression(ctx.functionBody()) }
+                            functionDef.expression = inDefinition {
+                                parseExpression(ctx.functionBody())
+                            }
                         } finally {
                             libraryBuilder.popExpressionDefinition()
                         }
@@ -4605,6 +4627,12 @@ class Cql2ElmVisitor(
             libraryBuilder.popIdentifierScope()
         }
     }
+
+    // A definition compiled on the way sees none of the context it was reached from
+    private fun <T> inDefinition(block: () -> T): T =
+        narrowing.without {
+            narrowing.tested.none { libraryBuilder.expectingNullForOtherChoiceTypes(false, block) }
+        }
 
     // Warns when this function and an overload defined before it overlap through a choice (#1336)
     private fun warnOfOverlappingOverloads(

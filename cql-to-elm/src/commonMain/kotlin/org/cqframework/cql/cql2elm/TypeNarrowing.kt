@@ -47,6 +47,9 @@ internal class TypeNarrowing(private val builder: LibraryBuilder) {
     private val casts = IdentityHashMap<As, Boolean>()
     private val declarations = Declarations()
 
+    /** References whose type has been tested where they aren't narrowed: see [TestedReferences]. */
+    val tested = TestedReferences(::keyOf)
+
     /** Builds [block] with the references [condition] tests narrowed to the types it tests. */
     fun <T> within(condition: Expression?, block: () -> T): T {
         val saved = narrowings
@@ -141,6 +144,51 @@ internal class TypeNarrowing(private val builder: LibraryBuilder) {
                     "${declarations.key("alias", e.scope, builder::resolveAlias)}.${e.path}"
                 else keyOf(e.source)?.let { "($it).${e.path}" }
             else -> null
+        }
+}
+
+/**
+ * The references whose type a condition in force has tested, where they aren't narrowed: an alias
+ * in a query's return or aggregate clause after `where X is T`, and `X` in the `else` of `if X is
+ * T`, or in the items and `else` after a case item `when X is T`. A property only some of a
+ * choice's types have is expected of them, as the test shows, so it isn't warned of (#719).
+ */
+internal class TestedReferences(private val keyOf: (Expression?) -> String?) {
+    private var keys: Set<String> = emptySet()
+
+    /**
+     * Builds [block] with the references [conditions] test known as tested: by `X is T`, or, if
+     * [conjunctions], by an `and` with `X is T` among its terms.
+     */
+    fun <T> after(conditions: List<Expression?>, conjunctions: Boolean, block: () -> T): T {
+        val saved = keys
+        keys = saved + conditions.flatMap { testsOf(it, conjunctions) }
+        return try {
+            block()
+        } finally {
+            keys = saved
+        }
+    }
+
+    /** Builds [block], a definition compiled on the way, with no references known as tested. */
+    fun <T> none(block: () -> T): T {
+        val saved = keys
+        keys = emptySet()
+        return try {
+            block()
+        } finally {
+            keys = saved
+        }
+    }
+
+    operator fun contains(expression: Expression?): Boolean =
+        keys.isNotEmpty() && keyOf(expression) in keys
+
+    private fun testsOf(condition: Expression?, conjunctions: Boolean): List<String> =
+        when {
+            condition is Is -> listOfNotNull(keyOf(condition.operand))
+            conjunctions && condition is And -> condition.operand.flatMap { testsOf(it, true) }
+            else -> emptyList()
         }
 }
 
