@@ -3,7 +3,8 @@
 # generated one. See FhirBaseModelTests.
 
 # FHIR's own profiles, such as vitalsigns and bp, get classes, as any package's profiles do.
-# A class only the generated model has is listed by its class line alone.
+# A class only the generated model has is listed by its class line alone; its elements and
+# backbone classes are compared with fhir-4.0.1-profile-classes.txt.
 + class ActualGroup baseType=FHIR.Group identifier=http://hl7.org/fhir/StructureDefinition/actualgroup label=Actual Group target=Group retrievable=true primaryCodePath=code
 + class CDSHooksGuidanceResponse baseType=FHIR.GuidanceResponse identifier=http://hl7.org/fhir/StructureDefinition/cdshooksguidanceresponse label=CDS Hooks GuidanceResponse target=GuidanceResponse retrievable=true primaryCodePath=module
 + class CDSHooksRequestGroup baseType=FHIR.RequestGroup identifier=http://hl7.org/fhir/StructureDefinition/cdshooksrequestgroup label=CDS Hooks RequestGroup target=RequestGroup retrievable=true primaryCodePath=code
@@ -43,11 +44,11 @@
 + class ShareableMeasure baseType=FHIR.Measure identifier=http://hl7.org/fhir/StructureDefinition/shareablemeasure label=Shareable Measure target=Measure retrievable=true primaryCodePath=topic
 + class ShareablePlanDefinition baseType=FHIR.PlanDefinition identifier=http://hl7.org/fhir/StructureDefinition/shareableplandefinition label=Shareable PlanDefinition target=PlanDefinition retrievable=true
 + class ShareableValueSet baseType=FHIR.ValueSet identifier=http://hl7.org/fhir/StructureDefinition/shareablevalueset label=Shareable ValueSet target=ValueSet retrievable=true
-+ class cholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/cholesterol label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
-+ class hdlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/hdlcholesterol label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
-+ class ldlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/ldlcholesterol label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
-+ class lipidprofile baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/lipidprofile label=Example Lipid Profile target=DiagnosticReport retrievable=true primaryCodePath=code
-+ class triglyceride baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/triglyceride label=Example Lipid Profile target=Observation retrievable=true primaryCodePath=code
++ class cholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/cholesterol label=cholesterol target=Observation retrievable=true primaryCodePath=code
++ class hdlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/hdlcholesterol label=hdlcholesterol target=Observation retrievable=true primaryCodePath=code
++ class ldlcholesterol baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/ldlcholesterol label=ldlcholesterol target=Observation retrievable=true primaryCodePath=code
++ class lipidprofile baseType=FHIR.DiagnosticReport identifier=http://hl7.org/fhir/StructureDefinition/lipidprofile label=lipidprofile target=DiagnosticReport retrievable=true primaryCodePath=code
++ class triglyceride baseType=FHIR.Observation identifier=http://hl7.org/fhir/StructureDefinition/triglyceride label=triglyceride target=Observation retrievable=true primaryCodePath=code
 
 # SimpleQuantity and MoneyQuantity are profiles of Quantity, so like any profile they restate its
 # elements and have it as their target.
@@ -226,16 +227,19 @@
 + relationship Specimen Practitioner collection.collector
 - relationship Specimen Practitioner collector
 
-# FHIR's own profiles of resources with no code, type or category, such as the shareable
-# ValueSet, have no primaryCodePath, so the builder warns.
-[warning] CDSHooksServicePlanDefinition is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ComputablePlanDefinition is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] EHRSFMRecordLifecycleEventAuditEvent is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] EHRSFMRecordLifecycleEventProvenance is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] EvidenceSynthesisProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] FamilyMemberHistoryForGeneticsAnalysis is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] PICOElementProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ProvenanceRelevantHistory is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ShareableCodeSystem is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ShareablePlanDefinition is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
-[warning] ShareableValueSet is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code
+# FHIR's own profiles with no primaryCodePath get a warning when they have a likely code
+# element (code, type or category), as the PlanDefinition profiles' type is; the shareable
+# ValueSet, with none, gets no warning.
+[warning] CDSHooksServicePlanDefinition is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code, though it has an element 'type'
+[warning] ComputablePlanDefinition is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code, though it has an element 'type'
+[warning] EHRSFMRecordLifecycleEventAuditEvent is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code, though it has an element 'type'
+[warning] PICOElementProfile is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code, though it has an element 'type'
+[warning] ShareablePlanDefinition is retrievable but has no primaryCodePath, so a retrieve of it can't filter by code, though it has an element 'type'
+
+# Five of R4's lipid profiles are all titled "Example Lipid Profile". A label shared by two classes
+# would send a retrieve by it to only one of them, so each takes its class name instead.
+[warning] Ignored label 'Example Lipid Profile' for http://hl7.org/fhir/StructureDefinition/cholesterol: FHIR.hdlcholesterol has that name or label; using 'cholesterol'
+[warning] Ignored label 'Example Lipid Profile' for http://hl7.org/fhir/StructureDefinition/hdlcholesterol: FHIR.cholesterol has that name or label; using 'hdlcholesterol'
+[warning] Ignored label 'Example Lipid Profile' for http://hl7.org/fhir/StructureDefinition/ldlcholesterol: FHIR.cholesterol has that name or label; using 'ldlcholesterol'
+[warning] Ignored label 'Example Lipid Profile' for http://hl7.org/fhir/StructureDefinition/lipidprofile: FHIR.cholesterol has that name or label; using 'lipidprofile'
+[warning] Ignored label 'Example Lipid Profile' for http://hl7.org/fhir/StructureDefinition/triglyceride: FHIR.cholesterol has that name or label; using 'triglyceride'

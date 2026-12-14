@@ -266,6 +266,134 @@ internal class TypeDefinitionRulesTests {
         assertEquals("birthDate", model.patientBirthDatePropertyName)
     }
 
+    private fun buildIg(vararg extra: JsonObject): ModelInfoBuilder =
+        ModelInfoBuilder(
+            ImplementationGuideInfo("Example", "example.fhir", "1.0.0", EXAMPLE),
+            (IG + extra).map { StructureDefinition.fromJson(it) },
+            ModelInfoClassResolver(listOf(fhirModel)),
+        )
+
+    private fun patientProfile(name: String, id: String = name, title: String? = null) =
+        sd(
+            name,
+            "resource",
+            base = "Patient",
+            derivation = "constraint",
+            type = "Patient",
+            canonical = EXAMPLE,
+            id = id,
+            title = title,
+        )
+
+    @Test
+    fun replacesDefaultLabelsThatClash() {
+        val builder =
+            buildIg(
+                patientProfile("TitledPatient", title = "Patient"),
+                patientProfile("FirstShared", title = "Shared Title"),
+                patientProfile("SecondShared", title = "Shared Title"),
+            )
+        val classes = builder.build().classes
+        assertEquals(
+            "TitledPatient",
+            classes.getValue("TitledPatient").label,
+            "a label FHIR.Patient has as its name",
+        )
+        assertEquals("FirstShared", classes.getValue("FirstShared").label)
+        assertEquals("SecondShared", classes.getValue("SecondShared").label)
+        assertEquals(
+            listOf(
+                "Ignored label 'Patient' for $EXAMPLE/StructureDefinition/TitledPatient: " +
+                    "FHIR.Patient has that name or label; using 'TitledPatient'",
+                "Ignored label 'Shared Title' for $EXAMPLE/StructureDefinition/FirstShared: " +
+                    "Example.SecondShared has that name or label; using 'FirstShared'",
+                "Ignored label 'Shared Title' for $EXAMPLE/StructureDefinition/SecondShared: " +
+                    "Example.FirstShared has that name or label; using 'SecondShared'",
+            ),
+            builder.warnings.filter { it.startsWith("Ignored label") }.sorted(),
+        )
+    }
+
+    @Test
+    fun numbersAClassNameItsIdCanNotTake() {
+        val builder =
+            buildIg(
+                patientProfile("Bp Profile", id = "observation-bp"),
+                patientProfile("Bp-Profile", id = "bp-profile"),
+                patientProfile("ObservationBp", id = "observationbp"),
+            )
+        val identifiers = builder.build().classes.mapValues { it.value.identifier }
+        assertEquals("$EXAMPLE/StructureDefinition/observationbp", identifiers["ObservationBp"])
+        assertEquals("$EXAMPLE/StructureDefinition/observation-bp", identifiers["ObservationBp2"])
+        assertEquals("$EXAMPLE/StructureDefinition/bp-profile", identifiers["BpProfile"])
+        assertEquals(
+            listOf(
+                "$EXAMPLE/StructureDefinition/observation-bp is named Example.ObservationBp2: its " +
+                    "name and its id give names other classes have"
+            ),
+            builder.warnings.filter { "is named" in it },
+        )
+    }
+
+    @Test
+    fun enumClassesTakeNamesNoOtherClassHas() {
+        val builder =
+            buildIg(
+                sd(
+                    "Gadget",
+                    "resource",
+                    El("Gadget.id", listOf("${SYSTEM}String"), base = "Resource.id"),
+                    El(
+                        "Gadget.kind",
+                        listOf("code"),
+                        binding = "required" to "WidgetProfile",
+                        valueSet = "$EXAMPLE/ValueSet/kinds",
+                    ),
+                    El(
+                        "Gadget.status",
+                        listOf("code"),
+                        binding = "required" to "status",
+                        valueSet = "$EXAMPLE/ValueSet/statuses",
+                    ),
+                    El(
+                        "Gadget.state",
+                        listOf("code"),
+                        binding = "required" to "Status",
+                        valueSet = "$EXAMPLE/ValueSet/states",
+                    ),
+                    El(
+                        "Gadget.phase",
+                        listOf("code"),
+                        binding = "required" to "Status",
+                        valueSet = "$EXAMPLE/ValueSet/statuses|1.0.0",
+                    ),
+                    base = "DomainResource",
+                    canonical = EXAMPLE,
+                )
+            )
+        val classes = builder.build().classes
+        assertEquals(
+            mapOf(
+                "kind" to "Example.WidgetProfile2",
+                "status" to "Example.Status",
+                "state" to "Example.Status2",
+                "phase" to "Example.Status",
+            ),
+            classes.getValue("Gadget").types(),
+            "status and phase bind the same value set",
+        )
+        assertEquals("Example.Widget", classes.getValue("WidgetProfile").baseType)
+        assertEquals(
+            listOf(
+                "The enum class for binding Status ($EXAMPLE/ValueSet/states) is Example.Status2: " +
+                    "Example.Status is the enum class for another binding",
+                "The enum class for binding WidgetProfile ($EXAMPLE/ValueSet/kinds) is " +
+                    "Example.WidgetProfile2: Example.WidgetProfile is another class",
+            ),
+            builder.warnings.filter { it.startsWith("The enum class") }.sorted(),
+        )
+    }
+
     @Test
     fun namesEnumClassesFromBindingNames() {
         assertEquals("AdministrativeGender", enumClassName("AdministrativeGender"))
@@ -291,6 +419,7 @@ internal class TypeDefinitionRulesTests {
             val fhirType: String? = null,
             val contentReference: String? = null,
             val binding: Pair<String, String>? = null,
+            val valueSet: String? = null,
             val doc: Triple<String, String, String>? = null,
             val constraints: List<Pair<String, String?>> = emptyList(),
         )
@@ -306,10 +435,14 @@ internal class TypeDefinitionRulesTests {
             type: String = name,
             abstract: Boolean = false,
             canonical: String = FHIR,
+            id: String = name,
+            title: String? = null,
         ): JsonObject = buildJsonObject {
             put("resourceType", "StructureDefinition")
-            put("url", "$canonical/StructureDefinition/$name")
+            put("id", id)
+            put("url", "$canonical/StructureDefinition/$id")
             put("name", name)
+            title?.let { put("title", it) }
             put("kind", kind)
             put("abstract", abstract)
             put("type", type)
@@ -318,7 +451,7 @@ internal class TypeDefinitionRulesTests {
             putJsonObject("snapshot") {
                 putJsonArray("element") {
                     add(buildJsonObject { put("path", type) })
-                    for (e in elements) add(element(e, "$canonical/StructureDefinition/$name"))
+                    for (e in elements) add(element(e, "$canonical/StructureDefinition/$id"))
                 }
             }
         }
@@ -355,6 +488,7 @@ internal class TypeDefinitionRulesTests {
                 putJsonObject("binding") {
                     put("strength", strength)
                     put("description", "The codes")
+                    e.valueSet?.let { put("valueSet", it) }
                     putJsonArray("extension") {
                         add(
                             buildJsonObject {

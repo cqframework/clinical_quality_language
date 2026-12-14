@@ -6,16 +6,20 @@ import java.util.Base64
 import kotlinx.io.Buffer
 import kotlinx.io.Source
 import kotlinx.io.writeString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.cqframework.cql.cql2elm.LibraryManager
 import org.cqframework.cql.cql2elm.LibrarySourceProvider
 import org.cqframework.cql.cql2elm.ModelManager
 import org.cqframework.cql.modelinfo.fhir.CommonLibraryBuilder
+import org.cqframework.cql.modelinfo.fhir.CompartmentDefinition
 import org.cqframework.cql.modelinfo.fhir.ImplementationGuideInfo
 import org.cqframework.cql.modelinfo.fhir.ModelClassResolver
 import org.cqframework.cql.modelinfo.fhir.ModelInfoBuilder
 import org.cqframework.cql.modelinfo.fhir.ModelInfoClassResolver
 import org.cqframework.cql.modelinfo.fhir.ModelInfoSettings
 import org.cqframework.cql.modelinfo.fhir.ResolvedClass
+import org.cqframework.cql.modelinfo.fhir.SearchParameterDefinition
 import org.cqframework.cql.modelinfo.fhir.StructureDefinition
 import org.hl7.cql.model.ModelIdentifier
 import org.hl7.cql.model.ModelInfoProvider
@@ -210,6 +214,12 @@ constructor(
                 PackageClassResolver(ig, fhirModel(ig)),
                 ig.settings,
                 dependencyDefinitions = coreProfiles,
+                // For the resources the IG defines: their searches, with includeMetadata, and
+                // their relationships to the contexts
+                searchParameters =
+                    ig.resources("SearchParameter").map { SearchParameterDefinition.fromJson(it) },
+                compartments =
+                    ig.resources("CompartmentDefinition").map { CompartmentDefinition.fromJson(it) },
             )
         return builder.build().also { model ->
             builder.warnings.forEach { warn("${model.name} ${model.version}: $it") }
@@ -294,6 +304,10 @@ constructor(
 
         val modelVersion: String
             get() = settings.modelVersion ?: npm.version()
+
+        /** The package's own resources of [type], as JSON. */
+        fun resources(type: String): List<kotlinx.serialization.json.JsonObject> =
+            npm.packageResources(type).map { Json.parseToJsonElement(npm.read(it)).jsonObject }
 
         val structureDefinitions: List<StructureDefinition> by lazy {
             npm.packageResources("StructureDefinition").map { structureDefinition(npm.read(it)) }

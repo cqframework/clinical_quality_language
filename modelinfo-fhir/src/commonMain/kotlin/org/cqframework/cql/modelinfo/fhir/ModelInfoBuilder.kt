@@ -72,7 +72,14 @@ class ModelInfoBuilder(
     private val definitions = structureDefinitions.associateBy { it.url }
     private val dependencies = dependencyDefinitions.associateBy { it.url }
     private val contextCompartments = contextCompartments(compartments)
-    private val enumClasses = HashSet<String>()
+    /** The enum classes, in the order they were built. */
+    private val enumClasses = LinkedHashSet<String>()
+
+    /**
+     * The enum class for each binding, by the class name its binding name gives and the value set
+     * it binds: two bindings share a class only when both match.
+     */
+    private val enumClassesByBinding = HashMap<Pair<String, String?>, String>()
 
     /** The names of the classes for the types this model defines, such as `Patient` or `string`. */
     private val definedTypes = HashSet<String>()
@@ -185,23 +192,47 @@ class ModelInfoBuilder(
     /**
      * The translator resolves a type name through labels too, so a label that names another class,
      * or that another class also has, would send a retrieve to the wrong class. The Using CQL IG's
-     * settings for FHIR 4.0.1 label CommunicationRequest `AllergyIntolerance`, for one. Such a
-     * configured label is reported in [warnings] and replaced with the default.
+     * settings for FHIR 4.0.1 label CommunicationRequest `AllergyIntolerance`, for one, and five of
+     * R4's lipid profiles are all titled "Example Lipid Profile". Every label is checked, a default
+     * one too, against the names and labels of this model's other classes and of the classes of the
+     * models it requires (an IG profile titled `Patient` would make `[Patient]` ambiguous with
+     * `FHIR.Patient`). A label that clashes is reported in [warnings] and replaced with the
+     * default, if that doesn't clash, else with the class's name.
      */
     private fun checkLabels() {
-        val byLabel = classes.values.filter { it.label != null }.groupBy { it.label!! }
-        fun clash(classInfo: ClassInfo, label: String): ClassInfo? =
-            classes[label]?.takeIf { it !== classInfo }
-                ?: byLabel.getValue(label).firstOrNull { it !== classInfo }
+        val ownNames =
+            classes.values
+                .flatMap { c -> listOfNotNull(c.name, c.label).distinct().map { it to c } }
+                .groupBy({ it.first }, { it.second })
+        val requiredNames =
+            requiredModels.values
+                .map { it.model }
+                .distinctBy { it.name }
+                .flatMap { model ->
+                    model.typeInfo.filterIsInstance<ClassInfo>().flatMap { c ->
+                        listOfNotNull(c.name, c.label).distinct().map {
+                            it to "${model.name}.${c.name}"
+                        }
+                    }
+                }
+                .toMap()
+        // A label that is the class's own name is left to the name: another class that takes
+        // it as its label is the one that clashes
+        fun clash(classInfo: ClassInfo, label: String): String? =
+            if (label == classInfo.name) null
+            else
+                ownNames[label]?.firstOrNull { it !== classInfo }?.let { "$modelName.${it.name}" }
+                    ?: requiredNames[label]
         for ((sdUrl, classInfo) in classesByUrl) {
             val label = classInfo.label
+            val clashes = label?.let { clash(classInfo, it) } ?: continue
             val default = defaultLabel(definitions.getValue(sdUrl))
-            val clashes = label?.takeIf { it != default }?.let { clash(classInfo, it) } ?: continue
+            val replacement =
+                default?.takeIf { it != label && clash(classInfo, it) == null } ?: classInfo.name
             warnings +=
-                "Ignored label '$label' for $sdUrl: $modelName.${clashes.name} has that name or " +
-                    "label" +
-                    (default?.let { "; using '$it'" } ?: "")
-            classInfo.label = default
+                "Ignored label '$label' for $sdUrl: $clashes has that name or label; using " +
+                    "'$replacement'"
+            classInfo.label = replacement
         }
     }
 
@@ -236,18 +267,40 @@ class ModelInfoBuilder(
      * Each class's name: the StructureDefinition's name as an identifier (`observation-bp` gives
      * `ObservationBp`), without the model-name prefix. Where two names give the same class name, as
      * five of R4's lipid profiles, all called "Example Lipid Profile", do, each takes its id
-     * instead.
+     * instead. An id that gives a name already taken has a number added, with a warning.
      */
     private val classNames: Map<String, String> by lazy {
-        val included = definitions.values.filter { isIncluded(it) }
+        val included = definitions.values.filter { isIncluded(it) }.sortedBy { it.url }
         val byName = included.groupBy { identifier(it.name) }
-        included.associate { sd ->
-            val name = identifier(sd.name)
-            sd.url to
-                if (byName.getValue(name).size == 1) name
-                else identifier(sd.id ?: sd.url.substringAfterLast('/'))
+        val names = HashMap<String, String>()
+        val taken = HashSet<String>()
+        for ((name, sds) in byName) {
+            if (sds.size == 1) {
+                names[sds.single().url] = name
+                taken += name
+            }
         }
+        for (sds in byName.values.filter { it.size > 1 }) {
+            for (sd in sds) {
+                val byId = identifier(sd.id ?: sd.url.substringAfterLast('/'))
+                val name = unusedName(byId, taken)
+                if (name != byId) {
+                    warnings +=
+                        "${sd.url} is named $modelName.$name: its name and its id give names " +
+                            "other classes have"
+                }
+                names[sd.url] = name
+                taken += name
+            }
+        }
+        names
     }
+
+    /** [preferred], or else [preferred] with the first number that gives a name not [taken]. */
+    private fun unusedName(preferred: String, taken: Set<String>): String =
+        generateSequence(1) { it + 1 }
+            .map { if (it == 1) preferred else "$preferred$it" }
+            .first { it !in taken }
 
     private fun identifier(name: String): String {
         val identifier = classNameOf(name)
@@ -317,12 +370,9 @@ class ModelInfoBuilder(
             classInfo.contextRelationship =
                 contextRelationships(sd.type, contextCompartments, searchParameters).toMutableList()
         }
-        if (
-            !sd.isSpecialization &&
-                classInfo.retrievable == true &&
-                classInfo.primaryCodePath == null &&
-                classInfo.name !in ignoredPrimaryCodePaths
-        ) {
+        val lacksCodePath = classInfo.retrievable == true && classInfo.primaryCodePath == null
+        // A profile whose configured path was ignored already has a warning
+        if (!sd.isSpecialization && lacksCodePath && classInfo.name !in ignoredPrimaryCodePaths) {
             CODE_PATH_CANDIDATES.firstOrNull { hasElement(classInfo, base, it) }
                 ?.let {
                     warnings +=
@@ -449,8 +499,22 @@ class ModelInfoBuilder(
                 return it
             }
         }
-        val types = ed.types.flatMap { typesOf(it, ed, owner.sd) }.distinct()
-        return when {
+        return declaredType(
+            owner,
+            name,
+            ed.types.flatMap { typesOf(it, ed, owner.sd) }.distinct(),
+            inherited,
+        )
+    }
+
+    /** The type of an element declared with [types], which redeclares [inherited] if not null. */
+    private fun declaredType(
+        owner: ClassContext,
+        name: String,
+        types: List<ElementType>,
+        inherited: ElementType?,
+    ): ElementType? =
+        when {
             types.isEmpty() -> inherited
             types.size > 1 && (inherited == null || inherited is ElementType.Choice) ->
                 ElementType.Choice(types)
@@ -464,7 +528,6 @@ class ModelInfoBuilder(
             inherited is ElementType.Named && keepsInheritedType(types[0], inherited) -> inherited
             else -> types[0]
         }
-    }
 
     /**
      * A profile cannot widen an element, so a narrower inherited type is kept:
@@ -611,19 +674,32 @@ class ModelInfoBuilder(
 
     /**
      * A `code` element of a type definition with a required binding: the enum class for the
-     * binding, built on first use.
+     * binding, built on first use. Two bindings share a class when their names give the same class
+     * name and they bind the same value set. A name another class has, or the enum class of a
+     * different binding has, has a number added, with a warning.
      */
     @Suppress("ReturnCount")
     private fun enumType(ed: ElementDefinition): ElementType? {
         val binding = ed.binding ?: return null
         if (ed.types.map { it.code } != listOf("code") || binding.strength != "required")
             return null
-        val name = enumClassName(binding.name ?: return null)
-        if (enumClasses.add(name)) {
-            require(classes.put(name, enumClass(modelName, name, fhirType("Element"))) == null) {
-                "The enum class for binding ${binding.name} clashes with class $modelName.$name"
+        val preferred = enumClassName(binding.name ?: return null)
+        val valueSet = binding.valueSet?.substringBefore('|')
+        val name =
+            enumClassesByBinding.getOrPut(preferred to valueSet) {
+                val name = unusedName(preferred, classes.keys)
+                if (name != preferred) {
+                    val other =
+                        if (preferred in enumClasses) "the enum class for another binding"
+                        else "another class"
+                    warnings +=
+                        "The enum class for binding ${binding.name} (${valueSet ?: "no value set"}) " +
+                            "is $modelName.$name: $modelName.$preferred is $other"
+                }
+                classes[name] = enumClass(modelName, name, fhirType("Element"))
+                enumClasses += name
+                name
             }
-        }
         return ElementType.Named("$modelName.$name")
     }
 

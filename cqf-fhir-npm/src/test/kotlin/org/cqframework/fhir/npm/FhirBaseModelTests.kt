@@ -15,7 +15,6 @@ import org.hl7.elm_modelinfo.r1.ClassInfo
 import org.hl7.elm_modelinfo.r1.ModelInfo
 import org.hl7.elm_modelinfo.r1.serializing.parseModelInfoXml
 import org.hl7.fhir.r5.context.ILoggingService
-import org.hl7.fhir.utilities.npm.FilesystemPackageCacheManager
 import org.hl7.fhir.utilities.npm.NpmPackage
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -39,6 +38,7 @@ internal class FhirBaseModelTests : ILoggingService {
         assertEquals("4.0.1", generated.version)
         assertExpectedDifferences(
             "fhir-4.0.1-expected-differences.txt",
+            "fhir-4.0.1-profile-classes.txt",
             publishedModel(),
             generated,
             builder.warnings,
@@ -50,6 +50,7 @@ internal class FhirBaseModelTests : ILoggingService {
         val builder = FhirBaseModel.builder(core, settings.copy(includeMetadata = true))
         assertExpectedDifferences(
             "fhir-4.0.1-metadata-expected-differences.txt",
+            "fhir-4.0.1-profile-classes.txt",
             bundledModel(),
             builder.build(),
             builder.warnings,
@@ -143,59 +144,104 @@ internal class FhirBaseModelTests : ILoggingService {
     /**
      * Each line of [expectedResource] that is not blank or a `#` comment is a line only the
      * published model has (`- `), only the generated one has (`+ `), or a builder warning
-     * (`[warning] `). A class only the generated model has, such as one for a FHIR profile, is
-     * listed by its `class` line alone: its elements and backbone classes are left out. On a
-     * mismatch, the actual list is written under `build/` for review.
+     * (`[warning] `). Lines are counted, so a line the generated model has twice and the published
+     * one once is a difference.
+     *
+     * A class only the generated model has, such as one for a FHIR profile, is listed by its
+     * `class` line alone. Its elements, searches and relationships, and its backbone classes', must
+     * match [generatedOnlyResource] exactly; their documentation, copied from the snapshot, is not
+     * compared. On a mismatch, the actual lists are written under `build/` for review.
      */
     private fun assertExpectedDifferences(
         expectedResource: String,
+        generatedOnlyResource: String,
         published: ModelInfo,
         generated: ModelInfo,
         warnings: List<String>,
     ) {
-        val publishedLines = published.lines().toSet()
-        val generatedLines = generated.lines().toSet()
-        val generatedOnly =
-            generated.typeInfo.map { (it as ClassInfo).name!! }.toSet() -
-                published.typeInfo.map { (it as ClassInfo).name!! }.toSet()
-        fun listed(line: String): Boolean {
-            val (kind, subject) = line.split(' ')
-            val owner = if (kind in CLASS_LINES) subject else subject.substringBeforeLast('.')
-            return owner !in generatedOnly || (kind == "class" && '.' !in owner)
+        fun topLevel(model: ModelInfo) =
+            model.typeInfo.map { (it as ClassInfo).name!! }.filter { '.' !in it }.toSet()
+        val generatedOnly = topLevel(generated) - topLevel(published)
+        fun ofGeneratedOnlyClass(line: String): Boolean {
+            val (kind, subject) = line.split(' ', limit = 3)
+            return kind in CLASS_MEMBER_LINES &&
+                subject.substringBefore('.') in generatedOnly &&
+                !(kind == "class" && '.' !in subject)
         }
+        val publishedLines = published.lines()
+        val (generatedOnlyLines, generatedLines) =
+            generated.lines().partition(::ofGeneratedOnlyClass)
         val actual =
-            (publishedLines - generatedLines).map { "- $it" } +
-                (generatedLines - publishedLines).filter { listed(it) }.map { "+ $it" } +
+            (publishedLines.minusEach(generatedLines)).map { "- $it" } +
+                (generatedLines.minusEach(publishedLines)).map { "+ $it" } +
                 warnings.sorted().map { "[warning] $it" }
         val expected =
-            requireNotNull(javaClass.getResourceAsStream(expectedResource)) {
-                    "Missing test resource $expectedResource"
-                }
-                .readBytes()
-                .decodeToString()
-                .lines()
+            resourceLines(expectedResource)
                 .map { it.trimEnd() }
                 .filter { it.isNotBlank() && !it.startsWith("#") }
-        if (actual.toSet() != expected.toSet()) {
-            val out = File("build/model-comparison/$expectedResource")
-            out.parentFile.mkdirs()
-            out.writeText(actual.sorted().joinToString("\n", postfix = "\n"))
+        val unlisted = actual.minusEach(expected).sorted()
+        val stale = expected.minusEach(actual).sorted()
+        if (unlisted.isNotEmpty() || stale.isNotEmpty()) writeActual(expectedResource, actual)
+        val generatedOnlyStructure =
+            generatedOnlyLines.filter { it.substringBefore(' ') !in DOCUMENTATION_LINES }
+        val expectedGeneratedOnly = resourceLines(generatedOnlyResource).filter { it.isNotEmpty() }
+        if (generatedOnlyStructure != expectedGeneratedOnly) {
+            writeActual(generatedOnlyResource, generatedOnlyStructure)
         }
+        assertEquals(emptyList<String>(), unlisted, "Differences not listed in $expectedResource")
         assertEquals(
             emptyList<String>(),
-            (actual - expected.toSet()).sorted(),
-            "Differences not listed in $expectedResource",
+            stale,
+            "Differences listed in $expectedResource that no longer occur",
         )
         assertEquals(
-            emptyList<String>(),
-            (expected - actual.toSet()).sorted(),
-            "Differences listed in $expectedResource that no longer occur",
+            expectedGeneratedOnly,
+            generatedOnlyStructure,
+            "Classes only the generated model has differ from $generatedOnlyResource",
         )
     }
 
+    /** The lines of [resource], or none if there is no such resource yet. */
+    private fun resourceLines(resource: String): List<String> =
+        javaClass
+            .getResourceAsStream(resource)
+            ?.readBytes()
+            ?.decodeToString()
+            ?.replace("\r\n", "\n")
+            ?.lines()
+            .orEmpty()
+
+    private fun writeActual(resource: String, lines: List<String>) {
+        val out = File("build/model-comparison/$resource")
+        out.parentFile.mkdirs()
+        out.writeText(lines.sorted().joinToString("\n", postfix = "\n"))
+    }
+
+    /** This list less one occurrence of each line of [other]. */
+    private fun List<String>.minusEach(other: List<String>): List<String> {
+        val counts = other.groupingBy { it }.eachCount().toMutableMap()
+        return filter { line ->
+            val count = counts[line] ?: 0
+            if (count > 0) counts[line] = count - 1
+            count == 0
+        }
+    }
+
     companion object {
-        /** The kinds of line whose subject is a class, rather than one of its members. */
-        private val CLASS_LINES = setOf("class", "relationship")
+        /** The kinds of line that document an element. */
+        private val DOCUMENTATION_LINES = setOf("description", "binding", "constraint")
+
+        /** The kinds of line that belong to a class: its own, and its members'. */
+        private val CLASS_MEMBER_LINES =
+            setOf(
+                "class",
+                "element",
+                "description",
+                "binding",
+                "constraint",
+                "search",
+                "relationship",
+            )
 
         /** The prefix of the Using CQL IG 3.0.0 CI build's files, copied here. */
         private const val CQL_IG = "cql-ig-3.0.0-ci"
@@ -213,7 +259,7 @@ internal class FhirBaseModelTests : ILoggingService {
                 "CumulativeMedicationDuration" to US_CQL,
                 "CumulativeMedicationDurationTests" to US_CQL,
             )
-        private val cache by lazy { FilesystemPackageCacheManager.Builder().build() }
+        private val cache by lazy { testPackageCache }
         private val core: NpmPackage by lazy { cache.loadPackage("hl7.fhir.r4.core", "4.0.1") }
         private val uvCql: NpmPackage by lazy { cache.loadPackage("hl7.fhir.uv.cql", "2.0.0") }
         private val usCql: NpmPackage by lazy { cache.loadPackage("hl7.fhir.us.cql", "2.0.0") }
