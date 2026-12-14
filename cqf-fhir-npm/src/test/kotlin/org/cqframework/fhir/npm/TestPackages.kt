@@ -6,12 +6,12 @@ import org.hl7.fhir.utilities.npm.FilesystemPackageCacheManager
 import org.hl7.fhir.utilities.npm.NpmPackage
 
 /**
- * This module's own FHIR package cache, under `build/`. Test tasks run in parallel, and sharing
- * `~/.fhir/packages` lets one task's cache manager delete another's downloads in progress.
+ * The shared FHIR package cache, `~/.fhir/packages`, so that packages are downloaded once for every
+ * project and build. The test tasks that use it take turns (`cql.fhir-package-cache-conventions`),
+ * since one process's cache manager can delete another's downloads in progress.
  */
 internal val testPackageCache: FilesystemPackageCacheManager by lazy {
-    val folder = File("build/fhir-package-cache").absoluteFile.apply { mkdirs() }
-    FilesystemPackageCacheManager.Builder().withCacheFolder(folder.path).build()
+    FilesystemPackageCacheManager.Builder().build()
 }
 
 /** A package folder with these files, written to a temporary folder. */
