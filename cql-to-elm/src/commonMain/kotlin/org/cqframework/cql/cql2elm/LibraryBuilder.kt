@@ -3504,7 +3504,8 @@ class LibraryBuilder(
         return null
     }
 
-    private fun resolveAlias(identifier: String): AliasedQuerySource? {
+    /** The query source in scope that declares the alias [identifier], innermost first. */
+    internal fun resolveAlias(identifier: String): AliasedQuerySource? {
         // Need to use a for loop to go through backwards, iteration on a Stack is bottom up
         if (inQueryContext()) {
             for (i in scope.queries.indices.reversed()) {
@@ -3540,7 +3541,8 @@ class LibraryBuilder(
         return null
     }
 
-    private fun resolveQueryLet(identifier: String): LetClause? {
+    /** The let clause in scope that declares [identifier], innermost first. */
+    internal fun resolveQueryLet(identifier: String): LetClause? {
         // Need to use a for loop to go through backwards, iteration on a Stack is bottom up
         if (inQueryContext()) {
             for (i in scope.queries.indices.reversed()) {

@@ -22,10 +22,12 @@ import org.hl7.elm.r1.As
 import org.hl7.elm.r1.Case
 import org.hl7.elm.r1.CodeRef
 import org.hl7.elm.r1.ConceptRef
+import org.hl7.elm.r1.Count
 import org.hl7.elm.r1.Equal
 import org.hl7.elm.r1.Equivalent
 import org.hl7.elm.r1.Expression
 import org.hl7.elm.r1.ExpressionDef
+import org.hl7.elm.r1.First
 import org.hl7.elm.r1.FunctionRef
 import org.hl7.elm.r1.Greater
 import org.hl7.elm.r1.If
@@ -234,6 +236,30 @@ internal class BaseTest {
 
         val withComparand = defs.getValue("withComparand").expression as Case
         assertThat(withComparand.comparand, Matchers.instanceOf(Is::class.java))
+
+        // A query in the branch that declares the tested name refers to its own X, uncast
+        fun branch(name: String): Expression? =
+            when (val body = (defs.getValue(name).expression as Query).`return`!!.expression) {
+                is Case -> body.caseItem.single().then
+                is If -> body.then
+                else -> error("$name: ${body?.javaClass}")
+            }
+        fun innerReturn(name: String): Expression? =
+            ((branch(name) as First).source as Query).`return`!!.expression
+        assertThat(innerReturn("hidingAlias"), Matchers.instanceOf(AliasRef::class.java))
+        assertThat(innerReturn("hidingLet"), Matchers.instanceOf(QueryLetRef::class.java))
+        val hidingInWhere = (branch("hidingInWhere") as Count).source as Query
+        assertThat(
+            (hidingInWhere.where as Greater).operand[0],
+            Matchers.instanceOf(AliasRef::class.java),
+        )
+        assertThat(
+            (branch("hidingSameSource") as Query).`return`!!.expression,
+            Matchers.instanceOf(AliasRef::class.java),
+        )
+        val notHiding = innerReturn("notHiding") as As
+        assertThat((notHiding.operand as AliasRef).name, `is`("X"))
+        assertThat(notHiding.asType!!.localPart, `is`("Integer"))
     }
 
     @Test

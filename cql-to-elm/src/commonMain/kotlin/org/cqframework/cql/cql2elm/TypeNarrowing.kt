@@ -35,12 +35,17 @@ import org.hl7.elm.r1.QueryLetRef
  *
  * An `is` or `as` applied to a narrowed reference applies to the reference itself, so writing the
  * cast explicitly gives the same ELM as before, and testing for another type still compiles.
+ *
+ * An alias or let is known by the query source or let clause that declares it, not by its name: a
+ * query in the branch that declares the same name, hiding the tested one, refers to another value,
+ * which is not narrowed.
  */
 internal class TypeNarrowing(private val builder: LibraryBuilder) {
     private class Narrowing(val key: String, val type: DataType)
 
     private var narrowings: List<Narrowing> = emptyList()
     private val casts = IdentityHashMap<As, Boolean>()
+    private val declarations = Declarations()
 
     /** Builds [block] with the references [condition] tests narrowed to the types it tests. */
     fun <T> within(condition: Expression?, block: () -> T): T {
@@ -120,8 +125,8 @@ internal class TypeNarrowing(private val builder: LibraryBuilder) {
     private fun keyOf(expression: Expression?): String? =
         when (val e = unwrap(expression)) {
             is OperandRef -> "operand ${e.name}"
-            is AliasRef -> "alias ${e.name}"
-            is QueryLetRef -> "let ${e.name}"
+            is AliasRef -> declarations.key("alias", e.name, builder::resolveAlias)
+            is QueryLetRef -> declarations.key("let", e.name, builder::resolveQueryLet)
             is ParameterRef -> "parameter ${e.libraryName}.${e.name}"
             // A function is deterministic, so a call on references is a value too: a property a
             // model maps to a System type is reached through one, as FHIRHelpers.ToValue(X.p)
@@ -131,10 +136,27 @@ internal class TypeNarrowing(private val builder: LibraryBuilder) {
                     .joinToString(", ", "call ${e.libraryName}.${e.name}(", ")")
             is ExpressionRef -> "expression ${e.libraryName}.${e.name}"
             is Property ->
-                if (e.source == null) "${e.scope}.${e.path}"
+                // A property with no source is on the alias its scope names
+                if (e.source == null)
+                    "${declarations.key("alias", e.scope, builder::resolveAlias)}.${e.path}"
                 else keyOf(e.source)?.let { "($it).${e.path}" }
             else -> null
         }
+}
+
+/**
+ * Keys for aliases and lets that tell apart two of the same name: each query source or let clause
+ * that declares one has its own number.
+ */
+private class Declarations {
+    private val numbers = IdentityHashMap<Any, Int>()
+    private var next = 0
+
+    /** The key of the alias or let [name], by the declaration in scope that [resolve] finds. */
+    fun key(kind: String, name: String?, resolve: (String) -> Any?): String {
+        val declaration = name?.let(resolve) ?: return "$kind $name"
+        return "$kind $name #${numbers.getOrPut(declaration) { next++ }}"
+    }
 }
 
 // Whether a value of the declared type goes where the type is expected with no cast
