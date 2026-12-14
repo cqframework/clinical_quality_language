@@ -77,12 +77,30 @@ internal object IntervalBoundaries {
     }
 
     /**
+     * The start of the FHIR Period for [value], or null when the Period has no start (an open null
+     * low boundary). Throws an [IllegalArgumentException] for an open low boundary with no
+     * successor, such as that of Interval(@9999-12-31, null], which is empty, so no Period holds
+     * it.
+     */
+    fun toPeriodStart(value: Interval): Value? {
+        val start = value.start
+        require(value.low == null || value.lowClosed || start != null) { emptyPeriodMessage(value) }
+        return start
+    }
+
+    /**
      * The end of the FHIR Period for [value], or null when the Period has no end: for a closed null
      * high boundary, since an absent end runs to the end of time, and for an open null one, which
-     * is an end with no value (see [isUnknownPeriodEnd]).
+     * is an end with no value (see [isUnknownPeriodEnd]). Throws an [IllegalArgumentException] for
+     * an open high boundary with no predecessor, such as that of Interval[null, @0001-01-01).
      */
     fun toPeriodEnd(value: Interval): Value? {
-        return if (value.high == null) null else value.end
+        if (value.high == null) {
+            return null
+        }
+        val end = value.end
+        require(value.highClosed || end != null) { emptyPeriodMessage(value) }
+        return end
     }
 
     /**
@@ -164,3 +182,8 @@ internal object IntervalBoundaries {
 
     private const val NANOS_PER_MILLI = 1_000_000
 }
+
+/** Why a FHIR Period can't hold [value], an empty Interval. */
+private fun emptyPeriodMessage(value: Interval) =
+    "FHIR Period can't hold the empty Interval ${value}: its open boundary is at the limit of " +
+        "the point type, so no value of the type is inside it"

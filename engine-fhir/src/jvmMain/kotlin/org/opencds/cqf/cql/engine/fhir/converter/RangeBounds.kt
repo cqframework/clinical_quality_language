@@ -35,19 +35,29 @@ internal object RangeBounds {
      * Returns the closed low and high bounds of an Interval of Integer, Long, Decimal or Quantity,
      * for a FHIR Range, or null for a bound the Range leaves out (an open null boundary). A Range
      * has no open boundaries, so an open boundary is moved in by one step at the point's precision:
-     * 1 for Integer and Long, and the last decimal place for Decimal and Quantity, so Interval[1.0,
-     * 1.4) gives 1.0 to 1.3, each with a precision of 1. A closed null boundary is the minimum or
-     * maximum value of the point type.
+     * 1 for Integer and Long, and for Decimal and Quantity the last decimal place of the finer of
+     * the two boundaries, so Interval[1.0, 1.4) gives 1.0 to 1.3, each with a precision of 1, and
+     * Interval(1, 1.5] gives 1.1 to 1.5. A closed null boundary is the minimum or maximum value of
+     * the point type.
+     *
+     * Throws an [IllegalArgumentException] for an interval that has no point in it at that step,
+     * such as Interval(2147483647, null] of Integer, which a Range can't hold.
      */
     fun toRangeBounds(value: Interval): Pair<RangeBound?, RangeBound?> {
-        var bounds = toRangeBounds(value, null)
-        // Moving both open boundaries in at the last decimal place can cross them, e.g.
-        // Interval(1.0, 1.1) would give 1.1 to 1.0. Move them in at the next decimal place
-        // instead, down to CQL's Decimal step, so Interval(1.0, 1.1) gives 1.01 to 1.09.
+        // Each open boundary moves in at the finer of the two boundaries' decimal places, so
+        // Interval(1, 1.5] gives 1.1 to 1.5 rather than 2 to 1.5. Moving in at that place can
+        // still cross them, e.g. Interval(1.0, 1.1) would give 1.1 to 1.0. Move in at the next
+        // decimal place instead, down to CQL's Decimal step, so Interval(1.0, 1.1) gives 1.01
+        // to 1.09.
         var places = maxOf(scaleOf(value.low) ?: 0, scaleOf(value.high) ?: 0)
-        while (isCrossedFractionalRange(value, bounds) && places < Constants.MAX_DECIMAL.scale()) {
+        var bounds = toRangeBounds(value, places)
+        while (isCrossed(bounds) && places < Constants.MAX_DECIMAL.scale()) {
             places++
             bounds = toRangeBounds(value, places)
+        }
+        require(!isCrossed(bounds) && bounds.toList().all { it == null || isInRange(value, it) }) {
+            "FHIR Range can't hold the empty Interval ${value}: moving its open boundaries in " +
+                "leaves no value of the point type between them"
         }
         return bounds
     }
@@ -71,18 +81,16 @@ internal object RangeBounds {
         }
     }
 
-    private fun isCrossedFractionalRange(
-        value: Interval,
-        bounds: Pair<RangeBound?, RangeBound?>,
-    ): Boolean {
+    private fun isCrossed(bounds: Pair<RangeBound?, RangeBound?>): Boolean {
         val (low, high) = bounds
-        return !value.lowClosed &&
-            !value.highClosed &&
-            scaleOf(value.low) != null &&
-            scaleOf(value.high) != null &&
-            low != null &&
-            high != null &&
-            low.value > high.value
+        return low != null && high != null && low.value > high.value
+    }
+
+    /** True when [bound] is within the minimum and maximum values of the point type. */
+    private fun isInRange(value: Interval, bound: RangeBound): Boolean {
+        val min = toLimitRangeBound(value.pointType, true, null).value
+        val max = toLimitRangeBound(value.pointType, false, null).value
+        return bound.value >= min && bound.value <= max
     }
 
     /**

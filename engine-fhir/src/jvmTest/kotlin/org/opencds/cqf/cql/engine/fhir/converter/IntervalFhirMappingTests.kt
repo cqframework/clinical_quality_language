@@ -160,6 +160,42 @@ internal class IntervalFhirMappingTests {
     }
 
     /**
+     * An open boundary at the limit of its type, such as that of Interval(2147483647, null], has no
+     * successor or predecessor, so the interval is empty. Neither a Range nor a Period can hold an
+     * empty interval: a Range with low above high is invalid, and a Period with no start or end is
+     * a different interval. So writing one is an error.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("versions")
+    fun emptyIntervalAtTheLimitOfItsTypeIsRejected(version: FhirVersionEnum) {
+        val converter = FhirTypeConverterFactory().create(version)
+        val intervals =
+            listOf(
+                Interval(Int.MAX_VALUE.toCqlInteger(), false, null, true),
+                Interval(null, true, Int.MIN_VALUE.toCqlInteger(), false),
+                Interval(Int.MAX_VALUE.toCqlInteger(), false, null, false),
+                Interval(kotlin.Long.MAX_VALUE.toCqlLong(), false, null, true),
+                Interval(null, true, kotlin.Long.MIN_VALUE.toCqlLong(), false),
+                Interval(decimal(MAX_DECIMAL), false, null, true),
+                Interval(null, true, decimal(MIN_DECIMAL), false),
+                Interval(quantity(MAX_DECIMAL, "mg"), false, null, true),
+                Interval(Date(9999, 12, 31), false, null, true),
+                Interval(null, true, Date(1, 1, 1), false),
+                Interval(utc("9999-12-31T23:59:59.999"), false, null, true),
+                Interval(null, true, utc("0001-01-01T00:00:00.000"), false),
+                Interval(Time("23:59:59.999"), false, null, true),
+                Interval(null, true, Time("00:00:00.000"), false),
+            )
+        for (interval in intervals) {
+            Assertions.assertThrows(
+                IllegalArgumentException::class.java,
+                { converter.toFhirParameters(mapOf(NAME to interval)) },
+                interval.toString(),
+            )
+        }
+    }
+
+    /**
      * A CQL Interval, the FHIR value it is written as, the Interval that value reads as, and the
      * FHIR value that Interval is written as.
      */
@@ -472,6 +508,43 @@ internal class IntervalFhirMappingTests {
                     "Range",
                     """{ "low": ${ucum("1.01", "mg")}, "high": ${ucum("1.09", "mg")} }""",
                     Interval(quantity("1.01", "mg"), true, quantity("1.09", "mg"), true),
+                ),
+                // With boundaries at different decimal places, an open boundary moves in at the
+                // finer one, so it doesn't cross the other: Interval(1, 1.5] would give 2 to 1.5
+                CqlCase(
+                    "Interval<System.Decimal> (1, 1.5] moves in at the finer decimal place",
+                    Interval(decimal("1"), false, decimal("1.5"), true),
+                    "Range",
+                    """{ "low": ${number("1.1", 1)}, "high": ${number("1.5", 1)} }""",
+                    Interval(decimal("1.1"), true, decimal("1.5"), true),
+                ),
+                CqlCase(
+                    "Interval<System.Decimal> (1, 1.25] moves in at the finer decimal place",
+                    Interval(decimal("1"), false, decimal("1.25"), true),
+                    "Range",
+                    """{ "low": ${number("1.01", 2)}, "high": ${number("1.25", 2)} }""",
+                    Interval(decimal("1.01"), true, decimal("1.25"), true),
+                ),
+                CqlCase(
+                    "Interval<System.Decimal> (1.0, 1.05] moves in at the finer decimal place",
+                    Interval(decimal("1.0"), false, decimal("1.05"), true),
+                    "Range",
+                    """{ "low": ${number("1.01", 2)}, "high": ${number("1.05", 2)} }""",
+                    Interval(decimal("1.01"), true, decimal("1.05"), true),
+                ),
+                CqlCase(
+                    "Interval<System.Decimal> [1.5, 2) moves in at the finer decimal place",
+                    Interval(decimal("1.5"), true, decimal("2"), false),
+                    "Range",
+                    """{ "low": ${number("1.5", 1)}, "high": ${number("1.9", 1)} }""",
+                    Interval(decimal("1.5"), true, decimal("1.9"), true),
+                ),
+                CqlCase(
+                    "Interval<System.Quantity> (1 'mg', 1.5 'mg'] moves in at the finer decimal place",
+                    Interval(quantity("1", "mg"), false, quantity("1.5", "mg"), true),
+                    "Range",
+                    """{ "low": ${ucum("1.1", "mg")}, "high": ${ucum("1.5", "mg")} }""",
+                    Interval(quantity("1.1", "mg"), true, quantity("1.5", "mg"), true),
                 ),
                 CqlCase(
                     "Interval<System.Decimal> [1, 5) of whole decimals moves in by one",

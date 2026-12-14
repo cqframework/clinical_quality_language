@@ -46,6 +46,7 @@ import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIM
 import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.isUnknownPeriodEnd
 import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodCqlType
 import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodEnd
+import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodStart
 import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.RangeBound
 import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.toRangeBounds
 import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.toRangeCqlType
@@ -215,7 +216,7 @@ internal class Dstu3FhirTypeConverter : BaseFhirTypeConverter() {
         // the Period, where toFhirParameters puts it, and is removed from the value there (#2022).
         val period = Period()
         period.addExtension().setUrl(CQL_TYPE_EXT_URL).setValue(StringType(toPeriodCqlType(value)))
-        value.start?.let { period.startElement = toFhirPeriodBoundary(it) }
+        toPeriodStart(value)?.let { period.startElement = toFhirPeriodBoundary(it) }
         if (isUnknownPeriodEnd(value)) {
             period.endElement = DateTimeType()
             period.endElement
