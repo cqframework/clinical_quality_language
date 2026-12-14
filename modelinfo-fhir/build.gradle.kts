@@ -14,6 +14,9 @@ kotlin {
             dependencies {
                 implementation(project(":cql-to-elm"))
                 implementation(project(":quick"))
+                implementation(project(":engine-fhir"))
+                implementation(project.dependencies.platform(libs.hapi.fhir.bom))
+                implementation(libs.hapi.fhir.structures.r4)
             }
         }
     }

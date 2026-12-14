@@ -30,6 +30,8 @@ class StructureDefinition(
     /** The `cqf-modelInfo-*` extensions, keyed by the part of the url after the prefix. */
     val modelInfoExtensions: Map<String, JsonElement>,
     val elements: List<ElementDefinition>,
+    /** For an extension definition, where the extension may be used. */
+    val contexts: List<ExtensionContext> = emptyList(),
 ) {
     val isExtension: Boolean
         get() = type == "Extension" && derivation == "constraint"
@@ -61,6 +63,13 @@ class StructureDefinition(
                 modelInfoExtensions = modelInfoExtensions(json),
                 elements =
                     snapshot.array("element").map { ElementDefinition.fromJson(it.jsonObject) },
+                contexts =
+                    json.array("context").mapNotNull { context ->
+                        val obj = context.jsonObject
+                        val type = obj.string("type") ?: return@mapNotNull null
+                        val expression = obj.string("expression") ?: return@mapNotNull null
+                        ExtensionContext(type, expression)
+                    },
             )
         }
     }
@@ -80,6 +89,9 @@ class ElementDefinition(
     val basePath: String?,
     /** `base.max`: the cardinality of the element where it is defined. */
     val baseMax: String?,
+    /** `fixedUri` or `patternUri`, as an extension's `url` element carries it. */
+    val fixedUri: String? = null,
+    val isModifier: Boolean = false,
 ) {
     /** True for a slice, or for any element inside a slice. */
     val isInSlice: Boolean
@@ -101,10 +113,18 @@ class ElementDefinition(
                 contentReference = json.string("contentReference"),
                 basePath = base?.string("path"),
                 baseMax = base?.string("max"),
+                fixedUri = json.string("fixedUri") ?: json.string("patternUri"),
+                isModifier = json.boolean("isModifier") ?: false,
             )
         }
     }
 }
+
+/**
+ * A `StructureDefinition.context`: where an extension may be used. For type `element`, the
+ * expression is an element path such as `Patient` or `Encounter.diagnosis`.
+ */
+data class ExtensionContext(val type: String, val expression: String)
 
 /** An `ElementDefinition.type`. */
 class TypeRef(val code: String, val profiles: List<String>, val targetProfiles: List<String>) {
