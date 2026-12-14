@@ -469,6 +469,11 @@ internal class ParameterMappingTests {
                 ),
                 Case("empty Tuple", Tuple(), "Tuple { }"),
                 Case(
+                    "Tuple with a name that isn't a simple identifier",
+                    Tuple(linkedMapOf("Date of Birth" to Date(2024, 1, 15), "id" to null)),
+                    "Tuple { \"Date of Birth\" System.Date, id System.Any }",
+                ),
+                Case(
                     "Tuple with an empty Tuple",
                     Tuple(linkedMapOf("empty" to Tuple())),
                     "Tuple { empty Tuple { } }",

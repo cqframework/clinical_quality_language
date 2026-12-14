@@ -16,7 +16,8 @@ import org.opencds.cqf.cql.engine.runtime.timeTypeName
 
 /**
  * CQL type specifiers, such as `System.Integer`, `Interval<System.Date>`, `List<FHIR.Encounter>` or
- * `Tuple { id System.String, value System.Decimal }`, as the cqf-cqlType extension gives them.
+ * `Tuple { id System.String, value System.Decimal }`, as the cqf-cqlType extension gives them, with
+ * names that aren't simple identifiers quoted, such as `Tuple { "Date of Birth" System.Date }`.
  *
  * cqf-cqlType says what CQL type the value of a `Parameters.parameter`, `Parameters.parameter.part`
  * or `ParameterDefinition` is. It may only appear on those elements (or on an extension), not on
@@ -28,6 +29,7 @@ internal object CqlTypeSpecifiers {
     private const val LIST_PREFIX = "List<"
     private const val INTERVAL_PREFIX = "Interval<"
     private const val TUPLE_PREFIX = "Tuple"
+    private val simpleIdentifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
     private const val EMPTY_TUPLE = "Tuple { }"
 
     /**
@@ -49,17 +51,30 @@ internal object CqlTypeSpecifiers {
                 if (value.elements.isEmpty()) EMPTY_TUPLE
                 else
                     value.elements.entries.joinToString(", ", "$TUPLE_PREFIX { ", " }") {
-                        "${it.key} ${of(it.value) ?: ANY}"
+                        "${identifier(it.key)} ${of(it.value) ?: ANY}"
                     }
             is NamedTypeValue -> of(value.type)
             else -> ANY
         }
     }
 
-    /** The type specifier of a named type, qualified by its model, such as `System.Integer`. */
+    /**
+     * The type specifier of a named type, qualified by its model, such as `System.Integer`, with
+     * its name quoted when it isn't a simple identifier, such as `QICore."observation-bmi"`.
+     */
     fun of(type: QName): String {
         val model = type.getPrefix()
-        return if (model.isEmpty()) type.getLocalPart() else "$model.${type.getLocalPart()}"
+        val name = identifier(type.getLocalPart())
+        return if (model.isEmpty()) name else "$model.$name"
+    }
+
+    /**
+     * A name as a CQL identifier: as it is when it is a simple identifier, and otherwise quoted,
+     * such as `"Date of Birth"`, so the type specifier stays valid CQL.
+     */
+    private fun identifier(name: String): String {
+        return if (simpleIdentifier.matches(name)) name
+        else "\"" + name.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     }
 
     private fun elementType(value: List): String {
