@@ -274,19 +274,26 @@ interface FhirTypeConverter {
     /**
      * Adds a named CQL value to a FHIR Parameters resource.
      *
-     * The value is a parameter with the given name, or one for each element of a non-empty List,
-     * and the cqf-cqlType extension on each parameter gives the value's CQL type. cqf-cqlType may
-     * only appear on a parameter, a part or a ParameterDefinition, not on the FHIR value itself. A
-     * Tuple is a parameter whose parts are its elements, each with its own cqf-cqlType. A null is a
-     * boolean with no value and a data-absent-reason, and an empty List or Tuple is a boolean with
-     * no value and cqf-isEmptyList or cqf-isEmptyTuple. Other values are the FHIR values
-     * [toFhirType] gives.
+     * This follows Using CQL with FHIR (Conformance Requirements 4.3 and 4.4). The value is a
+     * parameter with the given name, or one for each element of a non-empty List, and the
+     * cqf-cqlType extension on each parameter gives the value's CQL type, as a CQL type specifier.
+     * cqf-cqlType may only appear on a parameter, a part or a ParameterDefinition, not on the FHIR
+     * value itself.
+     * - A Tuple is a parameter whose parts are its elements, each with its own cqf-cqlType.
+     * - A List within a List is a parameter whose parts, named `element`, are its elements.
+     * - A null is a boolean with no value and a data-absent-reason.
+     * - An empty List is a single entry where its elements would be, a boolean with no value and
+     *   cqf-isEmptyList: `{ }` is one parameter with it, and `{ { } }` one parameter with one
+     *   `element` part with it.
+     * - An empty Tuple is a boolean with no value and cqf-isEmptyTuple, of type `Tuple { }`.
+     * - Other values are the FHIR values [toFhirType] gives, without its deprecated cqf-cqlType.
      *
      * @param parameters the Parameters resource to add to
      * @param name the name of the parameter
      * @param value the value
      * @param cqlType the CQL type specifier of the value, such as the declared type of the
-     *   expression that gave it, or null to use the type of the value (see [toCqlTypeSpecifier])
+     *   expression that gave it, or null to use the type of the value (see [toCqlTypeSpecifier]),
+     *   or `System.Any` for a null
      */
     fun addFhirParameter(
         parameters: IBaseParameters,
@@ -298,7 +305,8 @@ interface FhirTypeConverter {
     /**
      * Converts the parameters of a FHIR Parameters resource to CQL values, by name, reading each
      * value as the CQL type its parameter's cqf-cqlType gives. Parameters that share a name, or
-     * have a List type, are a List. This reads what [toFhirParameters] writes.
+     * have a List type, are a List, and the `element` parts of a parameter whose type is a List of
+     * Lists are an inner List. This reads what [toFhirParameters] writes.
      *
      * @param parameters the Parameters resource
      * @return the values, by name, in the order of the parameters
@@ -307,10 +315,12 @@ interface FhirTypeConverter {
 
     /**
      * The CQL type specifier of a value, as cqf-cqlType gives it, such as `System.Integer`,
-     * `Interval<System.Date>` or `List<System.String>`, as far as the runtime value tells it.
+     * `Interval<System.Date>`, `List<System.String>` or `Tuple { id System.String, value
+     * System.Decimal }`, as far as the runtime value tells it. A Tuple type specifier has no
+     * colons.
      *
      * @param value the value
-     * @return the type specifier, or null for a null or an empty Tuple
+     * @return the type specifier, or null for a null
      */
     fun toCqlTypeSpecifier(value: Value?): kotlin.String?
 

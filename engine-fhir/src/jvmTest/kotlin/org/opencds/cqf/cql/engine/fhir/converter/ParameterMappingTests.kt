@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
-import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TEXT_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TYPE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.DATA_ABSENT_REASON_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMPTY_LIST_EXT_URL
@@ -160,9 +159,24 @@ internal class ParameterMappingTests {
                 { "name": "tuple", ${cqlType("Tuple { id System.String, values List<System.Decimal>, missing System.Any }")}, "part": [
                     { "name": "id", ${cqlType("System.String")}, "valueString": "x" },
                     { "name": "values", ${cqlType("List<System.Decimal>")}, "valueDecimal": 1.5 },
-                    { "name": "missing", "_valueBoolean": { ${dataAbsentReason()} } }
+                    { "name": "missing", ${cqlType("System.Any")}, "_valueBoolean": { ${dataAbsentReason()} } }
                 ] }
             ] }"""
+        assertR4Json(parameters, expected)
+    }
+
+    private fun assertR4Json(values: Map<String, Value?>, expected: String) {
+        val converter = FhirTypeConverterFactory().create(FhirVersionEnum.R4)
+        val parameters = converter.toFhirParameters(values)
+        assertR4Json(parameters, expected)
+        Assertions.assertEquals(values, converter.toCqlParameters(parameters))
+        Assertions.assertEquals(
+            values,
+            converter.toCqlParameters(parsed(FhirVersionEnum.R4, expected)),
+        )
+    }
+
+    private fun assertR4Json(parameters: IBaseParameters, expected: String) {
         val context = context(FhirVersionEnum.R4)
         Assertions.assertEquals(
             context.newJsonParser().encodeResourceToString(parsed(FhirVersionEnum.R4, expected)),
@@ -170,20 +184,80 @@ internal class ParameterMappingTests {
         )
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("versions")
-    fun aListOfListsIsCqlText(version: FhirVersionEnum) {
-        // FHIR Parameters can't hold a List within a List, so each inner List is CQL text
-        val converter = FhirTypeConverterFactory().create(version)
-        val value = listOf(listOf(1.toCqlInteger()).toCqlList()).toCqlList()
-        val parameter = parametersOf(converter.toFhirParameters(mapOf(NAME to value))).single()
-        Assertions.assertEquals("List<List<System.Integer>>", cqlTypeOf(parameter))
-        val text = valueOf(parameter) as IBaseHasExtensions
-        Assertions.assertEquals(
-            "{ 1 }",
-            (text as IPrimitiveType<*>).valueAsString.replace(Regex("\\s+"), " "),
+    @Test
+    fun nestedListsJson() {
+        // The IG's Nested Lists example: each element of the outer List is a parameter, whose
+        // parts, named element, are the elements of the inner List
+        assertR4Json(
+            linkedMapOf(
+                "CQLListListExample" to listOf(ints(1, 2, 3), ints(4, 5, 6)).toCqlList() as Value?
+            ),
+            """{ "resourceType": "Parameters", "parameter": [
+                { "name": "CQLListListExample", ${cqlType("List<List<System.Integer>>")}, "part": [
+                    { "name": "element", "valueInteger": 1 },
+                    { "name": "element", "valueInteger": 2 },
+                    { "name": "element", "valueInteger": 3 } ] },
+                { "name": "CQLListListExample", ${cqlType("List<List<System.Integer>>")}, "part": [
+                    { "name": "element", "valueInteger": 4 },
+                    { "name": "element", "valueInteger": 5 },
+                    { "name": "element", "valueInteger": 6 } ] }
+            ] }""",
         )
-        Assertions.assertTrue(text.extension.any { it.url == CQL_TEXT_EXT_URL })
+    }
+
+    @Test
+    fun nestedEmptyListsJson() {
+        // The IG's Nested Empty Lists example: an empty List is a single entry with
+        // cqf-isEmptyList, where its elements would otherwise be. So { { } } is one parameter
+        // with one element part with cqf-isEmptyList, distinct from { }, which is one parameter
+        // with cqf-isEmptyList and no parts
+        val converter = FhirTypeConverterFactory().create(FhirVersionEnum.R4)
+        val parameters = converter.toFhirParameters(emptyMap())
+        val type = "List<List<System.Integer>>"
+        converter.addFhirParameter(parameters, "CQLListEmptyListExample", list(ints()), type)
+        converter.addFhirParameter(parameters, "CQLEmptyListListExample", list(), type)
+        converter.addFhirParameter(
+            parameters,
+            "nested",
+            list(list(list())),
+            "List<List<List<System.Integer>>>",
+        )
+        converter.addFhirParameter(parameters, "some", list(ints(), ints(1)), type)
+        assertR4Json(
+            parameters,
+            """{ "resourceType": "Parameters", "parameter": [
+                { "name": "CQLListEmptyListExample", ${cqlType(type)}, "part": [
+                    { "name": "element", "_valueBoolean": { ${isEmptyList()} } } ] },
+                { "name": "CQLEmptyListListExample", ${cqlType(type)}, "_valueBoolean": { ${isEmptyList()} } },
+                { "name": "nested", ${cqlType("List<List<List<System.Integer>>>")}, "part": [
+                    { "name": "element", "part": [
+                        { "name": "element", "_valueBoolean": { ${isEmptyList()} } } ] } ] },
+                { "name": "some", ${cqlType(type)}, "part": [
+                    { "name": "element", "_valueBoolean": { ${isEmptyList()} } } ] },
+                { "name": "some", ${cqlType(type)}, "part": [
+                    { "name": "element", "valueInteger": 1 } ] }
+            ] }""",
+        )
+        Assertions.assertEquals(
+            linkedMapOf(
+                "CQLListEmptyListExample" to list(ints()),
+                "CQLEmptyListListExample" to list(),
+                "nested" to list(list(list())),
+                "some" to list(ints(), ints(1)),
+            ),
+            converter.toCqlParameters(parameters),
+        )
+    }
+
+    @Test
+    fun emptyTupleJson() {
+        // The IG's Empty Tuples example
+        assertR4Json(
+            linkedMapOf("CQLEmptyTupleExample" to Tuple() as Value?),
+            """{ "resourceType": "Parameters", "parameter": [
+                { "name": "CQLEmptyTupleExample", ${cqlType("Tuple { }")}, "_valueBoolean": { "extension": [ { "url": "$EMPTY_TUPLE_EXT_URL", "valueBoolean": true } ] } }
+            ] }""",
+        )
     }
 
     @ParameterizedTest(name = "{0}")
@@ -205,7 +279,7 @@ internal class ParameterMappingTests {
         Assertions.assertEquals(tuple, converter.toCqlTuple(parameter))
 
         val empty = converter.toFhirTuple(Tuple())!!
-        Assertions.assertNull(cqlTypeOf(empty))
+        Assertions.assertEquals("Tuple { }", cqlTypeOf(empty))
         Assertions.assertTrue(hasExtension(valueOf(empty)!!, EMPTY_TUPLE_EXT_URL))
         Assertions.assertEquals(Tuple(), converter.toCqlTuple(empty))
     }
@@ -219,7 +293,7 @@ internal class ParameterMappingTests {
                 linkedMapOf("null" to null, "empty" to emptyList<Value?>().toCqlList())
             )
         val (nullParameter, emptyParameter) = parametersOf(parameters)
-        Assertions.assertNull(cqlTypeOf(nullParameter))
+        Assertions.assertEquals("System.Any", cqlTypeOf(nullParameter))
         Assertions.assertTrue(hasExtension(valueOf(nullParameter)!!, DATA_ABSENT_REASON_EXT_URL))
         Assertions.assertEquals("List<System.Any>", cqlTypeOf(emptyParameter))
         Assertions.assertTrue(hasExtension(valueOf(emptyParameter)!!, EMPTY_LIST_EXT_URL))
@@ -333,7 +407,7 @@ internal class ParameterMappingTests {
                     Interval(null, false, null, true, dateTypeName),
                     "Interval<System.Date>",
                 ),
-                Case("null", null, null),
+                Case("null", null, "System.Any"),
                 Case(
                     "List<System.Integer>",
                     listOf(1.toCqlInteger(), 2.toCqlInteger(), 3.toCqlInteger()).toCqlList(),
@@ -393,7 +467,47 @@ internal class ParameterMappingTests {
                     ),
                     "Tuple { list List<System.Integer>, one List<System.String>, empty List<System.Any>, tuple Tuple { time System.Time } }",
                 ),
-                Case("empty Tuple", Tuple(), null),
+                Case("empty Tuple", Tuple(), "Tuple { }"),
+                Case(
+                    "Tuple with an empty Tuple",
+                    Tuple(linkedMapOf("empty" to Tuple())),
+                    "Tuple { empty Tuple { } }",
+                ),
+                Case("List of Lists", list(ints(1, 2), ints(3)), "List<List<System.Integer>>", 2),
+                Case("List of an empty List", list(list()), "List<List<System.Any>>"),
+                Case(
+                    "List of Lists, one empty",
+                    list(ints(), ints(1)),
+                    "List<List<System.Integer>>",
+                    2,
+                ),
+                Case(
+                    "List of Lists with a null",
+                    list(list(1.toCqlInteger(), null), null),
+                    "List<List<System.Integer>>",
+                    2,
+                ),
+                Case(
+                    "List of Lists of Lists",
+                    list(list(ints(1), ints()), list()),
+                    "List<List<List<System.Integer>>>",
+                    2,
+                ),
+                Case(
+                    "List of Lists of Tuples",
+                    list(list(Tuple(linkedMapOf("a" to 1.toCqlInteger())))),
+                    "List<List<Tuple { a System.Integer }>>",
+                ),
+                Case(
+                    "List of Lists of Intervals",
+                    list(list(Interval(1.toCqlInteger(), true, 5.toCqlInteger(), true))),
+                    "List<List<Interval<System.Integer>>>",
+                ),
+                Case(
+                    "Tuple with a List of Lists",
+                    Tuple(linkedMapOf("lists" to list(ints(1), ints()))),
+                    "Tuple { lists List<List<System.Integer>> }",
+                ),
                 Case(
                     "List of Tuples",
                     listOf(
@@ -414,6 +528,13 @@ internal class ParameterMappingTests {
                 cases.filter { it.inVersion(version) }.stream().map { Arguments.of(version, it) }
             }
         }
+
+        private fun ints(vararg values: Int) = values.map { it.toCqlInteger() }.toCqlList()
+
+        private fun list(vararg values: Value?) = values.toList().toCqlList()
+
+        private fun isEmptyList() =
+            """"extension": [ { "url": "$EMPTY_LIST_EXT_URL", "valueBoolean": true } ]"""
 
         private fun cqlType(type: String) =
             """"extension": [ { "url": "$CQL_TYPE_EXT_URL", "valueString": "$type" } ]"""

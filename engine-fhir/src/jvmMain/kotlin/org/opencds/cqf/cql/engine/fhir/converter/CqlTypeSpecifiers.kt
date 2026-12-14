@@ -28,14 +28,17 @@ internal object CqlTypeSpecifiers {
     private const val LIST_PREFIX = "List<"
     private const val INTERVAL_PREFIX = "Interval<"
     private const val TUPLE_PREFIX = "Tuple"
+    private const val EMPTY_TUPLE = "Tuple { }"
 
     /**
      * The CQL type specifier of a value, as far as the runtime value tells it, or null for a null
-     * value or an empty Tuple, whose types the value doesn't give.
+     * value, whose type the value doesn't give.
      *
      * The element type of a List is the type its elements share, `System.Any` when it has none but
-     * nulls, and a Choice of their types when they differ. The type of a Tuple element that is null
-     * is `System.Any`.
+     * nulls, and a Choice of their types when they differ. An empty List within a List takes the
+     * List type of the others, if any. The type of a Tuple element that is null is `System.Any`,
+     * and the type of an empty Tuple is `Tuple { }`. A Tuple type specifier has no colons: each
+     * element is its name, a space and its type.
      */
     fun of(value: Value?): String? {
         return when (value) {
@@ -43,7 +46,7 @@ internal object CqlTypeSpecifiers {
             is List -> "$LIST_PREFIX${elementType(value)}>"
             is Interval -> "$INTERVAL_PREFIX${of(value.pointType)}>"
             is Tuple ->
-                if (value.elements.isEmpty()) null
+                if (value.elements.isEmpty()) EMPTY_TUPLE
                 else
                     value.elements.entries.joinToString(", ", "$TUPLE_PREFIX { ", " }") {
                         "${it.key} ${of(it.value) ?: ANY}"
@@ -60,13 +63,16 @@ internal object CqlTypeSpecifiers {
     }
 
     private fun elementType(value: List): String {
-        val types = value.mapNotNull { of(it) }.distinct()
+        // An empty List says nothing of its element type, so it takes the type of the other Lists
+        val types = value.filterNot { isEmptyList(it) }.mapNotNull { of(it) }.distinct()
         return when (types.size) {
-            0 -> ANY
+            0 -> if (value.any { isEmptyList(it) }) "$LIST_PREFIX$ANY>" else ANY
             1 -> types.single()
             else -> types.joinToString(", ", "Choice<", ">")
         }
     }
+
+    private fun isEmptyList(value: Value?): Boolean = value is List && !value.iterator().hasNext()
 
     /** True for a List type specifier, such as `List<System.Integer>`. */
     fun isList(type: String?): Boolean = type != null && type.startsWith(LIST_PREFIX)

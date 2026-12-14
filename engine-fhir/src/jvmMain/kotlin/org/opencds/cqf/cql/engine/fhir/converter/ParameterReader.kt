@@ -17,7 +17,9 @@ import org.opencds.cqf.cql.engine.runtime.toCqlList
 /**
  * Reads CQL values from FHIR Parameters, as [ParameterWriter] writes them, for the version-specific
  * type converters. The cqf-cqlType of each parameter or part says what CQL type its value is read
- * as. Parameters or parts that share a name, or whose cqf-cqlType is a List type, are a List.
+ * as. Parameters or parts that share a name, or whose cqf-cqlType is a List type, are a List, and
+ * the `element` parts of a parameter or part whose type is a List type are the elements of a List
+ * within a List.
  */
 internal class ParameterReader(private val converter: BaseFhirTypeConverter) {
 
@@ -29,6 +31,8 @@ internal class ParameterReader(private val converter: BaseFhirTypeConverter) {
     fun read(node: IBase, cqlType: String?): Value? {
         val value = converter.valueOf(node)
         return when {
+            value == null && CqlTypeSpecifiers.isList(cqlType) ->
+                readElements(converter.partsOf(node), CqlTypeSpecifiers.elementTypeOf(cqlType))
             value == null && converter.partsOf(node).isNotEmpty() ->
                 Tuple(readNamed(converter.partsOf(node)))
             value == null && CqlTypeSpecifiers.isInterval(cqlType) -> boundlessInterval(cqlType)
@@ -51,15 +55,23 @@ internal class ParameterReader(private val converter: BaseFhirTypeConverter) {
 
     private fun readList(nodes: kotlin.collections.List<IBase>): Value? {
         val cqlType = converter.cqlTypeOf(nodes.first())
-        val first = converter.valueOf(nodes.first())
-        return when {
-            nodes.size == 1 && !CqlTypeSpecifiers.isList(cqlType) -> read(nodes.single(), cqlType)
-            nodes.size == 1 && first != null && hasExtension(first, EMPTY_LIST_EXT_URL) ->
-                emptyList<Value?>().toCqlList()
-            else -> {
-                val elementType = CqlTypeSpecifiers.elementTypeOf(cqlType)
-                nodes.map { read(it, elementType) }.toCqlList()
-            }
+        return if (nodes.size == 1 && !CqlTypeSpecifiers.isList(cqlType)) {
+            read(nodes.single(), cqlType)
+        } else {
+            readElements(nodes, CqlTypeSpecifiers.elementTypeOf(cqlType))
+        }
+    }
+
+    /**
+     * The List whose elements are [nodes], each read as [elementType], or an empty List when
+     * [nodes] is a single entry with cqf-isEmptyList.
+     */
+    private fun readElements(nodes: kotlin.collections.List<IBase>, elementType: String?): Value {
+        val first = nodes.firstOrNull()?.let { converter.valueOf(it) }
+        return if (nodes.size == 1 && first != null && hasExtension(first, EMPTY_LIST_EXT_URL)) {
+            emptyList<Value?>().toCqlList()
+        } else {
+            nodes.map { read(it, elementType) }.toCqlList()
         }
     }
 
