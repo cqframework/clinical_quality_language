@@ -10,6 +10,10 @@ import ca.uhn.fhir.parser.StrictErrorHandler
 import java.math.BigDecimal
 import java.time.ZoneOffset
 import java.util.stream.Stream
+import org.cqframework.cql.cql2elm.CqlCompiler
+import org.cqframework.cql.cql2elm.CqlCompilerException.ErrorSeverity
+import org.cqframework.cql.cql2elm.LibraryManager
+import org.cqframework.cql.cql2elm.ModelManager
 import org.hl7.fhir.instance.model.api.IBase
 import org.hl7.fhir.instance.model.api.IBaseExtension
 import org.hl7.fhir.instance.model.api.IBaseHasExtensions
@@ -314,6 +318,26 @@ internal class ParameterMappingTests {
         override fun toString() = name
     }
 
+    /**
+     * The Tuple type specifier written for an element named for each CQL keyword, and for names
+     * that need quoting for other reasons, compiles as a type specifier.
+     */
+    @Test
+    fun tupleTypeSpecifiersCompile() {
+        val converter = FhirTypeConverterFactory().create(FhirVersionEnum.R4)
+        val names = keywords + listOf("id", "value", "Date of Birth", "a\"b", "1st")
+        val failures =
+            names.mapNotNull { name ->
+                val specifier =
+                    converter.toCqlTypeSpecifier(Tuple(linkedMapOf(name to 1.toCqlInteger())))
+                val compiler = CqlCompiler(libraryManager = LibraryManager(ModelManager()))
+                compiler.run("library Specifier define X: null as $specifier")
+                if (compiler.exceptions.none { it.severity == ErrorSeverity.Error }) null
+                else specifier
+            }
+        Assertions.assertEquals(emptyList<String>(), failures)
+    }
+
     companion object {
         private const val NAME = "result"
 
@@ -473,6 +497,18 @@ internal class ParameterMappingTests {
                     Tuple(linkedMapOf("Date of Birth" to Date(2024, 1, 15), "id" to null)),
                     "Tuple { \"Date of Birth\" System.Date, id System.Any }",
                 ),
+                // A keyword CQL doesn't take as an element name is quoted, one it does isn't
+                Case(
+                    "Tuple with keywords for names",
+                    Tuple(
+                        linkedMapOf(
+                            "day" to 1.toCqlInteger(),
+                            "Code" to 2.toCqlInteger(),
+                            "code" to 3.toCqlInteger(),
+                        )
+                    ),
+                    "Tuple { \"day\" System.Integer, \"Code\" System.Integer, code System.Integer }",
+                ),
                 Case(
                     "Tuple with an empty Tuple",
                     Tuple(linkedMapOf("empty" to Tuple())),
@@ -533,6 +569,22 @@ internal class ParameterMappingTests {
                 cases.filter { it.inVersion(version) }.stream().map { Arguments.of(version, it) }
             }
         }
+
+        /** Every keyword of the CQL grammar (cql.g4 and fhirpath.g4) that could be a name. */
+        private val keywords =
+            ("Choice Code Concept Interval List Tuple after aggregate all and as asc ascending " +
+                    "before between by called case cast code codesystem codesystems collapse " +
+                    "concept contains context convert date day days default define desc " +
+                    "descending difference display distinct div duration during else end ends " +
+                    "except exists expand external false flatten fluent from function hour hours " +
+                    "if implies in include includes intersect is let library maximum meets " +
+                    "millisecond milliseconds minimum minute minutes mod month months not null " +
+                    "occurs of or overlaps parameter per point predecessor private properly " +
+                    "public return returns same second seconds singleton sort start starting " +
+                    "starts successor then time timezone timezoneoffset to true union using " +
+                    "valueset version week weeks when where width with within without xor year " +
+                    "years")
+                .split(" ")
 
         private fun ints(vararg values: Int) = values.map { it.toCqlInteger() }.toCqlList()
 

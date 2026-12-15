@@ -38,8 +38,10 @@ internal object IntervalBoundaries {
      *
      * So, from CQL to FHIR:
      * - A closed boundary with a value is that value.
-     * - An open boundary with a value is the closed boundary next to it, at the value's precision
-     *   (the successor of a low boundary, the predecessor of a high boundary).
+     * - An open boundary with a value is the closed boundary next to it, at the value's own
+     *   precision (the successor of a low boundary, the predecessor of a high boundary), even
+     *   when the other boundary is at a finer one. When that makes the boundaries cross, as for
+     *   Interval[1.5, 2), the interval is invalid, and writing it throws.
      * - A closed null boundary is the minimum (low) or maximum (high) value of the point type,
      *   except for Period.end, which is absent, since an absent end already runs to the end of time.
      * - An open null boundary is absent, except for Period.end, where absent means a closed null
@@ -185,5 +187,6 @@ internal object IntervalBoundaries {
 
 /** Why a FHIR Period can't hold [value], an empty Interval. */
 private fun emptyPeriodMessage(value: Interval) =
-    "FHIR Period can't hold the empty Interval ${value}: its open boundary is at the limit of " +
-        "the point type, so no value of the type is inside it"
+    "FHIR Period can't hold the empty Interval ${value}: an open low boundary at the maximum " +
+        "of the point type, or an open high boundary at the minimum, leaves no value of the " +
+        "type inside it"

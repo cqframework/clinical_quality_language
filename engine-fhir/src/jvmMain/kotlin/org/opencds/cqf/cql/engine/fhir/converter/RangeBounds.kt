@@ -2,6 +2,7 @@ package org.opencds.cqf.cql.engine.fhir.converter
 
 import java.math.BigDecimal
 import org.cqframework.cql.shared.QName
+import org.opencds.cqf.cql.engine.exception.InvalidInterval
 import org.opencds.cqf.cql.engine.runtime.Constants
 import org.opencds.cqf.cql.engine.runtime.Decimal
 import org.opencds.cqf.cql.engine.runtime.Integer
@@ -34,42 +35,37 @@ internal object RangeBounds {
     /**
      * Returns the closed low and high bounds of an Interval of Integer, Long, Decimal or Quantity,
      * for a FHIR Range, or null for a bound the Range leaves out (an open null boundary). A Range
-     * has no open boundaries, so an open boundary is moved in by one step at the point's precision:
-     * 1 for Integer and Long, and for Decimal and Quantity the last decimal place of the finer of
-     * the two boundaries, so Interval[1.0, 1.4) gives 1.0 to 1.3, each with a precision of 1, and
-     * Interval(1, 1.5] gives 1.1 to 1.5. A closed null boundary is the minimum or maximum value of
-     * the point type.
+     * has no open boundaries, so an open boundary is moved in by one step at the precision of its
+     * value: 1 for Integer and Long, and the value's last decimal place for Decimal and Quantity,
+     * so Interval[1.0, 1.4) gives 1.0 to 1.3, each with a precision of 1. A closed null boundary is
+     * the minimum or maximum value of the point type.
      *
-     * Throws an [IllegalArgumentException] for an interval that has no point in it at that step,
-     * such as Interval(2147483647, null] of Integer, which a Range can't hold.
+     * Throws an [InvalidInterval] when the bounds cross, as for Interval[1.5, 2), whose high
+     * boundary moves in to 1, or Interval(1.0, 1.1), which gives 1.1 to 1.0. Throws an
+     * [IllegalArgumentException] for an open low boundary at the maximum of the point type, which
+     * has no successor, or an open high boundary at the minimum, which has no predecessor, as for
+     * Interval(2147483647, null] of Integer. Such an interval is empty. An open boundary at the
+     * other limit is fine: Interval(-2147483648, 2147483647) gives -2147483647 to 2147483646.
      */
     fun toRangeBounds(value: Interval): Pair<RangeBound?, RangeBound?> {
-        // Each open boundary moves in at the finer of the two boundaries' decimal places, so
-        // Interval(1, 1.5] gives 1.1 to 1.5 rather than 2 to 1.5. Moving in at that place can
-        // still cross them, e.g. Interval(1.0, 1.1) would give 1.1 to 1.0. Move in at the next
-        // decimal place instead, down to CQL's Decimal step, so Interval(1.0, 1.1) gives 1.01
-        // to 1.09.
-        var places = maxOf(scaleOf(value.low) ?: 0, scaleOf(value.high) ?: 0)
-        var bounds = toRangeBounds(value, places)
-        while (isCrossed(bounds) && places < Constants.MAX_DECIMAL.scale()) {
-            places++
-            bounds = toRangeBounds(value, places)
-        }
-        require(!isCrossed(bounds) && bounds.toList().all { it == null || isInRange(value, it) }) {
-            "FHIR Range can't hold the empty Interval ${value}: moving its open boundaries in " +
-                "leaves no value of the point type between them"
-        }
-        return bounds
-    }
-
-    private fun toRangeBounds(value: Interval, places: Int?): Pair<RangeBound?, RangeBound?> {
         // The unit of a Quantity point, for a closed null boundary: the other boundary's, or the
         // unit 1 when neither boundary gives one, as CQL's minimum and maximum Quantity have
         val unit = (value.low as? Quantity)?.unit ?: (value.high as? Quantity)?.unit ?: "1"
-        return Pair(
-            toRangeBound(value.pointType, value.low, value.lowClosed, true, places, unit),
-            toRangeBound(value.pointType, value.high, value.highClosed, false, places, unit),
-        )
+        val low = toRangeBound(value.pointType, value.low, value.lowClosed, true, unit)
+        val high = toRangeBound(value.pointType, value.high, value.highClosed, false, unit)
+        require(listOfNotNull(low, high).all { isInRange(value, it) }) {
+            "FHIR Range can't hold the empty Interval ${value}: an open low boundary at the " +
+                "maximum of the point type, or an open high boundary at the minimum, leaves no " +
+                "value of the type inside it"
+        }
+        if (low != null && high != null && low.value > high.value) {
+            throw InvalidInterval(
+                "FHIR Range can't hold Interval ${value}: moving its open boundaries in at the " +
+                    "precision of their values gives a low bound of ${low.value}, above the " +
+                    "high bound of ${high.value}"
+            )
+        }
+        return Pair(low, high)
     }
 
     /** Decimal places of a Decimal or Quantity point, or null for any other point. */
@@ -81,11 +77,6 @@ internal object RangeBounds {
         }
     }
 
-    private fun isCrossed(bounds: Pair<RangeBound?, RangeBound?>): Boolean {
-        val (low, high) = bounds
-        return low != null && high != null && low.value > high.value
-    }
-
     /** True when [bound] is within the minimum and maximum values of the point type. */
     private fun isInRange(value: Interval, bound: RangeBound): Boolean {
         val min = toLimitRangeBound(value.pointType, true, null).value
@@ -95,16 +86,13 @@ internal object RangeBounds {
 
     /**
      * The closed bound for an Interval boundary, or null when the Range leaves it out. An open
-     * Decimal or Quantity boundary moves in at its last decimal place, or at [places] decimal
-     * places when given.
+     * Decimal or Quantity boundary moves in at its last decimal place.
      */
-    @Suppress("LongParameterList")
     private fun toRangeBound(
         pointType: QName,
         point: Value?,
         closed: Boolean,
         isLow: Boolean,
-        places: Int?,
         unit: String?,
     ): RangeBound? {
         if (point == null) {
@@ -117,7 +105,7 @@ internal object RangeBounds {
             when {
                 closed -> BigDecimal.ZERO
                 scale == null -> BigDecimal.ONE
-                else -> BigDecimal.ONE.movePointLeft(maxOf(scale, places ?: scale))
+                else -> BigDecimal.ONE.movePointLeft(scale)
             }
         val bound = if (isLow) number.add(step) else number.subtract(step)
         return when (point) {

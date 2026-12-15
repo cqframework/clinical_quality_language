@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import org.opencds.cqf.cql.engine.elm.executing.EqualEvaluator.equal
+import org.opencds.cqf.cql.engine.exception.InvalidInterval
 import org.opencds.cqf.cql.engine.fhir.converter.ConverterTestUtils.YYYY_MM_DD
 import org.opencds.cqf.cql.engine.runtime.Code
 import org.opencds.cqf.cql.engine.runtime.Concept
@@ -894,9 +895,9 @@ internal class Dstu3TypeConverterTests {
 
     @Test
     fun decimalIntervalWithCloseOpenBoundariesToFhirRange() {
-        // Moving both boundaries in at the last decimal place would give 1.1 to 1.0, so they
-        // move in at the next decimal place
-        val actual =
+        // Moving both boundaries in at the precision of their values gives 1.1 to 1.0, so the
+        // interval is invalid
+        Assertions.assertThrows(InvalidInterval::class.java) {
             typeConverter.toFhirRange(
                 Interval(
                     BigDecimal("1.0").toCqlDecimal(),
@@ -904,15 +905,8 @@ internal class Dstu3TypeConverterTests {
                     BigDecimal("1.1").toCqlDecimal(),
                     false,
                 )
-            ) as Range?
-        Assertions.assertTrue(
-            numericRange(
-                    "Interval<System.Decimal>",
-                    rangeQuantity("1.01", 2),
-                    rangeQuantity("1.09", 2),
-                )
-                .equalsDeep(actual)
-        )
+            )
+        }
     }
 
     @Test
