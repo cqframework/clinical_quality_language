@@ -6,13 +6,15 @@ import org.hl7.cql.model.IntervalType
 import org.hl7.cql.model.ListType
 import org.hl7.cql.model.NamedType
 import org.hl7.cql.model.TupleType
+import org.opencds.cqf.cql.engine.fhir.converter.CqlIdentifiers
 
 /**
  * CQL type specifiers for the cqf-cqlType extension, which Using CQL with FHIR requires to be valid
  * CQL type specifier syntax: `System.Integer`, `FHIR.Encounter`, `List<FHIR.Encounter>`,
  * `Interval<System.DateTime>`, `Tuple { id System.String, value System.Decimal }`, `Tuple { }` or
- * `Choice<FHIR.Observation, FHIR.Condition>`, with names that aren't simple identifiers quoted, as
- * in `List<QICore."observation-bmi">`. These are the type specifiers the engine's FHIR type
+ * `Choice<FHIR.Observation, FHIR.Condition>`, with names quoted where CQL requires it, as in
+ * `List<QICore."observation-bmi">` or `Tuple { "day" System.Integer }`, by the same rules
+ * ([CqlIdentifiers]) as the engine uses. These are the type specifiers the engine's FHIR type
  * converters write on Parameters, so a ParameterDefinition and the parameter that carries its value
  * agree.
  *
@@ -20,8 +22,6 @@ import org.hl7.cql.model.TupleType
  * `tuple{id:System.String}`, with colons that a type specifier doesn't have.
  */
 internal object CqlTypeSpecifiers {
-
-    private val simpleIdentifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
     /**
      * The type specifier of [type], or null for a type that has none, such as an unresolved generic
@@ -41,29 +41,23 @@ internal object CqlTypeSpecifiers {
 
     /**
      * A named type, qualified by its model, with its name quoted when it isn't a simple identifier,
-     * such as `QICore."observation-bmi"`.
+     * such as `QICore."observation-bmi"`, or `FHIR."Patient.Contact"` for a type whose name has a
+     * dot in it.
      */
     private fun ofNamed(type: NamedType): String {
-        val namespace = type.namespace
-        return if (namespace.isNotEmpty() && type.name == "$namespace.${type.simpleName}") {
-            "$namespace.${identifier(type.simpleName)}"
-        } else {
-            type.name
-        }
+        val name = CqlIdentifiers.identifier(type.simpleName)
+        return if (type.namespace.isEmpty()) name else "${type.namespace}.$name"
     }
 
     private fun ofTuple(type: TupleType): String? {
-        val elements = type.elements.map { of(it.type)?.let { t -> "${identifier(it.name)} $t" } }
+        val elements =
+            type.elements.map {
+                of(it.type)?.let { t -> "${CqlIdentifiers.tupleElementName(it.name)} $t" }
+            }
         return when {
             elements.isEmpty() -> "Tuple { }"
             elements.any { it == null } -> null
             else -> elements.joinToString(", ", "Tuple { ", " }")
         }
-    }
-
-    /** A name, quoted when it isn't a simple identifier, such as `"Date of Birth"`. */
-    private fun identifier(name: String): String {
-        return if (simpleIdentifier.matches(name)) name
-        else "\"" + name.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     }
 }

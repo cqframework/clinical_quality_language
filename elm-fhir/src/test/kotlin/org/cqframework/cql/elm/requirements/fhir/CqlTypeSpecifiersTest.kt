@@ -1,5 +1,9 @@
 package org.cqframework.cql.elm.requirements.fhir
 
+import org.cqframework.cql.cql2elm.CqlCompiler
+import org.cqframework.cql.cql2elm.CqlCompilerException.ErrorSeverity
+import org.cqframework.cql.cql2elm.LibraryManager
+import org.cqframework.cql.cql2elm.ModelManager
 import org.hl7.cql.model.ChoiceType
 import org.hl7.cql.model.ClassType
 import org.hl7.cql.model.IntervalType
@@ -80,6 +84,80 @@ internal class CqlTypeSpecifiersTest {
             "Tuple { \"Date of Birth\" System.DateTime }",
             CqlTypeSpecifiers.of(TupleType(listOf(TupleTypeElement("Date of Birth", dateTime)))),
         )
+    }
+
+    @Test
+    fun anUnqualifiedNameIsQuotedToo() {
+        assertEquals("Widget", CqlTypeSpecifiers.of(ClassType("Widget", null)))
+        assertEquals("\"my-widget\"", CqlTypeSpecifiers.of(ClassType("my-widget", null)))
+    }
+
+    @Test
+    fun tupleElementNamesThatAreKeywordsAreQuoted() {
+        // Keywords that the grammar doesn't take as an element name are quoted; ones it takes,
+        // such as code, aren't. A model type name, such as System.Code, isn't an element name
+        assertEquals(
+            "Tuple { \"day\" System.Integer, \"Code\" System.Code, code System.Code }",
+            CqlTypeSpecifiers.of(
+                TupleType(
+                    listOf(
+                        TupleTypeElement("day", integer),
+                        TupleTypeElement("Code", SimpleType("System.Code")),
+                        TupleTypeElement("code", SimpleType("System.Code")),
+                    )
+                )
+            ),
+        )
+    }
+
+    /**
+     * The type specifier written for a Tuple whose element has each of these names compiles, for
+     * the keywords that do and don't need quoting and for names that need it for other reasons.
+     */
+    @Test
+    fun tupleTypeSpecifiersCompile() {
+        val names =
+            listOf(
+                "where",
+                "start",
+                "value",
+                "code",
+                "date",
+                "such",
+                "define",
+                "context",
+                "display",
+                "day",
+                "Code",
+                "List",
+                "Tuple",
+                "Interval",
+                "Choice",
+                "null",
+                "true",
+                "and",
+                "from",
+                "return",
+                "with",
+                "let",
+                "sort",
+                "all",
+                "distinct",
+                "exists",
+                "Date of Birth",
+                "Größe",
+                "a\"b",
+            )
+        val failures =
+            names.mapNotNull { name ->
+                val specifier =
+                    CqlTypeSpecifiers.of(TupleType(listOf(TupleTypeElement(name, integer))))
+                val compiler = CqlCompiler(libraryManager = LibraryManager(ModelManager()))
+                compiler.run("library Specifier define X: null as $specifier")
+                if (compiler.exceptions.none { it.severity == ErrorSeverity.Error }) null
+                else specifier
+            }
+        assertEquals(emptyList<String>(), failures)
     }
 
     @Test

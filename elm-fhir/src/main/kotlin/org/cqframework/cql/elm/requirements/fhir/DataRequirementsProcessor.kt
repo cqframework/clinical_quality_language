@@ -1033,7 +1033,7 @@ class DataRequirementsProcessor {
             }
 
             if ("FHIR" == (dataType as NamedType).namespace) {
-                return (dataType as NamedType).simpleName
+                return toFHIRModelTypeCode(dataType)
             }
         }
 
@@ -1049,6 +1049,23 @@ class DataRequirementsProcessor {
 
         isValid.set(false)
         return "Resource"
+    }
+
+    /**
+     * The FHIR type code of a type in the FHIR model: its own name when that is a FHIR type, and
+     * otherwise that of the nearest base type that is one. A backbone element type, such as
+     * FHIR.Patient.Contact (the type of Patient.contact), has no type code of its own, so it gives
+     * BackboneElement, its base type.
+     */
+    private fun toFHIRModelTypeCode(dataType: NamedType): String {
+        var type: DataType? = dataType as DataType
+        while (type is NamedType) {
+            if ("FHIR" == type.namespace && FHIRTypes.isValidCode(type.simpleName)) {
+                return type.simpleName
+            }
+            type = type.baseType
+        }
+        return dataType.simpleName
     }
 
     /**

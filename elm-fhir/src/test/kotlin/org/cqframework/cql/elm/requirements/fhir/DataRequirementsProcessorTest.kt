@@ -48,6 +48,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TYPE_EXT_URL
 import org.opencds.cqf.cql.engine.runtime.Value
 import org.opencds.cqf.cql.engine.runtime.toCqlString
 import org.slf4j.Logger
@@ -2106,6 +2107,38 @@ class DataRequirementsProcessorTest {
         assertTrue(conditionDataRequirements.iterator().hasNext())
 
         // outputModuleDefinitionLibrary(moduleDefinitionLibrary);
+    }
+
+    /**
+     * A backbone element type, such as FHIR.Patient.Contact, has no FHIR type code of its own, so a
+     * ParameterDefinition of one has the type of its base, BackboneElement, and its full type in
+     * cqf-cqlType.
+     */
+    @Test
+    @Throws(IOException::class)
+    fun parameterOfABackboneElementTypeIsABackboneElement() {
+        val compilerOptions = this.compilerOptions
+        val manager =
+            setupDataRequirementsAnalysis("TestCases/TestElementTypes.cql", compilerOptions)
+        val moduleDefinitionLibrary = getModuleDefinitionLibrary(manager, compilerOptions)
+
+        val expected =
+            listOf(
+                Triple("Contact", "1", "FHIR.\"Patient.Contact\""),
+                Triple("Contacts", "*", "List<FHIR.\"Patient.Contact\">"),
+                Triple("First Contact", "1", "FHIR.\"Patient.Contact\""),
+            )
+        for ((name, max, cqlType) in expected) {
+            val pd = getParameter(moduleDefinitionLibrary, name)
+            Assertions.assertNotNull(pd, "Expected parameter $name")
+            assertEquals(FHIRTypes.BACKBONEELEMENT, pd!!.getType(), name)
+            assertEquals(max, pd.getMax(), name)
+            assertEquals(
+                cqlType,
+                (pd.getExtensionByUrl(CQL_TYPE_EXT_URL).value as StringType).value,
+                name,
+            )
+        }
     }
 
     @Test
