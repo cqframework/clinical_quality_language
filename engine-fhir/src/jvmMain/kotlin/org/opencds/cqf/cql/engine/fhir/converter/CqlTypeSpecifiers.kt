@@ -30,88 +30,7 @@ internal object CqlTypeSpecifiers {
     private const val LIST_PREFIX = "List<"
     private const val INTERVAL_PREFIX = "Interval<"
     private const val TUPLE_PREFIX = "Tuple"
-    private val simpleIdentifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
     private const val EMPTY_TUPLE = "Tuple { }"
-
-    /**
-     * The keywords of the CQL grammar (cql.g4 and fhirpath.g4) that its `referentialIdentifier`
-     * doesn't take, so a Tuple element with one of these names must be quoted. The others, listed
-     * under `keywordIdentifier`, such as `code`, `date` and `where`, can be element names as they
-     * are.
-     */
-    private val reservedWords =
-        setOf(
-            "Choice",
-            "Code",
-            "Concept",
-            "Interval",
-            "List",
-            "Tuple",
-            "after",
-            "aggregate",
-            "all",
-            "and",
-            "as",
-            "before",
-            "between",
-            "case",
-            "cast",
-            "collapse",
-            "convert",
-            "day",
-            "days",
-            "difference",
-            "distinct",
-            "duration",
-            "during",
-            "else",
-            "exists",
-            "expand",
-            "external",
-            "false",
-            "flatten",
-            "from",
-            "hour",
-            "hours",
-            "if",
-            "in",
-            "is",
-            "let",
-            "maximum",
-            "millisecond",
-            "milliseconds",
-            "minimum",
-            "minute",
-            "minutes",
-            "month",
-            "months",
-            "not",
-            "null",
-            "occurs",
-            "of",
-            "or",
-            "per",
-            "point",
-            "properly",
-            "return",
-            "returns",
-            "same",
-            "second",
-            "seconds",
-            "singleton",
-            "sort",
-            "then",
-            "to",
-            "true",
-            "week",
-            "weeks",
-            "when",
-            "with",
-            "within",
-            "without",
-            "year",
-            "years",
-        )
 
     /**
      * The CQL type specifier of a value, as far as the runtime value tells it, or null for a null
@@ -132,7 +51,7 @@ internal object CqlTypeSpecifiers {
                 if (value.elements.isEmpty()) EMPTY_TUPLE
                 else
                     value.elements.entries.joinToString(", ", "$TUPLE_PREFIX { ", " }") {
-                        "${identifier(it.key, true)} ${of(it.value) ?: ANY}"
+                        "${CqlIdentifiers.tupleElementName(it.key)} ${of(it.value) ?: ANY}"
                     }
             is NamedTypeValue -> of(value.type)
             else -> ANY
@@ -145,20 +64,8 @@ internal object CqlTypeSpecifiers {
      */
     fun of(type: QName): String {
         val model = type.getPrefix()
-        val name = identifier(type.getLocalPart())
+        val name = CqlIdentifiers.identifier(type.getLocalPart())
         return if (model.isEmpty()) name else "$model.$name"
-    }
-
-    /**
-     * A name as a CQL identifier: as it is when it is a simple identifier, and otherwise quoted,
-     * such as `"Date of Birth"`, so the type specifier stays valid CQL. A Tuple element name
-     * ([isElement]) is also quoted when it is a keyword that CQL doesn't take as an element name,
-     * such as `day`, `Code` or `return`; keywords that CQL does take, such as `code`, `date` or
-     * `where`, aren't.
-     */
-    private fun identifier(name: String, isElement: Boolean = false): String {
-        return if (simpleIdentifier.matches(name) && !(isElement && name in reservedWords)) name
-        else "\"" + name.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     }
 
     private fun elementType(value: List): String {
