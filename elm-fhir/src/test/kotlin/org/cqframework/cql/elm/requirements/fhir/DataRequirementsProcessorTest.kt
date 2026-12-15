@@ -2731,7 +2731,9 @@ class DataRequirementsProcessorTest {
                     and C.onset as dateTime <= @2022-12-31T
         */
         val evaluationDateTime = ZonedDateTime.of(2022, 12, 31, 0, 0, 0, 0, ZoneId.systemDefault())
-        // Each comparison is a Period open at one end: a missing boundary is a missing element
+        // Each comparison is a Period unbounded at one end. A closed null end is absent, since an
+        // absent end runs to the end of time, and a closed null start is the minimum DateTime,
+        // since an absent start is unknown.
         val expectedPeriodStart1 = evaluationDateTime.toOffsetDateTime().minusDays(90)
         val expectedPeriodEnd2 = evaluationDateTime.toOffsetDateTime()
         val ed = manager.library.resolveExpressionRef("Date Filter Expression")
@@ -2768,15 +2770,13 @@ class DataRequirementsProcessorTest {
                                         DateTimeFormatter.ISO_LOCAL_DATE
                                     ) // "2022-12-31"
                                 if (
-                                    period.hasStart() &&
-                                        period.startElement.asStringValue() ==
-                                            expectedPeriodStart1String &&
-                                        !period.hasEnd()
+                                    period.startElement.asStringValue() ==
+                                        expectedPeriodStart1String && !period.hasEndElement()
                                 ) {
                                     hasFilter1 = true
                                 } else if (
-                                    !period.hasStart() &&
-                                        period.hasEnd() &&
+                                    period.startElement.asStringValue() ==
+                                        "0001-01-01T00:00:00.000Z" &&
                                         period.endElement.asStringValue() ==
                                             expectedPeriodEnd2String
                                 ) {
