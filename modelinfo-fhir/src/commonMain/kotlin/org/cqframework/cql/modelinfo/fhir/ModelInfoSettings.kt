@@ -33,6 +33,12 @@ data class ModelInfoSettings(
      * every element of the resource is restated.
      */
     val emitChangedOnly: Boolean = false,
+    /**
+     * When true, elements carry their documentation, bindings and invariants, and classes for
+     * resources carry their searches. Their context relationships are built either way, as the
+     * published models without metadata have them.
+     */
+    val includeMetadata: Boolean = false,
     val profiles: Map<String, ProfileSettings> = emptyMap(),
 ) {
     companion object {
@@ -72,6 +78,7 @@ data class ModelInfoSettings(
                 patientClassName = value("patientClassName")?.asString(),
                 patientBirthDatePropertyName = value("patientBirthDatePropertyName")?.asString(),
                 emitChangedOnly = value("emitChangedOnly")?.asBoolean() ?: false,
+                includeMetadata = value("includeMetadata")?.asBoolean() ?: false,
                 profiles = profiles,
             )
         }

@@ -275,6 +275,87 @@ internal class StructureDefinitionModelInfoProviderPackageTests {
     }
 
     @Test
+    @Suppress("LongMethod")
+    fun anIgsOwnResourceGetsTheIgsSearches() {
+        val widget =
+            packageFolder(
+                "example.fhir.widget",
+                "1.0.0",
+                files =
+                    mapOf(
+                        "ImplementationGuide-example.fhir.widget.json" to
+                            """
+                            {
+                              "resourceType": "ImplementationGuide",
+                              "id": "example.fhir.widget",
+                              "url": "http://example.org/fhir/example.fhir.widget/ImplementationGuide/example.fhir.widget",
+                              "name": "Widgets",
+                              "status": "draft",
+                              "packageId": "example.fhir.widget",
+                              "fhirVersion": ["4.0.1"]
+                            }
+                            """
+                                .trimIndent(),
+                        "StructureDefinition-Widget.json" to
+                            """
+                            {
+                              "resourceType": "StructureDefinition",
+                              "id": "Widget",
+                              "url": "http://example.org/fhir/example.fhir.widget/StructureDefinition/Widget",
+                              "name": "Widget",
+                              "status": "draft",
+                              "kind": "resource",
+                              "abstract": false,
+                              "type": "Widget",
+                              "baseDefinition": "http://hl7.org/fhir/StructureDefinition/DomainResource",
+                              "derivation": "specialization",
+                              "snapshot": {
+                                "element": [
+                                  { "id": "Widget", "path": "Widget", "min": 0, "max": "*",
+                                    "base": { "path": "Widget", "min": 0, "max": "*" } },
+                                  { "id": "Widget.status", "path": "Widget.status", "min": 0, "max": "1",
+                                    "base": { "path": "Widget.status", "min": 0, "max": "1" },
+                                    "type": [ { "code": "string" } ] }
+                                ]
+                              }
+                            }
+                            """
+                                .trimIndent(),
+                        "SearchParameter-widget-status.json" to
+                            """
+                            {
+                              "resourceType": "SearchParameter",
+                              "id": "widget-status",
+                              "url": "http://example.org/fhir/example.fhir.widget/SearchParameter/widget-status",
+                              "name": "status",
+                              "status": "draft",
+                              "code": "status",
+                              "base": ["Widget"],
+                              "type": "string",
+                              "expression": "Widget.status"
+                            }
+                            """
+                                .trimIndent(),
+                    ),
+            )
+        val provider =
+            StructureDefinitionModelInfoProvider(
+                listOf(core, widget),
+                { fhirModel },
+                listOf(
+                    ModelInfoSettings(
+                        modelNamespace = "example.fhir.widget",
+                        includeMetadata = true,
+                    )
+                ),
+            )
+        val model = provider.modelForPackage("example.fhir.widget")!!
+        val widgetClass =
+            model.typeInfo.filterIsInstance<ClassInfo>().single { it.name == "Widget" }
+        assertEquals(listOf("status status"), widgetClass.search.map { "${it.name} ${it.path}" })
+    }
+
+    @Test
     fun buildsOneModelAtATimeAcrossThreads() {
         val provider =
             StructureDefinitionModelInfoProvider(listOf(core, fixture(DIFFERENTIAL)), { fhirModel })

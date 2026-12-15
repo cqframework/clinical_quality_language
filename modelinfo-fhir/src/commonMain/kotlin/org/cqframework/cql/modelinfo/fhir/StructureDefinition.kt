@@ -32,9 +32,17 @@ class StructureDefinition(
     val elements: List<ElementDefinition>,
     /** For an extension definition, where the extension may be used. */
     val contexts: List<ExtensionContext> = emptyList(),
+    val id: String? = null,
 ) {
     val isExtension: Boolean
         get() = type == "Extension" && derivation == "constraint"
+
+    /**
+     * True if this defines a type (a resource, data type or primitive) rather than constraining
+     * one. `Element` and `Resource`, which derive from nothing, have no derivation.
+     */
+    val isSpecialization: Boolean
+        get() = derivation != "constraint"
 
     override fun toString(): String = url
 
@@ -70,6 +78,7 @@ class StructureDefinition(
                         val expression = obj.string("expression") ?: return@mapNotNull null
                         ExtensionContext(type, expression)
                     },
+                id = json.string("id"),
             )
         }
     }
@@ -92,6 +101,11 @@ class ElementDefinition(
     /** `fixedUri` or `patternUri`, as an extension's `url` element carries it. */
     val fixedUri: String? = null,
     val isModifier: Boolean = false,
+    val binding: ElementBinding? = null,
+    val short: String? = null,
+    val definition: String? = null,
+    val comment: String? = null,
+    val constraints: List<ElementConstraint> = emptyList(),
 ) {
     /** True for a slice, or for any element inside a slice. */
     val isInSlice: Boolean
@@ -115,6 +129,14 @@ class ElementDefinition(
                 baseMax = base?.string("max"),
                 fixedUri = json.string("fixedUri") ?: json.string("patternUri"),
                 isModifier = json.boolean("isModifier") ?: false,
+                binding = json["binding"]?.jsonObject?.let { ElementBinding.fromJson(it) },
+                short = json.string("short"),
+                definition = json.string("definition"),
+                comment = json.string("comment"),
+                constraints =
+                    json.array("constraint").mapNotNull {
+                        ElementConstraint.fromJson(it.jsonObject)
+                    },
             )
         }
     }
@@ -126,16 +148,89 @@ class ElementDefinition(
  */
 data class ExtensionContext(val type: String, val expression: String)
 
+/** An `ElementDefinition.binding`. */
+class ElementBinding(
+    /** `required`, `extensible`, `preferred` or `example`. */
+    val strength: String,
+    /**
+     * The `elementdefinition-bindingName` extension: the name of the value set's codes as a type.
+     */
+    val name: String?,
+    val description: String?,
+    val valueSet: String?,
+) {
+    companion object {
+        private const val BINDING_NAME =
+            "http://hl7.org/fhir/StructureDefinition/elementdefinition-bindingName"
+
+        fun fromJson(json: JsonObject): ElementBinding? {
+            val strength = json.string("strength") ?: return null
+            return ElementBinding(
+                strength = strength,
+                name =
+                    json
+                        .array("extension")
+                        .map { it.jsonObject }
+                        .firstOrNull { it.string("url") == BINDING_NAME }
+                        ?.value()
+                        ?.asString(),
+                description = json.string("description"),
+                valueSet = json.string("valueSet"),
+            )
+        }
+    }
+}
+
+/** An `ElementDefinition.constraint`: an invariant. */
+class ElementConstraint(
+    val key: String,
+    val severity: String,
+    val human: String,
+    val expression: String?,
+    /** The StructureDefinition that defines the invariant, if not the one it appears in. */
+    val source: String?,
+) {
+    companion object {
+        fun fromJson(json: JsonObject): ElementConstraint? =
+            ElementConstraint(
+                key = json.string("key") ?: return null,
+                severity = json.string("severity") ?: return null,
+                human = json.string("human") ?: return null,
+                expression = json.string("expression"),
+                source = json.string("source"),
+            )
+    }
+}
+
 /** An `ElementDefinition.type`. */
-class TypeRef(val code: String, val profiles: List<String>, val targetProfiles: List<String>) {
+class TypeRef(
+    val code: String,
+    val profiles: List<String>,
+    val targetProfiles: List<String>,
+    /**
+     * For a FHIRPath system type, such as `Resource.id`'s, the FHIR type the element has in
+     * instances: the `structuredefinition-fhir-type` extension.
+     */
+    val fhirType: String? = null,
+) {
     override fun toString(): String = code
 
     companion object {
+        private const val FHIR_TYPE =
+            "http://hl7.org/fhir/StructureDefinition/structuredefinition-fhir-type"
+
         fun fromJson(json: JsonObject): TypeRef =
             TypeRef(
                 code = json.requireString("code"),
                 profiles = json.array("profile").map { (it as JsonPrimitive).content },
                 targetProfiles = json.array("targetProfile").map { (it as JsonPrimitive).content },
+                fhirType =
+                    json
+                        .array("extension")
+                        .map { it.jsonObject }
+                        .firstOrNull { it.string("url") == FHIR_TYPE }
+                        ?.value()
+                        ?.asString(),
             )
     }
 }

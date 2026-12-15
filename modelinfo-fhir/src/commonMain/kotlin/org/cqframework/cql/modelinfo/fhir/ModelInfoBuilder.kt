@@ -20,20 +20,28 @@ data class ImplementationGuideInfo(
 )
 
 /**
- * Builds a Derived ModelInfo from an IG's StructureDefinitions, following the Using CQL with FHIR
- * IG's rules:
- * - one class per profile and complex type the IG defines (extensions get none: they are reached
- *   through the model's Common library);
- * - each class derives from the class of its `baseDefinition`, in this model or one it requires;
- * - element types stay the types of the model the IG builds on (FHIR), so FHIRHelpers conversions
- *   apply;
- * - each backbone element gets a class named for its profile and path, e.g.
+ * Builds a Derived ModelInfo from a package's StructureDefinitions, following the Using CQL with
+ * FHIR IG's rules:
+ * - one class per profile, resource and data type the package defines (extensions get none: they
+ *   are reached through the model's Common library);
+ * - each class derives from the class of its `baseDefinition`, in this model or one it requires, or
+ *   from `System.Any` if it has none (`Element` and `Resource`);
+ * - a profile restates the elements of the type it constrains, keeping the types of the model it
+ *   builds on (FHIR), so FHIRHelpers conversions apply;
+ * - a type definition (a specialization) has the elements it defines, not those it inherits. A
+ *   primitive's `value` has the CQL type of the primitive it specializes, so `positiveInt.value` is
+ *   a `System.Integer`, as `integer.value` is, and a `code` element with a required binding gets an
+ *   enum class named for the binding;
+ * - each backbone element gets a class named for its profile or type and path, e.g.
  *   `BloodPressureProfile.Component`.
+ *
+ * Given FHIR core, it builds the FHIR model: every resource and data type, FHIR's own profiles such
+ * as `vitalsigns`, the FHIRHelpers conversions, and a context for each compartment.
  *
  * Models the IG builds on are reached through [resolver]; each one that supplies a type becomes a
  * `requiredModelInfo` entry.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList")
 class ModelInfoBuilder(
     private val ig: ImplementationGuideInfo,
     structureDefinitions: List<StructureDefinition>,
@@ -45,6 +53,13 @@ class ModelInfoBuilder(
      * from.
      */
     dependencyDefinitions: List<StructureDefinition> = emptyList(),
+    /** The package's SearchParameters. With `includeMetadata`, each gives its classes a search. */
+    private val searchParameters: List<SearchParameterDefinition> = emptyList(),
+    /**
+     * The package's CompartmentDefinitions. A model that defines resources takes its contexts from
+     * them, and each resource's relationships to those contexts.
+     */
+    compartments: List<CompartmentDefinition> = emptyList(),
 ) {
     private val modelName = settings.modelName ?: ig.name
     private val model =
@@ -56,9 +71,30 @@ class ModelInfoBuilder(
 
     private val definitions = structureDefinitions.associateBy { it.url }
     private val dependencies = dependencyDefinitions.associateBy { it.url }
+    private val contextCompartments = contextCompartments(compartments)
+    /** The enum classes, in the order they were built. */
+    private val enumClasses = LinkedHashSet<String>()
+
+    /**
+     * The enum class for each binding, by the class name its binding name gives and the value set
+     * it binds: two bindings share a class only when both match.
+     */
+    private val enumClassesByBinding = HashMap<Pair<String, String?>, String>()
+
+    /** The names of the classes for the types this model defines, such as `Patient` or `string`. */
+    private val definedTypes = HashSet<String>()
     private val classes = LinkedHashMap<String, ClassInfo>()
     private val classesByUrl = HashMap<String, ClassInfo>()
     private val inProgress = HashSet<String>()
+
+    /**
+     * Classes whose elements are still to be built. A class is registered as soon as its base is
+     * known and its elements are built afterwards, in the order classes were registered (so a base
+     * class's before those of the classes derived from it): an element can then name a class whose
+     * own elements lead back to it, as `Extension.value[x]` names `string`, which is an `Element`
+     * with `extension`s.
+     */
+    private val pendingElements = ArrayDeque<() -> Unit>()
     private val requiredModels = LinkedHashMap<String, ResolvedClass>()
 
     /** Backbone classes `emitChangedOnly` dropped, with the inherited type that stands in. */
@@ -101,25 +137,103 @@ class ModelInfoBuilder(
         for (sd in definitions.values) {
             if (isIncluded(sd)) buildClass(sd)
         }
+        while (pendingElements.isNotEmpty()) pendingElements.removeFirst()()
         pruneUnchanged()
+        checkLabels()
         model.typeInfo = classes.values.sortedBy { it.name }.toMutableList()
+        // A model that maps to nothing else has no target: the translator would rewrite each
+        // `using` of it to the target, without a version. The Using CQL IG's settings give the base
+        // FHIR model its own url as its target.
         model.targetUrl =
-            settings.targetUrl ?: resolver.resolveCanonical(FHIR_RESOURCE)?.model?.url ?: FHIR_URL
+            (settings.targetUrl ?: resolver.resolveCanonical(FHIR_RESOURCE)?.model?.url ?: FHIR_URL)
+                .takeIf { it != model.url }
         model.targetQualifier = settings.targetQualifier ?: modelName.lowercase()
-        model.contextInfo = buildContexts().toMutableList()
-        model.patientClassName =
-            settings.patientClassName
-                ?: model.contextInfo.firstOrNull { it.name == PATIENT }?.contextType?.name
-        if (model.patientClassName != null) {
-            val birthDate = settings.patientBirthDatePropertyName ?: DEFAULT_BIRTH_DATE_PROPERTY
-            model.patientBirthDatePropertyName = birthDate
-            model.contextInfo.firstOrNull { it.name == PATIENT }?.birthDateElement = birthDate
-        }
+        model.conversionInfo = conversions(modelName, definedTypes, enumClasses).toMutableList()
+        buildContextParts()
         model.requiredModelInfo =
             (listOf(ModelSpecifier().withName("System").withVersion(SYSTEM_VERSION)) +
                     orderedRequiredModels())
                 .toMutableList()
         return model
+    }
+
+    /**
+     * The contexts: one per compartment when the model defines the compartments' resources, else
+     * the classes for the contexts of the models it builds on. The patient class and its birth date
+     * come from the settings, else from the Patient context; a birth date whose type is one of this
+     * model's primitives is read through its value (`birthDate.value`).
+     */
+    private fun buildContextParts() {
+        val fromCompartments = compartmentContexts(modelName, contextCompartments, definedTypes)
+        model.contextInfo = fromCompartments.ifEmpty { buildContexts() }.toMutableList()
+        model.patientClassName =
+            settings.patientClassName
+                ?: model.contextInfo.firstOrNull { it.name == PATIENT }?.contextType?.name
+        val patient = model.patientClassName?.substringAfterLast('.') ?: return
+        val birthDate = settings.patientBirthDatePropertyName ?: defaultBirthDate(patient)
+        model.patientBirthDatePropertyName = birthDate
+        model.contextInfo.firstOrNull { it.name == PATIENT }?.birthDateElement = birthDate
+    }
+
+    private fun defaultBirthDate(patientClass: String): String {
+        val type =
+            classes[patientClass]
+                ?.element
+                ?.firstOrNull { it.name == DEFAULT_BIRTH_DATE_PROPERTY }
+                ?.elementType
+        val primitive = type?.let { classes[it.removePrefix("$modelName.")] }
+        return if (primitive?.element?.any { it.name == VALUE } == true) {
+            "$DEFAULT_BIRTH_DATE_PROPERTY.$VALUE"
+        } else DEFAULT_BIRTH_DATE_PROPERTY
+    }
+
+    private fun defaultLabel(sd: StructureDefinition): String? = sd.title ?: sd.name
+
+    /**
+     * The translator resolves a type name through labels too, so a label that names another class,
+     * or that another class also has, would send a retrieve to the wrong class. The Using CQL IG's
+     * settings for FHIR 4.0.1 label CommunicationRequest `AllergyIntolerance`, for one, and five of
+     * R4's lipid profiles are all titled "Example Lipid Profile". Every label is checked, a default
+     * one too, against the names and labels of this model's other classes and of the classes of the
+     * models it requires (an IG profile titled `Patient` would make `[Patient]` ambiguous with
+     * `FHIR.Patient`). A label that clashes is reported in [warnings] and replaced with the
+     * default, if that doesn't clash, else with the class's name.
+     */
+    private fun checkLabels() {
+        val ownNames =
+            classes.values
+                .flatMap { c -> listOfNotNull(c.name, c.label).distinct().map { it to c } }
+                .groupBy({ it.first }, { it.second })
+        val requiredNames =
+            requiredModels.values
+                .map { it.model }
+                .distinctBy { it.name }
+                .flatMap { model ->
+                    model.typeInfo.filterIsInstance<ClassInfo>().flatMap { c ->
+                        listOfNotNull(c.name, c.label).distinct().map {
+                            it to "${model.name}.${c.name}"
+                        }
+                    }
+                }
+                .toMap()
+        // A label that is the class's own name is left to the name: another class that takes
+        // it as its label is the one that clashes
+        fun clash(classInfo: ClassInfo, label: String): String? =
+            if (label == classInfo.name) null
+            else
+                ownNames[label]?.firstOrNull { it !== classInfo }?.let { "$modelName.${it.name}" }
+                    ?: requiredNames[label]
+        for ((sdUrl, classInfo) in classesByUrl) {
+            val label = classInfo.label
+            val clashes = label?.let { clash(classInfo, it) } ?: continue
+            val default = defaultLabel(definitions.getValue(sdUrl))
+            val replacement =
+                default?.takeIf { it != label && clash(classInfo, it) == null } ?: classInfo.name
+            warnings +=
+                "Ignored label '$label' for $sdUrl: $clashes has that name or label; using " +
+                    "'$replacement'"
+            classInfo.label = replacement
+        }
     }
 
     /**
@@ -146,21 +260,56 @@ class ModelInfoBuilder(
         val explicit =
             profileSettings(sd)?.isIncluded ?: sd.modelInfoExtensions["isIncluded"]?.asBoolean()
         if (explicit == false) return false
-        return when {
-            sd.kind == "logical" -> false
-            sd.isExtension -> false
-            sd.derivation == "constraint" -> true
-            sd.kind == "complex-type" -> true
-            else -> false
-        }
+        return sd.kind != "logical" && !sd.isExtension
     }
 
-    /** The class's name: the StructureDefinition's name, without the model-name prefix. */
-    private fun className(sd: StructureDefinition): String {
-        val name = sd.name.filter { it.isLetterOrDigit() }
-        val stripped = name.removePrefix(modelName)
-        return if (stripped.isNotEmpty() && stripped.first().isLetter()) stripped else name
+    /**
+     * Each class's name: the StructureDefinition's name as an identifier (`observation-bp` gives
+     * `ObservationBp`), without the model-name prefix. Where two names give the same class name, as
+     * five of R4's lipid profiles, all called "Example Lipid Profile", do, each takes its id
+     * instead. An id that gives a name already taken has a number added, with a warning.
+     */
+    private val classNames: Map<String, String> by lazy {
+        val included = definitions.values.filter { isIncluded(it) }.sortedBy { it.url }
+        val byName = included.groupBy { identifier(it.name) }
+        val names = HashMap<String, String>()
+        val taken = HashSet<String>()
+        for ((name, sds) in byName) {
+            if (sds.size == 1) {
+                names[sds.single().url] = name
+                taken += name
+            }
+        }
+        for (sds in byName.values.filter { it.size > 1 }) {
+            for (sd in sds) {
+                val byId = identifier(sd.id ?: sd.url.substringAfterLast('/'))
+                val name = unusedName(byId, taken)
+                if (name != byId) {
+                    warnings +=
+                        "${sd.url} is named $modelName.$name: its name and its id give names " +
+                            "other classes have"
+                }
+                names[sd.url] = name
+                taken += name
+            }
+        }
+        names
     }
+
+    /** [preferred], or else [preferred] with the first number that gives a name not [taken]. */
+    private fun unusedName(preferred: String, taken: Set<String>): String =
+        generateSequence(1) { it + 1 }
+            .map { if (it == 1) preferred else "$preferred$it" }
+            .first { it !in taken }
+
+    private fun identifier(name: String): String {
+        val identifier = classNameOf(name)
+        val stripped = identifier.removePrefix(modelName)
+        return if (stripped.isNotEmpty() && stripped.first().isLetter()) stripped else identifier
+    }
+
+    private fun className(sd: StructureDefinition): String =
+        classNames[sd.url] ?: identifier(sd.name)
 
     private fun buildClass(sd: StructureDefinition): ClassInfo {
         classesByUrl[sd.url]?.let {
@@ -168,48 +317,69 @@ class ModelInfoBuilder(
         }
         check(inProgress.add(sd.url)) { "StructureDefinition ${sd.url} derives from itself" }
         val name = className(sd)
+        // Element and Resource have no base definition; they derive from System.Any
         val base =
-            requireNotNull(resolveBase(sd)) {
-                "Could not resolve base definition ${sd.baseDefinition} of ${sd.url}"
-            }
-        use(base)
-        val settings = profileSettings(sd)
+            if (sd.baseDefinition == null) null
+            else
+                requireNotNull(resolveBase(sd)) {
+                    "Could not resolve base definition ${sd.baseDefinition} of ${sd.url}"
+                }
+        base?.let { use(it) }
+        val baseType = base?.qualifiedName ?: SYSTEM_ANY
+        val profile = profileSettings(sd)
         val classInfo =
             ClassInfo().also {
                 it.namespace = modelName
                 it.name = name
                 it.identifier = sd.url
                 it.label =
-                    settings?.label ?: sd.modelInfoExtensions["label"]?.asString() ?: sd.title
-                it.target = sd.type
+                    profile?.label
+                        ?: sd.modelInfoExtensions["label"]?.asString()
+                        ?: defaultLabel(sd)
+                // A type is its own target
+                if (!sd.isSpecialization) it.target = sd.type
+                // A resource is retrievable unless it is abstract, but for Resource itself:
+                // [Resource] retrieves every resource
                 it.retrievable =
-                    settings?.isRetrievable
+                    profile?.isRetrievable
                         ?: sd.modelInfoExtensions["isRetrievable"]?.asBoolean()
-                        ?: (sd.kind == "resource" && !sd.isAbstract)
-                it.baseType = base.qualifiedName
+                        ?: (sd.kind == "resource" && (!sd.isAbstract || sd.baseDefinition == null))
+                it.baseType = baseType
             }
         require(classes.put(name, classInfo) == null) {
             "Two classes are named $modelName.$name; the second is ${sd.url}"
         }
+        if (sd.isSpecialization) definedTypes += name
         classesByUrl[sd.url] = classInfo
+        inProgress.remove(sd.url)
+        pendingElements.addLast { buildMembers(sd, classInfo, base) }
+        return classInfo
+    }
+
+    private fun buildMembers(sd: StructureDefinition, classInfo: ClassInfo, base: ResolvedClass?) {
         val root = sd.elements.firstOrNull()?.path ?: sd.type
         classInfo.element =
-            buildElements(ClassContext(sd, root, name, base.qualifiedName)).toMutableList()
+            buildElements(ClassContext(sd, root, classInfo.name!!, classInfo.baseType!!))
+                .toMutableList()
         classInfo.primaryCodePath = primaryCodePath(sd, classInfo, base)
-        if (
-            classInfo.retrievable == true &&
-                classInfo.primaryCodePath == null &&
-                name !in ignoredPrimaryCodePaths
-        ) {
+        if (sd.kind == "resource" && sd.isSpecialization) {
+            if (settings.includeMetadata) {
+                classInfo.search = searchInfos(sd.type, searchParameters, modelName).toMutableList()
+            }
+            // The resource's relationships to each context, from the compartments
+            classInfo.contextRelationship =
+                contextRelationships(sd.type, contextCompartments, searchParameters).toMutableList()
+        }
+        val lacksCodePath = classInfo.retrievable == true && classInfo.primaryCodePath == null
+        // A profile whose configured path was ignored already has a warning
+        if (!sd.isSpecialization && lacksCodePath && classInfo.name !in ignoredPrimaryCodePaths) {
             CODE_PATH_CANDIDATES.firstOrNull { hasElement(classInfo, base, it) }
                 ?.let {
                     warnings +=
-                        "$name is retrievable but has no primaryCodePath, so a retrieve of it " +
-                            "can't filter by code, though it has an element '$it'"
+                        "${classInfo.name} is retrievable but has no primaryCodePath, so a " +
+                            "retrieve of it can't filter by code, though it has an element '$it'"
                 }
         }
-        inProgress.remove(sd.url)
-        return classInfo
     }
 
     /**
@@ -221,9 +391,9 @@ class ModelInfoBuilder(
     private fun primaryCodePath(
         sd: StructureDefinition,
         classInfo: ClassInfo,
-        base: ResolvedClass,
+        base: ResolvedClass?,
     ): String? {
-        val inherited = local.inheritedPrimaryCodePath(base.qualifiedName)
+        val inherited = base?.let { local.inheritedPrimaryCodePath(it.qualifiedName) }
         val configured =
             profileSettings(sd)?.primaryCodePath
                 ?: sd.modelInfoExtensions["primaryCodePath"]?.asString()
@@ -234,16 +404,16 @@ class ModelInfoBuilder(
             warnings +=
                 "Ignored primaryCodePath '$configured' for ${sd.url}: ${classInfo.name} has no " +
                     "element '$element'" +
-                    (inherited?.let { "; using '$it' from ${base.qualifiedName}" } ?: "")
+                    (inherited?.let { "; using '$it' from ${base?.qualifiedName}" } ?: "")
             return inherited
         }
         return configured
     }
 
     /** Whether [classInfo] declares or inherits an element named [element]. */
-    private fun hasElement(classInfo: ClassInfo, base: ResolvedClass, element: String): Boolean =
+    private fun hasElement(classInfo: ClassInfo, base: ResolvedClass?, element: String): Boolean =
         classInfo.element.any { it.name == element } ||
-            local.inheritedElement(base.qualifiedName, element) != null
+            base?.let { local.inheritedElement(it.qualifiedName, element) } != null
 
     /**
      * The class [sd] derives from. A base with no class of its own, such as FHIR's `vitalsigns`
@@ -275,7 +445,9 @@ class ModelInfoBuilder(
 
     private fun buildElements(owner: ClassContext): List<ClassInfoElement> =
         owner.sd.elements
-            .filter { !it.isInSlice && parentPath(it.path) == owner.path && isOwnElement(it) }
+            .filter {
+                !it.isInSlice && parentPath(it.path) == owner.path && isOwnElement(owner.sd, it)
+            }
             .mapNotNull { buildElement(owner, it) }
 
     @Suppress("ReturnCount")
@@ -302,6 +474,7 @@ class ModelInfoBuilder(
             it.name = name
             type.applyTo(it)
             if (prohibited) it.prohibited = true
+            if (settings.includeMetadata) it.applyMetadata(ed, owner.sd.url)
         }
     }
 
@@ -320,8 +493,28 @@ class ModelInfoBuilder(
         if (ed.types.size == 1 && ed.types[0].code in BACKBONE_CODES && hasChildren(owner.sd, ed)) {
             return backboneElementType(owner, ed, name, inherited)
         }
-        val types = ed.types.flatMap { typesOf(it) }.distinct()
-        return when {
+        if (owner.sd.isSpecialization) {
+            if (isPrimitiveValue(owner.sd, ed)) return primitiveValueType(owner.sd)
+            enumType(ed)?.let {
+                return it
+            }
+        }
+        return declaredType(
+            owner,
+            name,
+            ed.types.flatMap { typesOf(it, ed, owner.sd) }.distinct(),
+            inherited,
+        )
+    }
+
+    /** The type of an element declared with [types], which redeclares [inherited] if not null. */
+    private fun declaredType(
+        owner: ClassContext,
+        name: String,
+        types: List<ElementType>,
+        inherited: ElementType?,
+    ): ElementType? =
+        when {
             types.isEmpty() -> inherited
             types.size > 1 && (inherited == null || inherited is ElementType.Choice) ->
                 ElementType.Choice(types)
@@ -335,7 +528,6 @@ class ModelInfoBuilder(
             inherited is ElementType.Named && keepsInheritedType(types[0], inherited) -> inherited
             else -> types[0]
         }
-    }
 
     /**
      * A profile cannot widen an element, so a narrower inherited type is kept:
@@ -468,9 +660,12 @@ class ModelInfoBuilder(
         }
     }
 
-    /** The class for the backbone element at [path], e.g. `Observation.component`. */
+    /**
+     * The class for the backbone element at [path], e.g. `Observation.component`. A slice
+     * (`Provenance.agent:author`) has the class of the element it slices.
+     */
     private fun backboneClassName(sd: StructureDefinition, path: String): String {
-        val segments = path.split('.')
+        val segments = path.split('.').map { it.substringBefore(':') }
         val root = className(sd)
         return segments.drop(1).fold(root) { acc, segment ->
             "$acc.${segment.replaceFirstChar { it.uppercaseChar() }}"
@@ -478,29 +673,96 @@ class ModelInfoBuilder(
     }
 
     /**
+     * A `code` element of a type definition with a required binding: the enum class for the
+     * binding, built on first use. Two bindings share a class when their names give the same class
+     * name and they bind the same value set. A name another class has, or the enum class of a
+     * different binding has, has a number added, with a warning.
+     */
+    @Suppress("ReturnCount")
+    private fun enumType(ed: ElementDefinition): ElementType? {
+        val binding = ed.binding ?: return null
+        if (ed.types.map { it.code } != listOf("code") || binding.strength != "required")
+            return null
+        val preferred = enumClassName(binding.name ?: return null)
+        val valueSet = binding.valueSet?.substringBefore('|')
+        val name =
+            enumClassesByBinding.getOrPut(preferred to valueSet) {
+                val name = unusedName(preferred, classes.keys)
+                if (name != preferred) {
+                    val other =
+                        if (preferred in enumClasses) "the enum class for another binding"
+                        else "another class"
+                    warnings +=
+                        "The enum class for binding ${binding.name} (${valueSet ?: "no value set"}) " +
+                            "is $modelName.$name: $modelName.$preferred is $other"
+                }
+                classes[name] = enumClass(modelName, name, fhirType("Element"))
+                enumClasses += name
+                name
+            }
+        return ElementType.Named("$modelName.$name")
+    }
+
+    private fun isPrimitiveValue(sd: StructureDefinition, ed: ElementDefinition): Boolean =
+        sd.kind == "primitive-type" && ed.path == "${sd.type}.$VALUE"
+
+    /**
+     * The CQL type of a primitive's value: that of the primitive it specializes, all the way down.
+     * A snapshot can say otherwise (R4 gives `positiveInt.value` a `System.String` with a regex),
+     * but the published models give every integer a `System.Integer`.
+     */
+    private fun primitiveValueType(sd: StructureDefinition): ElementType {
+        val root =
+            generateSequence(sd) { primitive ->
+                    primitive.baseDefinition
+                        ?.let { definitions[it] }
+                        ?.takeIf { it.kind == "primitive-type" }
+                }
+                .last()
+        val value = root.elements.first { it.path == "${root.type}.$VALUE" }
+        return ElementType.Named(
+            "System.${value.types.single().code.removePrefix(SYSTEM_TYPE_PREFIX)}"
+        )
+    }
+
+    /**
      * The classes a type can be: each of its profiles that has a class, else the class for its
      * code. Several make a choice, so an expression can reach each of them, where the element it
      * inherits is a choice too (see [elementType]).
      */
-    private fun typesOf(type: TypeRef): List<ElementType> {
+    private fun typesOf(
+        type: TypeRef,
+        ed: ElementDefinition,
+        sd: StructureDefinition,
+    ): List<ElementType> {
         val profiled =
             type.profiles
                 .mapNotNull { local.resolveCanonical(it) }
                 .onEach { use(it) }
                 .map { ElementType.Named(it.qualifiedName) }
                 .distinct()
-        return profiled.ifEmpty {
-            listOf(
-                if (type.code.startsWith(SYSTEM_TYPE_PREFIX)) {
-                    ElementType.Named("System.${type.code.removePrefix(SYSTEM_TYPE_PREFIX)}")
-                } else ElementType.Named(fhirType(type.code))
-            )
+        return profiled.ifEmpty { listOf(typeOf(type, ed, sd)) }
+    }
+
+    /** The class for a type's code. */
+    @Suppress("ReturnCount")
+    private fun typeOf(type: TypeRef, ed: ElementDefinition, sd: StructureDefinition): ElementType {
+        if (type.code.startsWith(SYSTEM_TYPE_PREFIX)) {
+            // In a type definition, an element with a FHIRPath type has the FHIR type it has in
+            // instances (`Resource.id` is an `id`), except an element's own id, a plain string
+            if (sd.isSpecialization && type.fhirType != null && ed.basePath != ELEMENT_ID) {
+                // R4's snapshot calls Resource.id a string; the specification, and R5, an id
+                val fhirType = if (ed.path == RESOURCE_ID) "id" else type.fhirType
+                return ElementType.Named(fhirType(fhirType))
+            }
+            return ElementType.Named("System.${type.code.removePrefix(SYSTEM_TYPE_PREFIX)}")
         }
+        return ElementType.Named(fhirType(type.code))
     }
 
     /** The class the model this IG builds on uses for a FHIR type, e.g. `FHIR.boolean`. */
     private fun fhirType(code: String): String {
-        val resolved = resolver.resolveCanonical("$FHIR_STRUCTURE_DEFINITION$code")
+        val resolved = local.resolveCanonical("$FHIR_STRUCTURE_DEFINITION$code")
         if (resolved != null) {
             use(resolved)
             return resolved.qualifiedName
@@ -545,11 +807,16 @@ class ModelInfoBuilder(
         }
 
     private fun hasChildren(sd: StructureDefinition, ed: ElementDefinition): Boolean =
-        sd.elements.any { !it.isInSlice && parentPath(it.path) == ed.path && isOwnElement(it) }
+        sd.elements.any { !it.isInSlice && parentPath(it.path) == ed.path && isOwnElement(sd, it) }
 
-    /** Elements every Resource or Element has (id, meta, extension, ...) are not restated. */
-    private fun isOwnElement(ed: ElementDefinition): Boolean =
-        ed.basePath?.substringBefore('.') !in INHERITED_ROOTS
+    /**
+     * A profile does not restate the elements every Resource or Element has (id, meta, extension,
+     * ...). A type definition has only the elements it defines (`base.path` is its own path), and a
+     * primitive always has its `value`.
+     */
+    private fun isOwnElement(sd: StructureDefinition, ed: ElementDefinition): Boolean =
+        if (sd.isSpecialization) ed.basePath == ed.path || isPrimitiveValue(sd, ed)
+        else ed.basePath?.substringBefore('.') !in INHERITED_ROOTS
 
     /**
      * Whether the element is list-valued, taken from the cardinality of the element it profiles
@@ -582,6 +849,10 @@ class ModelInfoBuilder(
         private const val FHIR_RESOURCE = "${FHIR_STRUCTURE_DEFINITION}Resource"
         private const val SYSTEM_TYPE_PREFIX = "http://hl7.org/fhirpath/System."
         private const val SYSTEM_VERSION = "1.0.0"
+        private const val SYSTEM_ANY = "System.Any"
+        private const val ELEMENT_ID = "Element.id"
+        private const val RESOURCE_ID = "Resource.id"
+        private const val VALUE = "value"
         private const val PATIENT = "Patient"
         private const val DEFAULT_BIRTH_DATE_PROPERTY = "birthDate"
         private val BACKBONE_CODES = setOf("BackboneElement", "Element")
