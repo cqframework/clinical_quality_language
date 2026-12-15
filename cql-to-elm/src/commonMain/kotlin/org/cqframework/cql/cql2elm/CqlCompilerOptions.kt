@@ -26,6 +26,12 @@ class CqlCompilerOptions() {
         DisableMethodInvocation,
         RequireFromKeyword,
         DisableDefaultModelInfoLoad,
+        /**
+         * At compatibility level 2.0, don't dispatch a call on the type of a choice argument that
+         * the chosen overload takes only some types of; resolve it as before 2.0, and leave it as
+         * resolved, with a warning (#1872)
+         */
+        DisableChoiceDispatch,
     }
 
     val options = mutableSetOf<Options>()

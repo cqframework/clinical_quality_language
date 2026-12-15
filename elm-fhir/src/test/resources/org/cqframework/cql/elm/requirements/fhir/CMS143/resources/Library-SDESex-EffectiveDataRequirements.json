@@ -37,6 +37,10 @@
     "resource": "http://hl7.org/fhir/v3/AdministrativeGender"
   } ],
   "parameter": [ {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Code"
+    } ],
     "name": "SDE Sex",
     "use": "out",
     "min": 0,
