@@ -249,7 +249,7 @@ object Main {
                 .withRequiredArg()
                 .ofType(String::class.java)
                 .describedAs(
-                    "Compatibility level for the translator, valid values are 1.3, 1.4, and 1.5"
+                    "Compatibility level for the translator, valid values are 1.3, 1.4, 1.5, and 2.0"
                 )
         val writeOnError: OptionSpec<*> =
             parser.accepts(
