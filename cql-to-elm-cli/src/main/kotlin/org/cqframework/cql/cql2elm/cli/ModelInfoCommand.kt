@@ -60,11 +60,6 @@ object ModelInfoCommand {
                 .accepts("settings", "A cql-modelinfosettings Parameters resource, as JSON")
                 .withRequiredArg()
                 .ofType(File::class.java)
-        val usePublished =
-            parser.accepts(
-                "use-published",
-                "Use the model and Common library the IG publishes, if it does, instead of generating them",
-            )
         val output =
             parser
                 .accepts("output", "The folder to write the model info and Common library to")
@@ -118,7 +113,6 @@ object ModelInfoCommand {
                     ModelManager(),
                     loaded,
                     settings = settings,
-                    usePublished = options.has(usePublished),
                 )
             val model =
                 provider.modelForPackage(target.name(), target.version())
