@@ -14,7 +14,10 @@ import joptsimple.OptionParser
 import org.cqframework.cql.cql2elm.ModelManager
 import org.cqframework.cql.modelinfo.fhir.ModelInfoSettings
 import org.cqframework.cql.modelinfo.fhir.writeModelInfoXml
+import org.cqframework.fhir.npm.LibraryLoader
+import org.cqframework.fhir.npm.NpmModelInfoProvider
 import org.cqframework.fhir.npm.StructureDefinitionModelInfoProvider
+import org.hl7.fhir.r5.context.ILoggingService
 import org.hl7.fhir.utilities.npm.FilesystemPackageCacheManager
 import org.hl7.fhir.utilities.npm.NpmPackage
 
@@ -32,6 +35,10 @@ import org.hl7.fhir.utilities.npm.NpmPackage
  * cache, `~/.fhir/packages` unless `--package-cache` names another; a version given with `--ig` or
  * `--package` is used in place of the one a package depends on, with a warning. Settings are found
  * in any of the packages, or given as files with `--settings`.
+ *
+ * The IG's model is built on the models of the packages it depends on as a library compiled in
+ * those packages' company would get them: the one a package publishes, as
+ * `Library/<name>-ModelInfo`, where there is one, else one generated from its StructureDefinitions.
  */
 object ModelInfoCommand {
     const val NAME = "modelinfo"
@@ -108,12 +115,23 @@ object ModelInfoCommand {
                     ModelInfoSettings.fromParametersJson(it.readText())
                 }
 
+            val modelManager = ModelManager()
             val provider =
                 StructureDefinitionModelInfoProvider.register(
-                    ModelManager(),
+                    modelManager,
                     loaded,
                     settings = settings,
                 )
+            // Ahead of the generating provider, so that a dependency's published model is the one
+            // the IG's model builds on
+            modelManager.modelInfoLoader.registerModelInfoProvider(
+                NpmModelInfoProvider(
+                    loaded.toMutableList(),
+                    LibraryLoader(target.fhirVersion()),
+                    NoLogging,
+                ),
+                true,
+            )
             val model =
                 provider.modelForPackage(target.name(), target.version())
                     ?: run {
@@ -215,4 +233,13 @@ private class PackageLoader(
     override fun close() {
         copies.forEach { it.deleteRecursively() }
     }
+}
+
+/** Leaves out the package manager's progress messages, which the command doesn't report. */
+private object NoLogging : ILoggingService {
+    override fun logMessage(message: String?) = Unit
+
+    override fun logDebugMessage(category: ILoggingService.LogCategory?, message: String?) = Unit
+
+    @Deprecated("Deprecated in FHIR core") override fun isDebugLogging(): Boolean = false
 }
