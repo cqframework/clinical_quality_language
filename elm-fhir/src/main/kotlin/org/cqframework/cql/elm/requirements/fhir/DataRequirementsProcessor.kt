@@ -69,6 +69,7 @@ import org.hl7.fhir.r5.model.Period
 import org.hl7.fhir.r5.model.RelatedArtifact
 import org.hl7.fhir.r5.model.StringType
 import org.hl7.fhir.utilities.validation.ValidationMessage
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TYPE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverterFactory
 import org.opencds.cqf.cql.engine.runtime.Value
 
@@ -909,6 +910,7 @@ class DataRequirementsProcessor {
             .setMin(0)
             .setMax(if (isList.get()) "*" else "1")
             .setType(typeCode)
+            .also { setCqlType(it, resultType) }
     }
 
     private fun toOutputParameterDefinition(
@@ -939,6 +941,17 @@ class DataRequirementsProcessor {
             .setMin(0)
             .setMax(if (isList.get()) "*" else "1")
             .setType(typeCode)
+            .also { setCqlType(it, defResultType) }
+    }
+
+    /**
+     * Adds cqf-cqlType to a ParameterDefinition, giving the full CQL type of the parameter or
+     * expression: its FHIR type can't tell, for example, an Interval of Integers from a Tuple, or a
+     * List from a parameter that has several values (Using CQL with FHIR, Conformance Requirement
+     * 4.3). A type with no type specifier, such as a generic type parameter, adds none.
+     */
+    private fun setCqlType(pd: ParameterDefinition, type: DataType?) {
+        CqlTypeSpecifiers.of(type)?.let { pd.addExtension(CQL_TYPE_EXT_URL, StringType(it)) }
     }
 
     private fun toFHIRResultTypeCode(
@@ -1020,7 +1033,7 @@ class DataRequirementsProcessor {
             }
 
             if ("FHIR" == (dataType as NamedType).namespace) {
-                return (dataType as NamedType).simpleName
+                return toFHIRModelTypeCode(dataType)
             }
         }
 
@@ -1036,6 +1049,23 @@ class DataRequirementsProcessor {
 
         isValid.set(false)
         return "Resource"
+    }
+
+    /**
+     * The FHIR type code of a type in the FHIR model: its own name when that is a FHIR type, and
+     * otherwise that of the nearest base type that is one. A backbone element type, such as
+     * FHIR.Patient.Contact (the type of Patient.contact), has no type code of its own, so it gives
+     * BackboneElement, its base type.
+     */
+    private fun toFHIRModelTypeCode(dataType: NamedType): String {
+        var type: DataType? = dataType as DataType
+        while (type is NamedType) {
+            if ("FHIR" == type.namespace && FHIRTypes.isValidCode(type.simpleName)) {
+                return type.simpleName
+            }
+            type = type.baseType
+        }
+        return dataType.simpleName
     }
 
     /**
@@ -1137,6 +1167,10 @@ class DataRequirementsProcessor {
             val converter = FhirTypeConverterFactory().create(FhirVersionEnum.R5)
             val fhirResult = converter.toFhirType(result)
             if (fhirResult is org.hl7.fhir.r5.model.DataType) {
+                // The converter puts cqf-cqlType on a Range, a Period or a string for a Long, but
+                // the extension may only appear on a parameter, a part, a ParameterDefinition or an
+                // extension, and a data requirement's filter value is none of those
+                fhirResult.extension.removeIf { it.url == CQL_TYPE_EXT_URL }
                 return fhirResult
             }
             throw IllegalArgumentException(

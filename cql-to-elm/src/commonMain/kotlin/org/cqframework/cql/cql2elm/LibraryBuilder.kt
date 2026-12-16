@@ -142,18 +142,23 @@ class LibraryBuilder(
     var compatibilityLevel: String? = null
         set(compatibilityLevel) {
             field = compatibilityLevel
-            if (compatibilityLevel != null) {
-                compatibilityVersion = Version(compatibilityLevel)
-            }
+            conversionMap.isChoiceSubtypeCastEnabled = isChoiceDispatchEnabled
         }
+
+    /**
+     * Whether a call on a choice argument is dispatched on the argument's type (#1872): at
+     * compatibility level 2.0 (FHIR-60112), unless DisableChoiceDispatch is set.
+     */
+    internal val isChoiceDispatchEnabled: Boolean
+        get() =
+            isCompatibleWith("2.0") &&
+                !options.options.contains(CqlCompilerOptions.Options.DisableChoiceDispatch)
 
     val isCompatibilityLevel3: Boolean
         get() = ("1.3" == compatibilityLevel)
 
     val isCompatibilityLevel4: Boolean
         get() = ("1.4" == compatibilityLevel)
-
-    private var compatibilityVersion: Version? = null
 
     init {
         cqlToElmInfo.translatorVersion = getTranslatorVersion()
@@ -163,15 +168,15 @@ class LibraryBuilder(
     }
 
     fun isCompatibleWith(sinceCompatibilityLevel: String?): Boolean {
-        if (compatibilityVersion == null) {
-            // No compatibility version is specified, assume latest functionality
-            return true
-        }
+        val level =
+            compatibilityLevel
+                // No compatibility level is specified, assume latest functionality
+                ?: return true
         require(!sinceCompatibilityLevel.isNullOrEmpty()) {
             "Internal Translator Error: compatibility level is required to perform a compatibility check"
         }
         // At or after the level the feature was introduced in: 2.0 has every feature of 1.5
-        return compareLevels(compatibilityLevel!!, sinceCompatibilityLevel) >= 0
+        return compareLevels(level, sinceCompatibilityLevel) >= 0
     }
 
     // Compares compatibility levels such as 1.5 and 2.0 part by part, as numbers where they are
@@ -257,11 +262,52 @@ class LibraryBuilder(
         }
     }
 
-    private fun loadConversionMap(model: Model?) {
-        for (conversion in model!!.getConversions()) {
+    /** Models whose conversions have already been added to the conversion map. */
+    private val modelsWithConversionsLoaded: MutableSet<String> = HashSet()
+
+    /**
+     * Adds the conversions of [model] to the conversion map, along with those of every model it
+     * requires, transitively. A layered model such as US Quality Core declares no conversions of
+     * its own; its FHIR-typed elements rely on the conversions of the FHIR model it requires, so
+     * those must be available even when the library does not name FHIR in a `using`. Each model's
+     * conversions are added once, however many times it is reached.
+     *
+     * A model may restate a conversion that another model in the graph defines, such as a derived
+     * model repeating one of FHIR's, and it is then added once. Two models that define different
+     * conversions between the same types are an error.
+     */
+    private fun loadConversionMap(model: Model) {
+        if (!modelsWithConversionsLoaded.add(modelKey(model))) {
+            return
+        }
+        for (conversion in model.getConversions()) {
+            addModelConversion(conversion)
+        }
+        for (requiredModel in model.requiredModels) {
+            loadConversionMap(requiredModel)
+        }
+    }
+
+    /** Adds a conversion from a model, unless the same conversion has already been added. */
+    private fun addModelConversion(conversion: Conversion.OperatorConversion) {
+        val existing = conversionMap.getConversionOperator(conversion.fromType, conversion.toType)
+        val isRestated =
+            existing != null &&
+                existing.name == conversion.operator.name &&
+                existing.libraryName == conversion.operator.libraryName
+        if (!isRestated) {
+            // Throws when a different conversion between the same types is already defined
             conversionMap.add(conversion)
         }
     }
+
+    /**
+     * Identifies a model by url, name and version. The model manager caches models by path, so the
+     * same model can be reached as more than one instance, e.g. through a `using` and through a
+     * `requiredModelInfo` that names its url.
+     */
+    private fun modelKey(model: Model): String =
+        "${model.modelInfo.url}|${model.modelInfo.name}|${model.modelInfo.version}"
 
     private fun buildUsingDef(
         modelIdentifier: ModelIdentifier,

@@ -135,90 +135,150 @@
     "resource": "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.114222.4.11.3591"
   } ],
   "parameter": [ {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Interval<System.DateTime>"
+    } ],
     "name": "Measurement Period",
     "use": "in",
     "min": 0,
     "max": "1",
     "type": "Period"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "QICore.Patient"
+    } ],
     "name": "Patient",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Tuple { codes List<System.Code>, display System.String }"
+    } ],
     "name": "SDE Ethnicity",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Tuple { codes List<System.Code>, display System.String }"
+    } ],
     "name": "SDE Race",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Code"
+    } ],
     "name": "SDE Sex",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Coding"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<Tuple { code System.Concept, period Interval<System.DateTime> }>"
+    } ],
     "name": "SDE Payer",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.Encounter>"
+    } ],
     "name": "Encounter to Assess Cognition",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.Encounter>"
+    } ],
     "name": "Dementia Encounter During Measurement Period",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.Encounter>"
+    } ],
     "name": "Qualifying Encounter During Measurement Period",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Initial Population",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Denominator",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.Observation>"
+    } ],
     "name": "Assessment of Cognition Using Standardized Tools or Alternate Methods",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Numerator",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.ObservationNotDone>"
+    } ],
     "name": "Patient Reason for Not Performing Assessment of Cognition Using Standardized Tools or Alternate Methods",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Denominator Exceptions",
     "use": "out",
     "min": 0,

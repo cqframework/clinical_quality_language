@@ -4219,7 +4219,12 @@ class Cql2ElmVisitor(
                 .singleOrNull { it.value.resultType is ChoiceType }
                 ?.takeIf { choiceDispatch.isEnabled }
                 ?.let { (i, operand) ->
-                    dispatchOnChoice(expressions, i, (operand.resultType as ChoiceType).types) {
+                    dispatchOnChoice(
+                        expressions,
+                        i,
+                        (operand.resultType as ChoiceType).types,
+                        null,
+                    ) {
                         resolve(it, false)
                     }
                 }
@@ -4233,27 +4238,31 @@ class Cql2ElmVisitor(
         if (uncovered.isEmpty()) {
             return result.expression
         }
-        val (i, missing) = uncovered.entries.first()
         if (uncovered.size == 1 && choiceDispatch.isEnabled) {
+            val i = uncovered.keys.single()
             val types = (expressions[i].resultType as ChoiceType).types
-            dispatchOnChoice(expressions, i, types) { resolve(it, false) }
+            dispatchOnChoice(expressions, i, types, result.expression) { resolve(it, false) }
                 ?.let {
                     return it
                 }
         }
-        choiceDispatch.warn(functionName, result, i, expressions[i], missing)
+        for ((i, missing) in uncovered) {
+            choiceDispatch.warn(functionName, result, i, expressions[i], missing)
+        }
         return result.expression
     }
 
     /**
      * Resolves the call once for each of [types], with the argument at [index] cast to it, and
-     * returns a Case over them, or null if any of them doesn't resolve to a function outside the
+     * returns a Case over them, with [otherwise] for a null argument (see
+     * [ChoiceDispatch.dispatch]), or null if any of them doesn't resolve to a function outside the
      * system library.
      */
     private fun dispatchOnChoice(
         expressions: kotlin.collections.List<Expression>,
         index: Int,
         types: kotlin.collections.List<DataType>,
+        otherwise: Expression?,
         resolve: (kotlin.collections.List<Expression>) -> Invocation?,
     ): Expression? {
         val operand = expressions[index]
@@ -4277,7 +4286,7 @@ class Cql2ElmVisitor(
                 }
                 type to branch.expression
             }
-        return choiceDispatch.dispatch(operand, branches)
+        return choiceDispatch.dispatch(operand, branches, otherwise)
     }
 
     @Suppress("LongParameterList")

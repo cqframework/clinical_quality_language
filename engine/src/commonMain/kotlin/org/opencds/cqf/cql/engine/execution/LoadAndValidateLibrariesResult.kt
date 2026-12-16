@@ -96,12 +96,13 @@ class LoadAndValidateLibrariesResult(builder: Builder) {
                 libraryIdentifier: VersionedIdentifier,
                 exceptions: List<CqlCompilerException>,
             ): CqlException {
+                val messages = exceptions.joinToString(", ") { obj -> obj.messageWithLocator() }
                 return CqlException(
                     "Library ${libraryIdentifier.id
                             + (if (libraryIdentifier.version != null)
                         "-" + libraryIdentifier.version
                     else
-                        "")} loaded, but had errors: ${exceptions.joinToString(", ") { obj -> obj.message ?: "" }}"
+                        "")} loaded, but had errors: $messages"
                 )
             }
         }
@@ -112,4 +113,12 @@ class LoadAndValidateLibrariesResult(builder: Builder) {
             return Builder()
         }
     }
+}
+
+/** Returns the exception's message, preceded by the library and the position its locator gives. */
+internal fun CqlCompilerException.messageWithLocator(): String {
+    val locator = this.locator ?: return message ?: ""
+    val library =
+        locator.library?.let { it.id + (if (it.version != null) "-" + it.version else "") }
+    return listOfNotNull(library, locator.toLocator(), message).joinToString(" ")
 }

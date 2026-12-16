@@ -26,6 +26,10 @@
     "resource": "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.114222.4.11.3591"
   } ],
   "parameter": [ {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<Tuple { code System.Concept, period Interval<System.DateTime> }>"
+    } ],
     "name": "SDE Payer",
     "use": "out",
     "min": 0,
