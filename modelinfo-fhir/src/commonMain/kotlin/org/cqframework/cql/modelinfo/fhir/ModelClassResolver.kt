@@ -10,8 +10,12 @@ class ResolvedClass(val model: ModelInfo, val classInfo: ClassInfo) {
     val qualifiedName: String
         get() = "${model.name}.${classInfo.name}"
 
+    /**
+     * The model as a required model names it: by name and version only, as published models do. CQL
+     * 1.5 has no model qualifiers, so models resolve by name alone.
+     */
     val modelSpecifier: ModelSpecifier
-        get() = ModelSpecifier().withName(model.name).withVersion(model.version).withUrl(model.url)
+        get() = ModelSpecifier().withName(model.name).withVersion(model.version)
 }
 
 /**

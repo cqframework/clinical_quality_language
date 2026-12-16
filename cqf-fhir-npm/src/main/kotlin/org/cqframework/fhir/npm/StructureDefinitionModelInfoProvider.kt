@@ -323,13 +323,8 @@ constructor(
             val dependency = igs.firstOrNull { it.npm === owner && it !== ig } ?: return null
             if (dependency in building) return null
             val model =
-                baseModels(
-                        ModelIdentifier(
-                            dependency.modelName,
-                            dependency.canonical,
-                            dependency.modelVersion,
-                        )
-                    )
+                // By name and version, as the model's requiredModelInfo will name it
+                baseModels(ModelIdentifier(dependency.modelName, version = dependency.modelVersion))
                     ?.takeIf {
                         it.name == dependency.modelName && it.version == dependency.modelVersion
                     } ?: modelFor(dependency)
