@@ -4,6 +4,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
 import java.nio.file.Files
+import java.util.Base64
+import org.hl7.elm_modelinfo.r1.ClassInfo
 import org.hl7.elm_modelinfo.r1.serializing.parseModelInfoXml
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -76,6 +78,132 @@ class ModelInfoCommandTest {
         assertEquals(0, run("--ig", ig.path, "--output", output.path), err.toString())
         val library = File(output, "DifferentialCommon.cql").readText()
         assertTrue("flag" !in library, library)
+    }
+
+    /**
+     * A dependency that publishes its model: the IG's model builds on the published one, here with
+     * its Patient class renamed, not on one generated from the dependency's StructureDefinitions.
+     */
+    @Test
+    fun buildsOnTheModelADependencyPublishes() {
+        val base = fixtureCopy()
+        val generated = Files.createTempDirectory("modelinfo").toFile()
+        assertEquals(0, run("--ig", base.path, "--output", generated.path), err.toString())
+        val published =
+            File(generated, "Differential-ModelInfo.xml")
+                .readText()
+                .replace("name=\"Patient\"", "name=\"PublishedPatient\"")
+                .replace("Differential.Patient", "Differential.PublishedPatient")
+                .replace("patientClassName=\"Patient\"", "patientClassName=\"PublishedPatient\"")
+        publishModel(base, published)
+        val derived = derivedPackage()
+        val output = Files.createTempDirectory("modelinfo").toFile()
+        assertEquals(
+            0,
+            run("--ig", derived.path, "--package", base.path, "--output", output.path),
+            err.toString(),
+        )
+        val model = parseModelInfoXml(File(output, "Derived-ModelInfo.xml").readText())
+        assertEquals(
+            "Differential.PublishedPatient",
+            model.typeInfo
+                .filterIsInstance<ClassInfo>()
+                .single {
+                    it.identifier ==
+                        "http://example.org/fhir/derived/StructureDefinition/derived-patient"
+                }
+                .baseType,
+        )
+    }
+
+    /** Adds [xml] to the fixture copy [base] as the model it publishes. */
+    private fun publishModel(base: File, xml: String) {
+        File(base, "package/Library-Differential-ModelInfo.json")
+            .writeText(
+                """
+                {
+                  "resourceType": "Library",
+                  "id": "Differential-ModelInfo",
+                  "url": "http://example.org/fhir/differential/Library/Differential-ModelInfo",
+                  "version": "1.0.0",
+                  "name": "Differential",
+                  "status": "draft",
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/library-type",
+                        "code": "model-definition"
+                      }
+                    ]
+                  },
+                  "content": [
+                    {
+                      "contentType": "application/xml",
+                      "data": "${Base64.getEncoder().encodeToString(xml.toByteArray())}"
+                    }
+                  ]
+                }
+                """
+                    .trimIndent()
+            )
+    }
+
+    /** An IG whose Patient profile is based on the fixture's. */
+    private fun derivedPackage(): File {
+        val derived = Files.createTempDirectory("derived").toFile()
+        File(derived, "package").mkdirs()
+        File(derived, "package/package.json")
+            .writeText(
+                """
+                {
+                  "name": "example.fhir.derived",
+                  "version": "1.0.0",
+                  "canonical": "http://example.org/fhir/derived",
+                  "fhirVersions": ["4.0.1"],
+                  "type": "IG",
+                  "dependencies": {
+                    "hl7.fhir.r4.core": "4.0.1",
+                    "example.fhir.differential": "1.0.0"
+                  }
+                }
+                """
+                    .trimIndent()
+            )
+        File(derived, "package/ImplementationGuide-example.fhir.derived.json")
+            .writeText(
+                """
+                {
+                  "resourceType": "ImplementationGuide",
+                  "id": "example.fhir.derived",
+                  "url": "http://example.org/fhir/derived/ImplementationGuide/example.fhir.derived",
+                  "name": "Derived",
+                  "status": "draft",
+                  "packageId": "example.fhir.derived",
+                  "fhirVersion": ["4.0.1"]
+                }
+                """
+                    .trimIndent()
+            )
+        File(derived, "package/StructureDefinition-derived-patient.json")
+            .writeText(
+                """
+                {
+                  "resourceType": "StructureDefinition",
+                  "id": "derived-patient",
+                  "url": "http://example.org/fhir/derived/StructureDefinition/derived-patient",
+                  "name": "DerivedPatient",
+                  "status": "draft",
+                  "kind": "resource",
+                  "abstract": false,
+                  "type": "Patient",
+                  "baseDefinition": "http://example.org/fhir/differential/StructureDefinition/differential-patient",
+                  "derivation": "constraint",
+                  "differential": { "element": [ { "id": "Patient", "path": "Patient" } ] }
+                }
+                """
+                    .trimIndent()
+            )
+        return derived
     }
 
     @Test
