@@ -22,12 +22,20 @@
     "resource": "tbd"
   } ],
   "parameter": [ {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "QICore.Patient"
+    } ],
     "name": "Patient",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<System.DateTime>"
+    } ],
     "name": "test",
     "use": "out",
     "min": 0,

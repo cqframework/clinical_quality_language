@@ -12,8 +12,8 @@ import ca.uhn.fhir.rest.param.TokenParam
 import ca.uhn.fhir.rest.param.UriParam
 import org.apache.commons.lang3.tuple.Pair
 
-class SearchParameterResolver(val fhirContext: FhirContext) {
-    fun getSearchParameterDefinition(dataType: String?, path: String?): RuntimeSearchParam? {
+actual class SearchParameterResolver actual constructor(val fhirContext: FhirContext) {
+    actual fun getSearchParameterDefinition(dataType: String?, path: String?): RuntimeSearchParam? {
         return this.getSearchParameterDefinition(
             dataType,
             path,
@@ -21,7 +21,7 @@ class SearchParameterResolver(val fhirContext: FhirContext) {
         )
     }
 
-    fun getSearchParameterDefinition(
+    actual fun getSearchParameterDefinition(
         dataType: String?,
         path: String?,
         paramType: RestSearchParameterTypeEnum?,

@@ -10,6 +10,7 @@ import org.hl7.fhir.instance.model.api.IBase
 import org.hl7.fhir.instance.model.api.IBaseCoding
 import org.hl7.fhir.instance.model.api.IBaseDatatype
 import org.hl7.fhir.instance.model.api.IBaseOperationOutcome
+import org.hl7.fhir.instance.model.api.IBaseParameters
 import org.hl7.fhir.instance.model.api.ICompositeType
 import org.hl7.fhir.instance.model.api.IIdType
 import org.hl7.fhir.instance.model.api.IPrimitiveType
@@ -42,6 +43,13 @@ import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.EMP
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.NATIVE_STACK_TRACE_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.QUANTITY_PRECISION_EXT_URL
 import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIME_PRECISION_EXT_URL
+import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.isUnknownPeriodEnd
+import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodCqlType
+import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodEnd
+import org.opencds.cqf.cql.engine.fhir.converter.IntervalBoundaries.toPeriodStart
+import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.RangeBound
+import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.toRangeBounds
+import org.opencds.cqf.cql.engine.fhir.converter.RangeBounds.toRangeCqlType
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
@@ -56,11 +64,7 @@ import org.opencds.cqf.cql.engine.runtime.Quantity
 import org.opencds.cqf.cql.engine.runtime.Ratio
 import org.opencds.cqf.cql.engine.runtime.String
 import org.opencds.cqf.cql.engine.runtime.Time
-import org.opencds.cqf.cql.engine.runtime.Tuple
 import org.opencds.cqf.cql.engine.runtime.Value
-import org.opencds.cqf.cql.engine.runtime.dateTimeTypeName
-import org.opencds.cqf.cql.engine.runtime.dateTypeName
-import org.opencds.cqf.cql.engine.runtime.quantityTypeName
 
 internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
     override fun toFhirId(value: String?): IIdType? {
@@ -211,71 +215,52 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
             return null
         }
 
+        // Deprecated: cqf-cqlType on the Period, saying whether its boundaries are Dates, DateTimes
+        // or Times, for callers that read it from the value. It belongs on the parameter that holds
+        // the Period, where toFhirParameters puts it, and is removed from the value there (#2022).
         val period = Period()
-        // A missing boundary is a missing start or end, and cqf-cqlType says whether the
-        // boundaries are Dates or DateTimes, since a date-only boundary could be either.
-        if (value.pointType == dateTimeTypeName) {
-            period.addExtension(CQL_TYPE_EXT_URL, StringType("Interval<System.DateTime>"))
-            if (value.low != null) {
-                period.startElement = toFhirDateTime(value.start as DateTime?) as DateTimeType?
-            }
+        period.addExtension(CQL_TYPE_EXT_URL, StringType(toPeriodCqlType(value)))
+        toPeriodStart(value)?.let { period.startElement = toFhirPeriodBoundary(it) }
+        if (isUnknownPeriodEnd(value)) {
+            period.endElement = DateTimeType()
+            period.endElement.addExtension(
+                DATA_ABSENT_REASON_EXT_URL,
+                CodeType(DATA_ABSENT_REASON_UNKNOWN_CODE),
+            )
+        } else {
+            toPeriodEnd(value)?.let { period.endElement = toFhirPeriodBoundary(it) }
+        }
+        return period
+    }
 
-            if (value.high != null) {
-                period.endElement = toFhirDateTime(value.end as DateTime?) as DateTimeType?
-            }
-
-            return period
-        } else if (value.pointType == dateTypeName) {
+    private fun toFhirPeriodBoundary(point: Value): DateTimeType {
+        return when (point) {
+            is DateTime -> toFhirDateTime(point) as DateTimeType
             // A FHIR dateTime can hold a date alone, so keep the Date's own precision rather than
-            // building a DateTime at midnight in the server's time zone, and say that the Period
-            // is an Interval<System.Date>, since its boundaries could also be read as DateTimes.
-            period.addExtension(CQL_TYPE_EXT_URL, StringType("Interval<System.Date>"))
-            if (value.low != null) {
-                period.startElement =
-                    DateTimeType(
-                        toFhirDate(value.start as org.opencds.cqf.cql.engine.runtime.Date?)!!
-                            .valueAsString
-                    )
+            // building a DateTime at midnight in the server's time zone
+            is org.opencds.cqf.cql.engine.runtime.Date -> DateTimeType(point.toStringInner())
+            is Time -> {
+                val result = DateTimeType(toPeriodTimeText(point))
+                toTimePrecisionCode(point.precision)?.let {
+                    result.addExtension(TIME_PRECISION_EXT_URL, CodeType(it))
+                }
+                result
             }
-
-            if (value.high != null) {
-                period.endElement =
-                    DateTimeType(
-                        toFhirDate(value.end as org.opencds.cqf.cql.engine.runtime.Date?)!!
-                            .valueAsString
-                    )
-            }
-
-            return period
+            else -> throw IllegalArgumentException("can't write ${point.typeAsString} in a Period")
         }
-
-        throw IllegalArgumentException(
-            "FHIR Period can only be created from an Interval of Date or DateTime type"
-        )
     }
 
+    // An Interval of Integer, Long or Decimal is a Range of unitless quantities, with
+    // quantity-precision on each Decimal bound, and (deprecated, see toFhirPeriod) cqf-cqlType
+    // giving the interval type. An Interval of Quantity is a Range of Quantities.
     override fun toFhirRange(value: Interval?): ICompositeType? {
-        return when {
-            value == null -> null
-            value.pointType == quantityTypeName -> toFhirQuantityRange(value)
-            else -> toFhirNumericRange(value)
+        if (value == null) {
+            return null
         }
-    }
 
-    private fun toFhirQuantityRange(value: Interval): Range {
-        val range = Range()
-        range.setLow(toFhirQuantity(value.start as Quantity?) as org.hl7.fhir.r5.model.Quantity?)
-        range.setHigh(toFhirQuantity(value.end as Quantity?) as org.hl7.fhir.r5.model.Quantity?)
-
-        return range
-    }
-
-    // An Interval of Integer, Long or Decimal is a Range of unitless quantities, with cqf-cqlType
-    // giving the interval type, and quantity-precision on each Decimal bound.
-    private fun toFhirNumericRange(value: Interval): Range {
         val (low, high) = toRangeBounds(value)
         val range = Range()
-        range.addExtension(CQL_TYPE_EXT_URL, StringType(toRangeCqlType(value)))
+        toRangeCqlType(value)?.let { range.addExtension(CQL_TYPE_EXT_URL, StringType(it)) }
         if (low != null) {
             range.setLow(toFhirRangeQuantity(low))
         }
@@ -286,6 +271,10 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
     }
 
     private fun toFhirRangeQuantity(bound: RangeBound): org.hl7.fhir.r5.model.Quantity {
+        if (bound.isQuantity) {
+            return toFhirQuantity(Quantity().withValue(bound.value).withUnit(bound.unit))
+                as org.hl7.fhir.r5.model.Quantity
+        }
         val quantity = org.hl7.fhir.r5.model.Quantity().setValue(bound.value)
         if (bound.precision != null) {
             quantity.valueElement.addExtension(
@@ -294,63 +283,6 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
             )
         }
         return quantity
-    }
-
-    private fun addElementToParameter(
-        param: Parameters.ParametersParameterComponent,
-        key: kotlin.String?,
-        value: Value?,
-    ) {
-        if (value == null) {
-            // Null value, add a single empty value with an extension indicating the reason
-            val dataAbsentValue: BooleanType =
-                emptyBooleanWithExtension(
-                    DATA_ABSENT_REASON_EXT_URL,
-                    CodeType(DATA_ABSENT_REASON_UNKNOWN_CODE),
-                )
-            addPartWithNameAndValue(param, key, dataAbsentValue)
-            return
-        }
-
-        if (value !is List) {
-            // Single, non-null value
-            addPartWithNameAndValue(param, key, toFhirType(value)!!)
-            return
-        }
-
-        val iterable = value
-
-        if (!iterable.iterator().hasNext()) {
-            // Empty list
-            val emptyListValue: BooleanType =
-                emptyBooleanWithExtension(EMPTY_LIST_EXT_URL, BooleanType(true))
-            addPartWithNameAndValue(param, key, emptyListValue)
-        } else {
-            // Non-empty list, one part per value
-            val fhirTypes = this.toFhirTypes(iterable)
-            for (fhirType in fhirTypes) {
-                addPartWithNameAndValue(param, key, fhirType!!)
-            }
-        }
-    }
-
-    override fun toFhirTuple(value: Tuple?): IBase? {
-        if (value == null) {
-            return null
-        }
-
-        val parameters = Parameters()
-        val param = parameters.addParameter()
-
-        if (value.elements.isEmpty()) {
-            param.setValue(emptyBooleanWithExtension(EMPTY_TUPLE_EXT_URL, BooleanType(true)))
-        }
-
-        for (key in value.elements.keys) {
-            addElementToParameter(param, key, value.elements[key])
-        }
-
-        return param
     }
 
     override fun toCqlQuantity(value: ICompositeType?): Quantity? {
@@ -425,37 +357,23 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
             )
     }
 
-    override fun toCqlInterval(value: ICompositeType?): Interval? {
-        if (value == null) {
-            return null
-        }
-
-        if (value.fhirType() == "Range") {
-            val range = value as Range
-            toCqlNumericInterval(
-                    range,
-                    if (range.hasLow()) range.low.valueElement else null,
-                    if (range.hasHigh()) range.high.valueElement else null,
-                )
-                ?.let {
-                    return it
+    override fun toCqlInterval(value: ICompositeType, cqlType: kotlin.String?): Interval {
+        return when (value) {
+            is Range ->
+                toCqlRangeInterval(
+                    cqlType,
+                    if (value.hasLow()) value.low else null,
+                    if (value.hasHigh()) value.high else null,
+                ) {
+                    (it as org.hl7.fhir.r5.model.Quantity).valueElement
                 }
-            return Interval(
-                toCqlQuantity(range.getLow()),
-                true,
-                toCqlQuantity(range.getHigh()),
-                true,
-            )
-        } else if (value.fhirType() == "Period") {
-            val period = value as Period
-            return Interval(
-                toCqlPeriodBoundary(period, period.startElement),
-                true,
-                toCqlPeriodBoundary(period, period.endElement),
-                true,
-            )
-        } else {
-            throw IllegalArgumentException("value is not a FHIR Range or Period")
+            is Period ->
+                toCqlPeriodInterval(
+                    cqlType,
+                    if (value.hasStartElement()) value.startElement else null,
+                    if (value.hasEndElement()) value.endElement else null,
+                )
+            else -> throw IllegalArgumentException("value is not a FHIR Range or Period")
         }
     }
 
@@ -572,32 +490,61 @@ internal class R5FhirTypeConverter : BaseFhirTypeConverter() {
         return text
     }
 
+    override fun newParameters(): IBaseParameters = Parameters()
+
+    override fun addParameter(parameters: IBaseParameters, name: kotlin.String?): IBase =
+        (parameters as Parameters).addParameter().setName(name)
+
+    override fun addPart(parameter: IBase, name: kotlin.String): IBase =
+        (parameter as Parameters.ParametersParameterComponent).addPart().setName(name)
+
+    override fun setParameterValue(parameter: IBase, value: IBase) {
+        val component = parameter as Parameters.ParametersParameterComponent
+        when (value) {
+            is Resource -> component.setResource(value)
+            is DataType -> component.setValue(value)
+            else -> throw IllegalArgumentException("Unsupported FHIR type: ${value.javaClass.name}")
+        }
+    }
+
+    override fun parametersOf(parameters: IBaseParameters): kotlin.collections.List<IBase> =
+        (parameters as Parameters).parameter
+
+    override fun partsOf(parameter: IBase): kotlin.collections.List<IBase> =
+        (parameter as Parameters.ParametersParameterComponent).part
+
+    override fun nameOf(parameter: IBase): kotlin.String? =
+        (parameter as Parameters.ParametersParameterComponent).name
+
+    override fun valueOf(parameter: IBase): IBase? {
+        val component = parameter as Parameters.ParametersParameterComponent
+        return when {
+            component.hasValue() -> component.value
+            component.hasResource() -> component.resource
+            else -> null
+        }
+    }
+
+    override fun isParameter(value: IBase): kotlin.Boolean =
+        value is Parameters.ParametersParameterComponent
+
+    override fun dataAbsentValue(): IBase =
+        emptyBooleanWithExtension(
+            DATA_ABSENT_REASON_EXT_URL,
+            CodeType(DATA_ABSENT_REASON_UNKNOWN_CODE),
+        )
+
+    override fun emptyListValue(): IBase =
+        emptyBooleanWithExtension(EMPTY_LIST_EXT_URL, BooleanType(true))
+
+    override fun emptyTupleValue(): IBase =
+        emptyBooleanWithExtension(EMPTY_TUPLE_EXT_URL, BooleanType(true))
+
     companion object {
         private fun emptyBooleanWithExtension(url: kotlin.String?, value: DataType?): BooleanType {
             val result = BooleanType(null as kotlin.String?)
             result.addExtension().setUrl(url).setValue(value)
             return result
-        }
-
-        private fun addPartWithNameAndValue(
-            param: Parameters.ParametersParameterComponent,
-            key: kotlin.String?,
-            value: Any,
-        ) {
-            if (value is Parameters.ParametersParameterComponent) {
-                value.setName(key)
-                param.addPart(value)
-            } else {
-                val part = param.addPart().setName(key)
-                when (value) {
-                    is Resource -> part.setResource(value)
-                    is DataType -> part.setValue(value)
-                    else ->
-                        throw IllegalArgumentException(
-                            "Unsupported FHIR type: " + value.javaClass.getName()
-                        )
-                }
-            }
         }
     }
 }
