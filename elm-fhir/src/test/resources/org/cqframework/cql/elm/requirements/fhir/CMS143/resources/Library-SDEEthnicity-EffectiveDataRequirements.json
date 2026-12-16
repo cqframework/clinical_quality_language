@@ -22,6 +22,10 @@
     "resource": "http://ecqi.healthit.gov/ecqms/Library/FHIRHelpers|4.1.000"
   } ],
   "parameter": [ {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Tuple { codes List<System.Code>, display System.String }"
+    } ],
     "name": "SDE Ethnicity",
     "use": "out",
     "min": 0,
