@@ -69,11 +69,11 @@ object PowerEvaluator {
         }
 
         if (left is Decimal && right is Decimal) {
-            return DecimalHelper.verifyPrecision(
-                    BigDecimal((left.value.toDouble()).pow(right.value.toDouble())),
-                    null,
-                )
-                .toCqlDecimal()
+            val result = left.value.toDouble().pow(right.value.toDouble())
+            if (!result.isFinite()) {
+                return null
+            }
+            return DecimalHelper.validateDecimal(BigDecimal(result), null)?.toCqlDecimal()
         }
 
         throw InvalidOperatorArgument(
