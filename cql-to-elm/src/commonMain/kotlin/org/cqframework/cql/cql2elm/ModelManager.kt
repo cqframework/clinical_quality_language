@@ -108,6 +108,18 @@ constructor(
         pushLoading(modelPath)
         try {
             val modelInfo = modelInfoLoader.getModelInfo(identifier)
+            // The same model, asked for with and without its url, as one model's required models
+            // may name it and another's not, is loaded once: its classes are then the same types
+            val loaded =
+                modelInfo.url
+                    ?.let { modelsByUri[it] }
+                    ?.takeIf {
+                        it.modelInfo.name == modelInfo.name &&
+                            it.modelInfo.version == modelInfo.version
+                    }
+            if (loaded != null) {
+                return loaded
+            }
             model =
                 if (identifier.id == "System") {
                     SystemModel(modelInfo)

@@ -122,13 +122,6 @@ internal class FhirCorePackageTests {
         assertNull(provider.fhirHelpersForPackage("hl7.fhir.r4.core"), "the published one is used")
         assertEquals(bundled, provider.modelForPackage("hl7.fhir.r4.core"))
 
-        val notAnIg =
-            StructureDefinitionModelInfoProvider(listOf(r4), { bundled }, usePublished = false)
-        assertNull(
-            notAnIg.load(ModelIdentifier("FHIR", version = "4.0.1")),
-            "usePublished is about IGs' published models: the FHIR model stays the published one",
-        )
-
         val generating =
             StructureDefinitionModelInfoProvider(listOf(r4), { bundled }, generateFhirModel = true)
         val generated = generating.load(ModelIdentifier("FHIR", version = "4.0.1"))

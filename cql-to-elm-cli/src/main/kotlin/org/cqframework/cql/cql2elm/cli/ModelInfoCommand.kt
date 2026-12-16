@@ -67,11 +67,6 @@ object ModelInfoCommand {
                 .accepts("settings", "A cql-modelinfosettings Parameters resource, as JSON")
                 .withRequiredArg()
                 .ofType(File::class.java)
-        val usePublished =
-            parser.accepts(
-                "use-published",
-                "Use the model and Common library the IG publishes, if it does, instead of generating them",
-            )
         val output =
             parser
                 .accepts("output", "The folder to write the model info and Common library to")
@@ -125,10 +120,9 @@ object ModelInfoCommand {
                     ModelManager(),
                     loaded,
                     settings = settings,
-                    usePublished = options.has(usePublished),
                     // Only a core package asked for itself gets a generated FHIR model: an IG
                     // built on one would not load with the published FHIR model
-                    generateFhirModel = target.isFhirCore() && !options.has(usePublished),
+                    generateFhirModel = target.isFhirCore(),
                 )
             val model =
                 provider.modelForPackage(target.name(), target.version())
@@ -137,7 +131,7 @@ object ModelInfoCommand {
                         err.println("${target.name()} has no ImplementationGuide resource")
                         return 1
                     }
-            val (libraryName, library) = library(provider, target, model.name!!, err) ?: return 1
+            val (libraryName, library) = library(provider, target, model.name!!)
 
             val directory = output.value(options)
             directory.mkdirs()
@@ -158,26 +152,19 @@ object ModelInfoCommand {
 
     /**
      * The library to write with the model, by name: FHIRHelpers for a FHIR core package, else the
-     * IG's Common library. A published FHIR model has no generated FHIRHelpers.
+     * IG's Common library.
      */
     private fun library(
         provider: StructureDefinitionModelInfoProvider,
         target: NpmPackage,
         modelName: String,
-        err: PrintStream,
-    ): Pair<String, String>? {
-        if (!target.isFhirCore()) {
-            return "${modelName}Common" to
+    ): Pair<String, String> =
+        if (target.isFhirCore()) {
+            "FHIRHelpers" to provider.fhirHelpersForPackage(target.name())!!
+        } else {
+            "${modelName}Common" to
                 provider.commonLibraryForPackage(target.name(), target.version())!!
         }
-        return provider.fhirHelpersForPackage(target.name())?.let { "FHIRHelpers" to it }
-            ?: null.also {
-                err.println(
-                    "${target.name()}'s model is published; leave out --use-published to " +
-                        "generate it"
-                )
-            }
-    }
 
     /** [xml] indented, as published model infos are, so that versions diff line by line. */
     private fun indented(xml: String): String {
