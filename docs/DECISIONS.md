@@ -28,10 +28,10 @@ Template:
   - Configuration comes only from the `cql-modelinfosettings` Parameters resource or the `cqf-modelInfo-*` extensions. There is no per-IG code.
   - Snapshots are read. By default every element is restated; a new `emitChangedOnly` setting (default false) emits only the elements a profile changes.
   - BackboneElement classes are named per profile.
-  - The version is used as given by the settings, the extensions, or the package version.
+  - The version is used as given by the settings, the extensions, or the package version. A generated model can then have the same name and version as a flattened one, such as `USCore 6.1.0`; the proposal records this as a known limitation.
   - Extensions are not class elements. Each model ships with a generated Common library of fluent functions, one per extension. A published Common library in the package is used instead, as with the model. Generated libraries are first compared with the published `USCoreCommon` and `QICoreCommon` to find gaps.
-  - Derived models emit no classes for extension definitions, because nothing in them is typed by one. A complex extension's function returns `FHIR.Extension`, with fluent accessors for its sub-extensions. Extension classes are emitted only in Profile-informed mode.
-  - The translator loads conversions and labels transitively from required models.
+  - Derived models emit no classes for extension definitions, because nothing in them is typed by one. A complex extension's function returns a tuple with an element per sub-extension, as the published `USCoreCommon` does, e.g. `Patient.race().ombCategory`. Extension classes are emitted only in Profile-informed mode.
+  - The translator loads conversions transitively from required models. Type names and labels resolve only in models a library names in a `using`, so a label from FHIR can't shadow a profile's class.
   - The builder is a new KMP module, `modelinfo-fhir`. The JVM provider in `cqf-fhir-npm` loads packages and fills in missing snapshots. A CLI command writes the model as XML and its Common library as CQL.
   - The tooling replaces cqf-tooling's model info generation entirely. A later phase generates the base FHIR model and future FHIR versions.
 - Consequences: Model infos are built from published packages, so new IG versions need no tooling changes. Models are layered rather than flattened, which avoids duplicating the classes of each dependency. JS and Wasm consumers can generate models too. Two changes may break existing libraries: per-profile backbone names break libraries that name `USCore.Observation.Component`, and Derived models move extension access from elements to fluent functions.

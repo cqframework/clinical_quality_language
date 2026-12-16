@@ -84,6 +84,12 @@ The input is an IG's NPM package plus the packages it depends on. `cqf-fhir-npm`
 | `patientClassName` | settings, else the included profile of Patient | `Patient` |
 | `requiredModelInfo` | one per dependency IG that contributes a base type (see Layering) | `FHIR 4.0.1`, `USCore 6.1.0-derived` |
 
+The version is used as given, so a generated model can have the same name and version as a different model. us-cql-ig's settings give US Core the version `6.1.0`, so the generated model is `USCore 6.1.0`, the same name, url and version as the flattened `uscore-modelinfo-6.1.0.xml` bundled in `quick`. QI-Core 6.0.0 is in the same position. This is a known limitation:
+
+- `ModelManager.resolveModel` checks its global cache, keyed by name and version, before any provider. A process that has already loaded one of the two models, such as a language server or HAPI, keeps serving it, whatever the provider order.
+- A library's ELM says `using USCore version '6.1.0'` either way, so it doesn't tell an engine or a reader which model the library was compiled against.
+- The published US Quality Core 0.5.0 requires `USCore 6.1.0-derived`. On top of a generated `USCore 6.1.0`, a library would use two versions of US Core, which the translator rejects. A published and a generated model can share a chain only when their versions agree, as the `requiredModelInfo` example above does when the settings say `6.1.0-derived`.
+
 By default, a prebuilt `Library/<Name>-ModelInfo` in the package is used instead of generating one, so an IG that publishes its own model keeps full control. Turning off the provider's `usePublished` flag generates the model anyway, and the CLI generates unless given `--use-published`. QI-Core 6.0.0 is the case for this: it publishes its flattened model, which us-cql-ig's derived QI-Core libraries cannot compile against.
 
 Settings and prebuilt resources are read only from a package's own `package` folder, never from `example`. The Using CQL IG 2.0.0 ships settings for QI-Core 7.0.0 as an example, which would otherwise rename QI-Core 6.0.0's model.
@@ -100,11 +106,12 @@ The builder reads snapshots. By default it restates every element of each profil
   SUSHI output without `-s` broke cqf-tooling for exactly this reason.
 - **Restated by default.** Some tools read a class's own elements, such as the language server's completion and documentation pages. With restated elements they see every element. The output also matches the published models: `USQualityCore.Patient` has 27 elements, all identical to US Core's.
 - **`emitChangedOnly`.** An element of the snapshot is emitted only if:
-  - it is new, or
-  - its CQL type differs from the type of the same element on the base class.
+  - it is new;
+  - its CQL type differs from the type of the same element on the base class; or
+  - it is prohibited (`max = 0`), so its `prohibited="true"` is kept (see Mapping rules).
 
   Type here means the element type after cardinality, choice narrowing and `type.profile` are applied. The translator inherits the other elements through `baseType`. The model is smaller and compiles the same. `emitChangedOnly` is a `cql-modelinfosettings` parameter next to `flatten` and `useCqlPrimitives`, to be proposed to the Using CQL IG.
-- **Check.** An element that redeclares an inherited one, whether restated or changed, must be a subtype of the inherited type. `ClassType` already enforces this and throws `InvalidRedeclarationException`. A bad profile therefore fails at build time, not in an author's library.
+- **Check.** An element that redeclares an inherited one, whether restated or changed, must be a subtype of the inherited type. `ClassType` already enforces this and throws `InvalidRedeclarationException`, so for most elements a bad profile fails at build time, not in an author's library. An element that redeclares a choice-typed one is checked with `isCompatibleWith` rather than subtyping, so a narrowing that isn't valid can get through there.
 - **Differential-only packages.** The JVM provider fills in a missing snapshot with HAPI's `ProfileUtilities.generateSnapshot`, using the dependency packages it has already loaded. The core builder never sees a differential.
 - **Runtime dependencies.** Snapshot generation needs `commons-collections4` at runtime. HAPI's package cache needs `jackson-databind` whenever `~/.fhir/fhir-settings.json` exists, as it does for IG Publisher users. Both are now declared; before, the existing `NpmPackageManagerTests` failed on any machine with that settings file.
 
@@ -114,15 +121,15 @@ The rules are the Using CQL IG's Derived ModelInfo rules. The cqf-tooling specia
 
 | ModelInfo | From | Change from cqf-tooling |
 | --- | --- | --- |
-| Class `name` | `sd.name`, model-name prefix stripped, no underscores | none |
+| Class `name` | `sd.name` as an identifier, model-name prefix stripped (see [Type definitions](#type-definitions) → Names) | none |
 | `identifier` | `sd.url` | none |
 | `label` | `cqf-modelInfo-label`, else `sd.title` | none |
 | `retrievable` | `kind = resource` and not abstract, unless `cqf-modelInfo-isRetrievable` says otherwise | none |
 | Class `target` | `sd.type`, always emitted | USQualityCore omits it when the name equals the type |
 | `baseType` | the class built for `sd.baseDefinition`, in whichever model owns it | resolved by canonical, not a hard-coded URL-to-model map |
-| `primaryCodePath` | the settings, then `cqf-modelInfo-primaryCodePath`, else the base class's; a path whose first step names no element of the class is ignored, with a warning; a retrievable profile left with none is reported in the warnings | the ~100-entry per-IG maps go away; a profile no longer ends up with none, which the translator doesn't inherit, so it couldn't be retrieved by code |
+| `primaryCodePath` | the settings, then `cqf-modelInfo-primaryCodePath`, else the base class's; a path whose first step names no element of the class is ignored, with a warning; a retrievable profile left with none is reported in the warnings if it has a `code`, `type` or `category` element, unless its configured path was already ignored with a warning | the ~100-entry per-IG maps go away; a profile no longer ends up with none, which the translator doesn't inherit, so it couldn't be retrieved by code |
 | Element `name` | last path segment, `[x]` removed | none |
-| Element type | `type.code`, or the class of `type.profile`; several types, or several profiles of one type, give a `ChoiceTypeSpecifier`, so an expression can reach each of them; the element it profiles decides list-ness, so `base.max` > 1 gives a `ListTypeSpecifier` even when the profile caps it at 1, unless the inherited class already declares it singular (see below) | uses the profile's `max`, so published models declare some list elements singular, e.g. US Core's `Coverage.payor` |
+| Element type | `type.code`, or the class of `type.profile`; several types, or several profiles of one type, give a `ChoiceTypeSpecifier` when the inherited element is a choice or there is none, so an expression can reach each of them; otherwise the element keeps its inherited type, with a warning, because a choice can't redeclare a single type; the element it profiles decides list-ness, so `base.max` > 1 gives a `ListTypeSpecifier` even when the profile caps it at 1, unless the inherited class already declares it singular (see below) | uses the profile's `max`, so published models declare some list elements singular, e.g. US Core's `Coverage.payor` |
 | BackboneElement classes | named `<Class>.<Path>`, e.g. `USCore.BloodPressureProfile.Component` | named by resource path, so two profiles of one resource clash; per-profile names are required |
 | Required `code` bindings | the FHIR model's existing enum class, e.g. `FHIR.AdministrativeGender` | new classes written into the FHIR namespace |
 | `contentReference` | the class of the referenced path in the same profile, at any depth | only one level deep |
@@ -140,7 +147,7 @@ The exception is an element the inherited class already declares singular, as th
 There is no separate mode for the base FHIR model. Each StructureDefinition is either a type definition (a specialization: a resource, data type or primitive) or a profile (a constraint), and the rules follow from which it is. FHIR core is a package of type definitions and profiles. An IG that defines resources of its own gets classes for them alongside its profiles.
 
 - **Classes.** Every type definition and profile gets a class, FHIR's own profiles (`vitalsigns`, `bp`, `ShareableLibrary`) included. Extensions and logical models get none. A class with no `baseDefinition` (`Element`, `Resource`) derives from `System.Any`.
-- **Names.** A class is named for its StructureDefinition's name if that is an identifier (`string`, `USCorePatientProfile`). Otherwise the name's words are joined in upper camel case (`observation-bp` gives `ObservationBp`). Where two names give the same class name, as R4's five profiles called "Example Lipid Profile" do, each takes its id.
+- **Names.** A class is named for its StructureDefinition's name if that is an identifier (`string`). Otherwise the name's words are joined in upper camel case (`observation-bp` gives `ObservationBp`). A model-name prefix is then removed, if what remains starts with a letter: `USCorePatientProfile` gives `USCore.PatientProfile`, and QI-Core's `QICorePatient` gives `QICore.Patient`. Where two StructureDefinitions give the same class name, as R4's five profiles called "Example Lipid Profile" do, each takes its id instead, and an id that gives a name already taken has a number added, with a warning. A class can share its unqualified name with a class of another model; type names resolve only in models a library uses (see [Translator changes](#translator-changes)).
 - **Labels by default.** Without a configured label, a profile of a type another model defines is labelled with its title, as published IG models are. A class in the model that defines its type is labelled with its name, as the published FHIR models are. The translator resolves labels across every model a library uses, and FHIR's vitalsigns profile has the title "Vital Signs Profile", which US Core's settings give its own vital signs profile.
 - **Elements.** A type definition has the elements it defines (`base.path` is its own path), not those it inherits. A profile restates the elements of the type it constrains, as before.
 - **Primitives.** A primitive's `value` has the CQL type of the primitive it specializes, so `positiveInt.value` is a `System.Integer`, though R4's snapshot types it as a string. An element of a type definition with a FHIRPath type has the FHIR type it has in instances (`Extension.url` is a `uri`), except an element's own id. `Resource.id` is an `id`, which R4's snapshot gets wrong. R5's `integer64.value` is a `System.Long`: its snapshot says `System.Integer`, but FHIRPath and CQL both have `Long` for a 64-bit integer.
@@ -168,8 +175,14 @@ Every generated model comes with a generated CQL library of fluent functions, on
 | Function name | extension `name`, model prefix and `Extension` suffix removed, lower camel case; settings `label` overrides | `USCoreRaceExtension` → `race` |
 | Simple extension | returns its `value[x]`, cast to the extension's value type, or a `Choice` if several | `birthSex()` returns `FHIR.code` |
 | Complex extension | returns a tuple with an element per sub-extension, each typed like a simple extension's value; no extension class or cast is needed | `race().ombCategory` |
-| Cardinality | a single value when every profile in the IG that slices the extension caps it at 1, a list otherwise; a sub-extension is single when the extension caps it at 1 | `race()` is single; `race().ombCategory` is a list (max 5) |
+| Cardinality | a single value when the IG's profiles slice the extension on the function's context type and every such slice caps it at 1, a list otherwise; a type the profiles cap it on that derives from a context type, such as ServiceRequest under a `Resource` context, gets its own single-valued function; a sub-extension is single when the extension caps it at 1 | `race()` is single; `race().ombCategory` is a list (max 5) |
 | Body | `singleton from (X.extension E where E.url.value = '<canonical>')`, then `.value as T` or the tuple; `modifierExtension` for a modifier extension | |
+
+Edge cases:
+
+- **Single values on a base type.** A single-valued function takes the base FHIR type, as `race(patient FHIR.Patient)` does, so it can be called on any instance of that type. Data with more than one such extension, valid under another IG or not conformant, makes `singleton from` raise a run-time error. The published `USCoreCommon`, and FHIRCommon's `ext()`, behave the same way.
+- **Name collisions in one library.** When two extensions give the same function name and context type, the first in the package's order is kept, and the other is skipped with a warning, so it has no function. Functions with the same name on related types, where one's context type derives from the other's, are kept, with a warning that which extension a call reads depends on its argument's static type.
+- **Several Common libraries.** Each Common library has functions only for its own IG's extensions, so a QI-Core author includes `USCoreCommon` as well as `QICoreCommon`. If two Common libraries in a chain define a function with the same name on the same FHIR type, a fluent call to it is ambiguous. How such a call should resolve is a translator question that needs a clarification in the CQL specification, and it is out of scope here. Until then, the builder warns when a function it generates has the same name and context type as one in a required model's Common library.
 
 The library is delivered three ways:
 
@@ -199,6 +212,10 @@ The translator allows one version of a model per library. Suppose two dependenci
 
 Layering follows the packages that are loaded. US Core 6.1.0's QuestionnaireResponse profile is based on SDC's, so the generated US Core requires `StructuredDataCapture 3.0.0`. SDC's package must then be available wherever a library using US Core is compiled.
 
+- **Missing packages.** If no loaded package has the canonical of a base type or a `type.profile`, the builder fails and names the canonical and the package that should supply it. It doesn't fall back to another base, so the same model is never built differently on two machines.
+- **Versioned canonicals.** A canonical with a version (`baseDefinition|x`) resolves only to that version of its package.
+- **Two versions of a canonical.** If the dependency packages hold the same canonical in two versions and an unversioned reference could mean either, the builder fails and names both, as it does for two versions of a model.
+
 ## Translator changes
 
 Today, a library that says only `using USQualityCore` cannot compare a FHIR-typed element. Layered models need the translator to load conversions from required models.
@@ -214,7 +231,7 @@ These results were compiled against the published US Quality Core 0.5.0 and USCo
 Changes, all in `cql-to-elm`:
 
 - **Conversions.** `LibraryBuilder.loadModel` adds a model's `conversionInfo` to the conversion map, but only for models named in a `using`. It should also add, transitively, the conversions of every model in `requiredModelInfo`.
-- **Labels.** `resolveLabel` only searches used models. A label from a required model should resolve too, with the same ambiguity error.
+- **Labels and names.** Type names and labels resolve only in models a library names in a `using`, as today. They don't resolve from required models, though conversions do. FHIR's classes have labels equal to their names (`label="Patient"`), so with only `using USQualityCore`, a label from FHIR would make `[Patient]` retrieve the base resource instead of `USQualityCore.Patient`, silently.
 - **Well-known names.** `ModelManager` lets FHIR, USCore and QICore resolve without a namespace. A generated model is resolved by namespace (`IG.packageId`). This works today but needs a test.
 - **Provider order.** The generating provider must be registered ahead of the bundled `quick` providers, as the CLI already does for `NpmModelInfoProvider`. Otherwise `using USCore version '6.1.0'` gets the bundled flattened model, not the IG's.
 
@@ -246,7 +263,7 @@ The new module replaces cqf-tooling's generator for every model, including base 
 
 Each phase lands as its own PR. The first one is checked against the model infos the IGs already publish.
 
-1. **Translator support for layered models.** Load conversions and labels transitively from required models.
+1. **Translator support for layered models.** Load conversions transitively from required models. Type names and labels still resolve only in used models.
    - Test: with only `using USQualityCore`, `Patient.active = true` compiles against the published 0.5.0 and 6.1.0-derived files.
 2. **Builder core.** The SD views and the Derived rules in `modelinfo-fhir`, including `emitChangedOnly`.
    - Test: build US Core 6.1.0 and US Quality Core 0.5.0 from their packages and compare them with the published files, class by class.
