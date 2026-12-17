@@ -260,150 +260,250 @@
     "resource": "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.114222.4.11.3591"
   } ],
   "parameter": [ {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Interval<System.DateTime>"
+    } ],
     "name": "Measurement Period",
     "use": "in",
     "min": 0,
     "max": "1",
     "type": "Period"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "QICore.Patient"
+    } ],
     "name": "Patient",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.Encounter>"
+    } ],
     "name": "Qualifying Encounter during Day of Measurement Period",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Initial Population",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Denominator",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.Condition>"
+    } ],
     "name": "Pregnancy",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Denominator Exclusions",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.\"observation-bmi\">"
+    } ],
     "name": "BMI during Measurement Period",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.\"observation-bmi\">"
+    } ],
     "name": "Documented High BMI during Measurement Period",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<Choice<QICore.MedicationRequest, QICore.ServiceRequest>>"
+    } ],
     "name": "High BMI Interventions Ordered",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.Procedure>"
+    } ],
     "name": "High BMI Interventions Performed",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.\"observation-bmi\">"
+    } ],
     "name": "High BMI and Follow up Provided",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.\"observation-bmi\">"
+    } ],
     "name": "Documented Low BMI during Measurement Period",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<Choice<QICore.MedicationRequest, QICore.ServiceRequest>>"
+    } ],
     "name": "Low BMI Interventions Ordered",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.Procedure>"
+    } ],
     "name": "Low BMI Interventions Performed",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.\"observation-bmi\">"
+    } ],
     "name": "Low BMI and Follow up Provided",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Has Normal BMI",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Numerator",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<Choice<QICore.MedicationNotRequested, QICore.ServiceNotRequested>>"
+    } ],
     "name": "Medical Reason for Not Documenting a Follow up Plan for Low or High BMI",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<QICore.ObservationNotDone>"
+    } ],
     "name": "Medical Reason or Patient Reason for Not Performing BMI Exam",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Denominator Exceptions",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Tuple { codes List<System.Code>, display System.String }"
+    } ],
     "name": "SDE Ethnicity",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<Tuple { code System.Concept, period Interval<System.DateTime> }>"
+    } ],
     "name": "SDE Payer",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Tuple { codes List<System.Code>, display System.String }"
+    } ],
     "name": "SDE Race",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Code"
+    } ],
     "name": "SDE Sex",
     "use": "out",
     "min": 0,

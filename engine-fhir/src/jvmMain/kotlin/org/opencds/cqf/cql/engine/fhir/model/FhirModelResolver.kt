@@ -13,7 +13,6 @@ import java.util.GregorianCalendar
 import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import javax.xml.namespace.QName
-import kotlin.jvm.JvmOverloads
 import org.hl7.fhir.instance.model.api.IAnyResource
 import org.hl7.fhir.instance.model.api.IBase
 import org.hl7.fhir.instance.model.api.IBaseBackboneElement
@@ -30,10 +29,10 @@ import org.opencds.cqf.cql.engine.exception.InvalidPrecision
 import org.opencds.cqf.cql.engine.fhir.exception.UnknownType
 import org.opencds.cqf.cql.engine.fhir.fhirModelId
 import org.opencds.cqf.cql.engine.fhir.fhirModelNamespaceUri
-import org.opencds.cqf.cql.engine.model.ModelResolver
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.ClassInstance
+import org.opencds.cqf.cql.engine.runtime.ClassLayout
 import org.opencds.cqf.cql.engine.runtime.Date
 import org.opencds.cqf.cql.engine.runtime.DateTime
 import org.opencds.cqf.cql.engine.runtime.Precision
@@ -67,10 +66,7 @@ abstract class FhirModelResolver<
     ResourceType : IBaseResource,
     EnumerationType : IBaseEnumeration<*>,
     EnumFactoryType : IBaseEnumFactory<*>,
->( // getters & setters
-    // Data members
-    var fhirContext: FhirContext
-) : ModelResolver {
+>(override val fhirContext: FhirContext) : IBaseFhirModelResolver {
     /** Memo for [resolveType]; see the note there. Concurrent because a resolver is shared. */
     private val resolvedTypes = ConcurrentHashMap<String, Optional<Class<*>>>()
 
@@ -676,11 +672,10 @@ abstract class FhirModelResolver<
      *   `InMemoryFhirRepository`); see [LazyFhirElementMap] for the invariants and stability
      *   contract. Primitives/enumerations are leaves and are always converted eagerly.
      */
-    @JvmOverloads
-    fun toCqlValue(
+    override fun toCqlValue(
         target: Any?,
-        expandPrimitivesAndEnumerationsWithNoValues: kotlin.Boolean = false,
-        lazyComposites: kotlin.Boolean = false,
+        expandPrimitivesAndEnumerationsWithNoValues: kotlin.Boolean,
+        lazyComposites: kotlin.Boolean,
     ): ClassInstance? {
         if (target == null) {
             return null
@@ -696,14 +691,12 @@ abstract class FhirModelResolver<
             @Suppress("UNCHECKED_CAST")
             target as EnumerationType
 
-            val elements = primitiveElements(target)
+            val slots = primitiveSlots(target)
 
             // If the instance is a primitive (including or even especially an enumeration), and it
             // has no value, return null
             if (
-                !expandPrimitivesAndEnumerationsWithNoValues &&
-                    !target.hasValue() &&
-                    elements.all { it.value == null }
+                !expandPrimitivesAndEnumerationsWithNoValues && !target.hasValue() && slots == null
             ) {
                 return null
             }
@@ -712,32 +705,23 @@ abstract class FhirModelResolver<
             val factoryName = this.enumFactoryTypeGetter(target).simpleName
             val typeName = factoryName.substringBefore("EnumFactory")
 
-            elements["value"] = target.valueAsString?.toCqlString()
-
-            return ClassInstance(QName(fhirModelNamespaceUri, typeName, fhirModelId), elements)
+            return primitiveInstance(typeName, slots, target.valueAsString?.toCqlString())
         }
 
         if (target is IPrimitiveType<*>) {
-            val elements = primitiveElements(target)
+            val slots = primitiveSlots(target)
 
             // If the instance is a primitive (including or even especially an enumeration), and it
             // has no value, return null
             if (
-                !expandPrimitivesAndEnumerationsWithNoValues &&
-                    !target.hasValue() &&
-                    elements.all { it.value == null }
+                !expandPrimitivesAndEnumerationsWithNoValues && !target.hasValue() && slots == null
             ) {
                 return null
             }
 
             val elementDefinition = this.fhirContext.getElementDefinition(target.javaClass)
 
-            elements["value"] = toSimpleCqlType(target)
-
-            return ClassInstance(
-                QName(fhirModelNamespaceUri, elementDefinition.name, fhirModelId),
-                elements,
-            )
+            return primitiveInstance(elementDefinition.name, slots, toSimpleCqlType(target))
         }
 
         return compositeToCqlValue(target, lazyComposites)
@@ -752,7 +736,7 @@ abstract class FhirModelResolver<
      */
     private fun compositeToCqlValue(target: IBase, lazyComposites: kotlin.Boolean): ClassInstance {
         val definition = resolveRuntimeDefinition(target)
-        val typeQName = QName(fhirModelNamespaceUri, typeName(definition), fhirModelId)
+        val typeQName = fhirQName(typeName(definition))
 
         if (lazyComposites) {
             return ClassInstance(
@@ -765,11 +749,12 @@ abstract class FhirModelResolver<
             )
         }
 
-        val elements = mutableMapOf<kotlin.String, Value?>()
-        for (child in definition.children) {
-            elements[child.elementName] = eagerChildValue(target, child)
+        val children = definition.children
+        val slots = arrayOfNulls<Value>(children.size)
+        for ((i, child) in children.withIndex()) {
+            slots[i] = eagerChildValue(target, child)
         }
-        return ClassInstance(typeQName, elements)
+        return ClassInstance(typeQName, layout(definition), slots)
     }
 
     /**
@@ -785,6 +770,19 @@ abstract class FhirModelResolver<
             values.toCqlList()
         }
     }
+
+    private val qNames = ConcurrentHashMap<kotlin.String, QName>()
+
+    private fun fhirQName(typeName: kotlin.String): QName =
+        qNames.computeIfAbsent(typeName) { QName(fhirModelNamespaceUri, it, fhirModelId) }
+
+    private val layouts = ConcurrentHashMap<BaseRuntimeElementCompositeDefinition<*>, ClassLayout>()
+
+    /** The layout of converted instances of a composite type: its children, in definition order. */
+    private fun layout(definition: BaseRuntimeElementCompositeDefinition<*>): ClassLayout =
+        layouts.computeIfAbsent(definition) {
+            ClassLayout(it.children.map { child -> child.elementName })
+        }
 
     /**
      * Whether backbone elements are named by the path that defines them (e.g. Patient.Contact), as
@@ -841,22 +839,36 @@ abstract class FhirModelResolver<
     }
 
     /**
-     * The id and extension elements of a FHIR primitive. Like all FHIR types, primitives may have
-     * an id and extensions, with or without a value.
+     * The slots of a converted FHIR primitive, in [PRIMITIVE_LAYOUT] order, with its id and
+     * extensions filled in, or null if it has neither. Like all FHIR types, primitives may have an
+     * id and extensions, with or without a value.
      */
-    private fun primitiveElements(target: IBase): MutableMap<kotlin.String, Value?> {
-        val elements = mutableMapOf<kotlin.String, Value?>()
-
-        if (target is IBaseHasExtensions) {
-            val extensionsAsCqlValues = target.extension.map { toCqlValue(it) }
-            elements["extension"] =
-                if (extensionsAsCqlValues.isEmpty()) null else extensionsAsCqlValues.toCqlList()
+    private fun primitiveSlots(target: IBase): Array<Value?>? {
+        val extension =
+            if (target is IBaseHasExtensions && target.extension.isNotEmpty()) {
+                target.extension.map { toCqlValue(it) }.toCqlList()
+            } else {
+                null
+            }
+        val id = if (target is IBaseElement) target.id?.toCqlString() else null
+        if (extension == null && id == null) {
+            return null
         }
+        return arrayOf(id, extension, null)
+    }
 
-        if (target is IBaseElement) {
-            elements["id"] = target.id?.toCqlString()
-        }
-
-        return elements
+    private fun primitiveInstance(
+        typeName: kotlin.String,
+        slots: Array<Value?>?,
+        value: Value?,
+    ): ClassInstance {
+        val instanceSlots = slots ?: arrayOfNulls(PRIMITIVE_LAYOUT.size)
+        instanceSlots[PRIMITIVE_VALUE_SLOT] = value
+        return ClassInstance(fhirQName(typeName), PRIMITIVE_LAYOUT, instanceSlots)
     }
 }
+
+/** The elements a FHIR primitive can have. */
+private val PRIMITIVE_LAYOUT = ClassLayout(listOf("id", "extension", "value"))
+
+private const val PRIMITIVE_VALUE_SLOT = 2

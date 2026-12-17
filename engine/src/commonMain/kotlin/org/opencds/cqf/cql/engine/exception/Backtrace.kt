@@ -35,8 +35,7 @@ class Backtrace(
                     topActivationFrame.library,
                     expression,
                     topActivationFrame.variables.toList().reversed(),
-                    topActivationFrame.contextName!! to
-                        contextValues[topActivationFrame.contextName],
+                    topActivationFrame.context(contextValues),
                 )
 
             for (activationFrame in activationFrameStack) {
@@ -47,8 +46,7 @@ class Backtrace(
                             activationFrame.library,
                             element,
                             activationFrame.variables.toList().reversed(),
-                            activationFrame.contextName!! to
-                                contextValues[activationFrame.contextName],
+                            activationFrame.context(contextValues),
                             activationFrame.result,
                             listOf(frame),
                         )
