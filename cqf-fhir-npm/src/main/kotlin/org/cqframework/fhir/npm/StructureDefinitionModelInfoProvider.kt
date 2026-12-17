@@ -1,13 +1,15 @@
 package org.cqframework.fhir.npm
 
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
-import java.util.Base64
+import kotlin.io.encoding.Base64
 import kotlinx.io.Buffer
 import kotlinx.io.Source
 import kotlinx.io.writeString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.cqframework.cql.cql2elm.LibraryManager
 import org.cqframework.cql.cql2elm.LibrarySourceProvider
 import org.cqframework.cql.cql2elm.ModelManager
@@ -81,12 +83,15 @@ constructor(
                 val guide = npm.implementationGuide() ?: return@mapNotNull null
                 val canonical =
                     npm.canonical()
-                        ?: guide.get("url")?.asString?.substringBefore("/ImplementationGuide/")
+                        ?: guide["url"]
+                            ?.jsonPrimitive
+                            ?.contentOrNull
+                            ?.substringBefore("/ImplementationGuide/")
                 if (canonical == null) {
                     warn("Skipped ${npm.name()}#${npm.version()}: it has no canonical")
                     return@mapNotNull null
                 }
-                IgPackage(npm, guide.get("name")?.asString ?: npm.name(), canonical)
+                IgPackage(npm, guide["name"]?.jsonPrimitive?.contentOrNull ?: npm.name(), canonical)
             }
     }
     private val snapshots = SnapshotGenerator(packages) { warn(it) }
@@ -261,14 +266,16 @@ constructor(
                     .filter { it.derivation == "constraint" && it.type != "Extension" }
                     .map { npm.read(it) }
                     // A few core examples, such as example-composition, have no snapshot
-                    .filter { JsonParser.parseString(it).asJsonObject.has("snapshot") }
+                    .filter { Json.parseToJsonElement(it).jsonObject.containsKey("snapshot") }
                     .map { StructureDefinition.fromJson(it) }
             }
     }
 
     private fun structureDefinition(json: String): StructureDefinition {
-        val obj = JsonParser.parseString(json).asJsonObject
-        return StructureDefinition.fromJson(if (obj.has("snapshot")) json else snapshots.fill(json))
+        val obj = Json.parseToJsonElement(json).jsonObject
+        return StructureDefinition.fromJson(
+            if (obj.containsKey("snapshot")) json else snapshots.fill(json)
+        )
     }
 
     /** An IG package, with the name and version its model gets. */
@@ -306,7 +313,7 @@ constructor(
             get() = settings.modelVersion ?: npm.version()
 
         /** The package's own resources of [type], as JSON. */
-        fun resources(type: String): List<kotlinx.serialization.json.JsonObject> =
+        fun resources(type: String): List<JsonObject> =
             npm.packageResources(type).map { Json.parseToJsonElement(npm.read(it)).jsonObject }
 
         val structureDefinitions: List<StructureDefinition> by lazy {
@@ -459,14 +466,16 @@ internal fun NpmPackage.read(entry: IndexEntry): String =
 
 private fun NpmPackage.implementationGuide(): JsonObject? =
     packageResources("ImplementationGuide").firstOrNull()?.let {
-        JsonParser.parseString(read(it)).asJsonObject
+        Json.parseToJsonElement(read(it)).jsonObject
     }
 
 /** The content of this type of the package's Library with this url, decoded. */
 internal fun NpmPackage.libraryContent(url: String, contentType: String): String? =
     packageResources("Library")
         .firstOrNull { it.url == url }
-        ?.let { JsonParser.parseString(read(it)).asJsonObject.getAsJsonArray("content") }
-        ?.map { it.asJsonObject }
-        ?.firstOrNull { it.get("contentType")?.asString == contentType && it.has("data") }
-        ?.let { Base64.getDecoder().decode(it.get("data").asString).decodeToString() }
+        ?.let { Json.parseToJsonElement(read(it)).jsonObject["content"] as? JsonArray }
+        ?.map { it.jsonObject }
+        ?.firstOrNull {
+            it["contentType"]?.jsonPrimitive?.contentOrNull == contentType && "data" in it
+        }
+        ?.let { Base64.decode(it.getValue("data").jsonPrimitive.content).decodeToString() }
