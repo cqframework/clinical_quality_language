@@ -61,4 +61,24 @@ class SplitEvaluatorTest {
             SplitEvaluator.split(",a,,b,".toCqlString(), ",".toCqlString()),
         )
     }
+
+    /**
+     * [#2026](https://github.com/cqframework/clinical_quality_language/issues/2026): A separator of
+     * more than one character matches as a whole string, not as a set of characters
+     */
+    @Test
+    fun testSplitWithMultiCharacterSeparator() {
+        assertEquals(
+            mutableListOf("A".toCqlString(), "B".toCqlString(), "C".toCqlString()).toCqlList(),
+            SplitEvaluator.split("A--B--C".toCqlString(), "--".toCqlString()),
+        )
+        assertEquals(
+            mutableListOf("A".toCqlString(), "B:C".toCqlString()).toCqlList(),
+            SplitEvaluator.split("A::B:C".toCqlString(), "::".toCqlString()),
+        )
+        assertEquals(
+            mutableListOf("a-b".toCqlString()).toCqlList(),
+            SplitEvaluator.split("a-b".toCqlString(), "ab".toCqlString()),
+        )
+    }
 }
