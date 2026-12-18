@@ -1843,6 +1843,9 @@ class LibraryBuilder(
             .withResultType(conversion.toType)
     }
 
+    /** References narrowed by the type tests that guard them (#720). */
+    internal val typeNarrowing = TypeNarrowing(this)
+
     internal fun reportWarning(message: String, expression: Element?) {
         val trackback =
             if (expression != null && expression.trackbacks.isNotEmpty()) expression.trackbacks[0]
@@ -2184,6 +2187,11 @@ class LibraryBuilder(
     fun convertExpression(expression: Expression, conversion: Conversion): Expression {
         return when (conversion) {
             is Conversion.Cast -> {
+                // A reference narrowed by a type test, going where its declared type fits, goes as
+                // declared rather than cast back
+                typeNarrowing.declared(expression, conversion.toType)?.let {
+                    return it
+                }
                 if (conversion.fromType is ChoiceType && conversion.toType is ChoiceType) {
                     if (conversion.fromType.isSubSetOf(conversion.toType)) {
                         // conversion between compatible choice types requires no cast (i.e.
@@ -3542,7 +3550,8 @@ class LibraryBuilder(
         return null
     }
 
-    private fun resolveAlias(identifier: String): AliasedQuerySource? {
+    /** The query source in scope that declares the alias [identifier], innermost first. */
+    internal fun resolveAlias(identifier: String): AliasedQuerySource? {
         // Need to use a for loop to go through backwards, iteration on a Stack is bottom up
         if (inQueryContext()) {
             for (i in scope.queries.indices.reversed()) {
@@ -3578,7 +3587,8 @@ class LibraryBuilder(
         return null
     }
 
-    private fun resolveQueryLet(identifier: String): LetClause? {
+    /** The let clause in scope that declares [identifier], innermost first. */
+    internal fun resolveQueryLet(identifier: String): LetClause? {
         // Need to use a for loop to go through backwards, iteration on a Stack is bottom up
         if (inQueryContext()) {
             for (i in scope.queries.indices.reversed()) {
