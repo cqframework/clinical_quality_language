@@ -6,10 +6,13 @@ import org.cqframework.cql.shared.ZERO
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument
 import org.opencds.cqf.cql.engine.execution.State
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
+import org.opencds.cqf.cql.engine.runtime.Date
 import org.opencds.cqf.cql.engine.runtime.Interval
 import org.opencds.cqf.cql.engine.runtime.List
+import org.opencds.cqf.cql.engine.runtime.Precision
 import org.opencds.cqf.cql.engine.runtime.Quantity
 import org.opencds.cqf.cql.engine.runtime.SortHelper
+import org.opencds.cqf.cql.engine.runtime.Time
 import org.opencds.cqf.cql.engine.runtime.Value
 import org.opencds.cqf.cql.engine.runtime.decimalTypeName
 import org.opencds.cqf.cql.engine.runtime.integerTypeName
@@ -75,6 +78,45 @@ object CollapseEvaluator {
         }
     }
 
+    /**
+     * The precision to compare the boundaries at: the unit of [per], or the finest precision of the
+     * point type when [per] has been added to the intervals ([perApplied]) or when the type doesn't
+     * have the unit.
+     */
+    private fun collapsePrecision(
+        intervals: kotlin.collections.List<Interval>,
+        per: Quantity,
+        perApplied: kotlin.Boolean,
+    ): String? {
+        val point = intervals.firstNotNullOfOrNull { it.start ?: it.end }
+        return when {
+            perApplied -> finestPrecision(point)
+            per.unit == "1" -> null
+            else -> comparisonPrecision(point, per.unit!!)
+        }
+    }
+
+    /** The finest precision values like [point] can be compared at: day for a Date. */
+    private fun finestPrecision(point: Value?): String = if (point is Date) "day" else "millisecond"
+
+    /**
+     * [precision], or the finest precision of [point]'s type when the type doesn't have it, such as
+     * hour for a Date (`per 1 hour`). Date and Time reject such a precision when compared, and
+     * comparing at the finest precision is what they did before.
+     */
+    private fun comparisonPrecision(point: Value?, precision: String): String {
+        val valid =
+            when (point) {
+                is Date -> Precision.fromString(precision) in DATE_PRECISIONS
+                is Time -> Precision.fromString(precision) !in DATE_PRECISIONS
+                else -> true
+            }
+        return if (valid) precision else finestPrecision(point)
+    }
+
+    private val DATE_PRECISIONS =
+        setOf(Precision.YEAR, Precision.MONTH, Precision.WEEK, Precision.DAY)
+
     fun collapse(list: Value?, per: Value?, state: State?): List? {
         if (list == null) {
             return null
@@ -107,28 +149,20 @@ object CollapseEvaluator {
 
         intervals.sortWith { left, right -> SortHelper.compare(left, right, state) }
         val effectivePer = per ?: Quantity().withValue(BigDecimal(0)).withDefaultUnit()
-        var precision = if (effectivePer.unit == "1") null else effectivePer.unit
+        // Temporal DataTypes already receive the precision adjustments at the OverlapsEvaluator
+        // and MeetsEvaluator. But they can only do full units (ms, seconds, days): They cannot do
+        // "4 days" of precision. The getIntervalWithPerApplied takes that into account.
+        val perIsOneUnit =
+            isTemporal &&
+                (effectivePer.value!!.compareTo(ONE) == 0 ||
+                    effectivePer.value.compareTo(ZERO) == 0)
+        val precision = collapsePrecision(intervals, effectivePer, isTemporal && !perIsOneUnit)
 
         var i = 0
         while (i < intervals.size - 1) {
-            var applyPer = getIntervalWithPerApplied(intervals[i], effectivePer, state)
-
-            if (isTemporal) {
-                if (
-                    effectivePer.value!!.compareTo(ONE) == 0 ||
-                        effectivePer.value.compareTo(ZERO) == 0
-                ) {
-                    // Temporal DataTypes already receive the precision adjustments at the
-                    // OverlapsEvaluator and
-                    // MeetsEvaluator.
-                    // But they can only do full units (ms, seconds, days): They cannot do "4 days"
-                    // of precision.
-                    // The getIntervalWithPerApplied takes that into account.
-                    applyPer = intervals[i]
-                } else {
-                    precision = "millisecond"
-                }
-            }
+            val applyPer =
+                if (perIsOneUnit) intervals[i]
+                else getIntervalWithPerApplied(intervals[i], effectivePer, state)
 
             val doMerge =
                 AnyTrueEvaluator.anyTrue(
