@@ -301,6 +301,14 @@
 			<expression>Split('', '')</expression>
 			<output>{ '' }</output>
 		</test>
+		<test name="SplitMultiCharacterSeparator">
+			<expression>Split('A--B--C', '--')</expression>
+			<output>{'A','B','C'}</output>
+		</test>
+		<test name="SplitMultiCharacterSeparatorPartialMatch">
+			<expression>Split('A::B:C', '::')</expression>
+			<output>{'A','B:C'}</output>
+		</test>
 	</group>
 	<group name="SplitOnMatches">
 		<test name="SplitOnMatchesNull">
