@@ -60,6 +60,11 @@ class ModelInfoBuilder(
      * them, and each resource's relationships to those contexts.
      */
     compartments: List<CompartmentDefinition> = emptyList(),
+    /**
+     * The `name` of the ValueSet with this canonical url (without a version), if it is known. An
+     * enum class whose binding name another class has takes it (see [enumType]).
+     */
+    private val valueSetNames: (String) -> String? = { null },
 ) {
     private val modelName = settings.modelName ?: ig.name
     private val model =
@@ -80,6 +85,9 @@ class ModelInfoBuilder(
      * it binds: two bindings share a class only when both match.
      */
     private val enumClassesByBinding = HashMap<Pair<String, String?>, String>()
+
+    /** The value set each enum class is for, if its binding names one. */
+    private val enumValueSets = HashMap<String, String?>()
 
     /** The names of the classes for the types this model defines, such as `Patient` or `string`. */
     private val definedTypes = HashSet<String>()
@@ -514,6 +522,7 @@ class ModelInfoBuilder(
         // declares singular stays singular (see isList)
         val keptSingular = list && inherited != null && inherited.type !is ElementType.ListOf
         val type = if (list && !keptSingular) ElementType.ListOf(itemType) else itemType
+        checkRedeclaration(owner, name, type, inherited)
         val prohibited = ed.max == "0"
         val unchanged = inherited?.type == type && !prohibited
         if (settings.emitChangedOnly && unchanged) return null
@@ -531,6 +540,72 @@ class ModelInfoBuilder(
             if (settings.includeMetadata) it.applyMetadata(ed, owner.sd.url)
         }
     }
+
+    /**
+     * Fails if [type] can't redeclare the element it inherits: the translator would refuse to load
+     * the model. The rule is the translator's (see `ClassType`): the type must be a subtype of the
+     * inherited one, or of its item type if that is a list, or, for a choice, compatible with it.
+     * This happens when a profile's base is in a model whose types are not FHIR's, such as a
+     * flattened model, where `Patient.active` is a `System.Boolean` rather than a `FHIR.boolean`.
+     */
+    private fun checkRedeclaration(
+        owner: ClassContext,
+        name: String,
+        type: ElementType,
+        inherited: InheritedElement?,
+    ) {
+        val base = inherited?.type ?: return
+        val redeclarable =
+            isSubType(type, base) ||
+                (base is ElementType.ListOf && isSubType(type, base.elementType)) ||
+                (base is ElementType.Choice && isCompatible(type, base))
+        check(redeclarable) {
+            "$modelName.${owner.className}.$name is $type, which can't redeclare the $base that " +
+                "${inherited.owner.qualifiedName} declares: ${owner.sd.url} can't be built on " +
+                "${inherited.owner.model.name} ${inherited.owner.model.version}"
+        }
+    }
+
+    /**
+     * True if [type] is [of] or a subtype of it. A class whose ancestry can't be followed to its
+     * end, through a model the builder can't see, is taken to be one: the translator checks it.
+     */
+    private fun isSubType(type: ElementType, of: ElementType): Boolean =
+        when {
+            type == of || of == ElementType.Named(SYSTEM_ANY) -> true
+            type is ElementType.ListOf ->
+                of is ElementType.ListOf && isSubType(type.elementType, of.elementType)
+            type is ElementType.Choice ->
+                if (of is ElementType.Choice) {
+                    type.choices.all { t -> of.choices.any { isSubType(t, it) } }
+                } else type.choices.all { isSubType(it, of) }
+            type is ElementType.Named && of is ElementType.Named ->
+                isSubClass(type.qualifiedName, of.qualifiedName)
+            else -> false
+        }
+
+    @Suppress("ReturnCount")
+    private fun isSubClass(name: String, of: String): Boolean {
+        // A System type derives only from System.Any
+        if (name.startsWith(SYSTEM_PREFIX)) return false
+        var last: ResolvedClass? = null
+        for (current in local.classChain(name)) {
+            if (current.qualifiedName == of) return true
+            last = current
+        }
+        // Not a class any model the builder sees has
+        if (last == null) return true
+        val end = last.classInfo.baseType ?: return false
+        return end != SYSTEM_ANY &&
+            local.resolveClass(end) == null &&
+            local.resolveClass("${last.model.name}.$end") == null
+    }
+
+    /** The translator's `ChoiceType.isCompatibleWith`, for a type redeclaring a choice. */
+    private fun isCompatible(type: ElementType, choice: ElementType.Choice): Boolean =
+        if (type is ElementType.Choice) {
+            isSubType(type, choice) || isSubType(choice, type)
+        } else choice.choices.any { isSubType(type, it) || isSubType(it, type) }
 
     @Suppress("ReturnCount")
     private fun elementType(
@@ -729,9 +804,16 @@ class ModelInfoBuilder(
     /**
      * A `code` element of a type definition with a required binding: the enum class for the
      * binding, built on first use. Two bindings share a class when their names give the same class
-     * name and they bind the same value set. A name another class has takes the suffix `Codes`, as
-     * HAPI's enums do, if that is free; else, as a name the enum class of a different binding has,
-     * it has a number added. Either way with a warning.
+     * name and they bind the same value set.
+     *
+     * A binding name another class has gives way, with a warning, to the first of these that is
+     * free, or is already the enum class for the same value set:
+     * - the bound ValueSet's `name`, which is the name HAPI gives its enum. R5 binds
+     *   `SubscriptionStatus.status` to `SubscriptionStatus`, a resource, and the ValueSet is
+     *   `SubscriptionStatusCodes`, the class `Subscription.status`'s binding already has; R5's
+     *   `Specimen.combined` binds `PublicationStatus` but its ValueSet is `SpecimenCombined`;
+     * - the binding name with the suffix `Codes`, if it names a class that is not an enum class;
+     * - the binding name with a number added.
      */
     @Suppress("ReturnCount")
     private fun enumType(ed: ElementDefinition): ElementType? {
@@ -747,29 +829,46 @@ class ModelInfoBuilder(
         val valueSet = binding.valueSet?.substringBefore('|')
         val name =
             enumClassesByBinding.getOrPut(preferred to valueSet) {
-                val taken = classes.keys + classNames.values
-                // R5 binds Subscription.status to `SubscriptionStatus`, which is also a resource:
-                // its enum class is `SubscriptionStatusCodes`, as HAPI's is
-                val suffixed = "${preferred}Codes"
-                val name =
-                    when {
-                        preferred !in taken -> preferred
-                        preferred !in enumClasses && suffixed !in taken -> suffixed
-                        else -> unusedName(preferred, taken)
-                    }
-                if (name != preferred) {
-                    val other =
-                        if (preferred in enumClasses) "the enum class for another binding"
-                        else "another class"
-                    warnings +=
-                        "The enum class for binding ${binding.name} (${valueSet ?: "no value set"}) " +
-                            "is $modelName.$name: $modelName.$preferred is $other"
-                }
-                classes[name] = enumClass(modelName, name, fhirType("Element"))
-                enumClasses += name
-                name
+                enumClassFor(binding.name, preferred, valueSet)
             }
         return ElementType.Named("$modelName.$name")
+    }
+
+    /** The enum class for a binding no earlier binding shares a class with (see [enumType]). */
+    private fun enumClassFor(bindingName: String, preferred: String, valueSet: String?): String {
+        val name = freeEnumClassName(preferred, valueSet)
+        if (name != preferred) {
+            val other =
+                if (preferred in enumClasses) "the enum class for another binding"
+                else "another class"
+            warnings +=
+                "The enum class for binding $bindingName (${valueSet ?: "no value set"}) " +
+                    "is $modelName.$name: $modelName.$preferred is $other"
+        }
+        if (name !in enumClasses) {
+            classes[name] = enumClass(modelName, name, fhirType("Element"))
+            enumClasses += name
+            enumValueSets[name] = valueSet
+        }
+        return name
+    }
+
+    /** The name for [enumClassFor]'s class: [preferred], or the first that stands in for it. */
+    private fun freeEnumClassName(preferred: String, valueSet: String?): String {
+        val taken = classes.keys + classNames.values
+        if (preferred !in taken) return preferred
+        // Free, or already the enum class for the same value set
+        fun isFree(name: String) =
+            name !in taken ||
+                (valueSet != null && name in enumClasses && enumValueSets[name] == valueSet)
+        val fromValueSet =
+            valueSet?.let(valueSetNames)?.let { enumClassName(it) }?.takeIf { it.isNotEmpty() }
+        val suffixed = "${preferred}Codes"
+        return when {
+            fromValueSet != null && isFree(fromValueSet) -> fromValueSet
+            preferred !in enumClasses && suffixed !in taken -> suffixed
+            else -> unusedName(preferred, taken)
+        }
     }
 
     private fun isPrimitiveValue(sd: StructureDefinition, ed: ElementDefinition): Boolean =
@@ -924,6 +1023,7 @@ class ModelInfoBuilder(
         private const val SYSTEM_TYPE_PREFIX = "http://hl7.org/fhirpath/System."
         private const val SYSTEM_VERSION = "1.0.0"
         private const val SYSTEM_ANY = "System.Any"
+        private const val SYSTEM_PREFIX = "System."
         private const val ELEMENT_ID = "Element.id"
         private const val RESOURCE_ID = "Resource.id"
         private const val VALUE = "value"

@@ -17,6 +17,7 @@ import org.hl7.fhir.utilities.npm.NpmPackage
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * Generates US Core 6.1.0 and QI-Core 6.0.0 from their packages and compiles us-cql-ig's libraries
@@ -166,6 +167,40 @@ internal class StructureDefinitionModelInfoProviderTests : ILoggingService {
     }
 
     /**
+     * QI-Core 6.0.0 publishes a flattened model, whose classes derive from its own, not FHIR's: its
+     * `Patient.active` is a `System.Boolean`, not a `FHIR.boolean`. An IG with a profile of
+     * QI-Core's Patient can't be built on it, so with that model served first, building fails and
+     * says why.
+     */
+    @Test
+    fun aGeneratedModelIsNotBuiltOnAFlattenedModel() {
+        val packages =
+            packages.filter { it.name() != "hl7.fhir.us.cql" && it.name() != "hl7.fhir.uv.cql" } +
+                profilePackage(
+                    "example.fhir.qiprofiled",
+                    "QiProfiled",
+                    "hl7.fhir.us.qicore" to "6.0.0",
+                    "http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-patient",
+                )
+        val modelManager = ModelManager()
+        val provider = StructureDefinitionModelInfoProvider.register(modelManager, packages)
+        modelManager.modelInfoLoader.registerModelInfoProvider(
+            NpmModelInfoProvider(packages.toMutableList(), LibraryLoader("4.0.1"), this),
+            true,
+        )
+        val error =
+            assertThrows<IllegalStateException> {
+                provider.modelForPackage("example.fhir.qiprofiled")
+            }
+        assertEquals(
+            "example.fhir.qiprofiled#1.0.0 can't be built on QICore 6.0.0, the model served for " +
+                "hl7.fhir.us.qicore#6.0.0: it is not Derived from FHIR 4.0.1, but flattened, " +
+                "with types of its own, so a Derived model can't be built on it",
+            error.message,
+        )
+    }
+
+    /**
      * Serves us-cql-ig's libraries with the `-derived` model versions replaced by the generated
      * ones.
      */
@@ -222,20 +257,36 @@ internal class StructureDefinitionModelInfoProviderTests : ILoggingService {
 
         /** An IG whose Patient profile is based on US Quality Core's, as CMS's QMD IG's is. */
         private val qualityCoreProfile: NpmPackage by lazy {
-            packageFolder(
+            profilePackage(
                 "example.fhir.profiled",
+                "Profiled",
+                "fhir.onc.us-quality-core" to "0.5.0",
+                "$QUALITY_CORE/StructureDefinition/us-quality-core-patient",
+            )
+        }
+
+        /** An IG [id], named [name], with a Patient profile whose base is [baseDefinition]. */
+        private fun profilePackage(
+            id: String,
+            name: String,
+            dependency: Pair<String, String>,
+            baseDefinition: String,
+        ): NpmPackage {
+            val canonical = "http://example.org/fhir/$id"
+            return packageFolder(
+                id,
                 "1.0.0",
-                mapOf("hl7.fhir.r4.core" to "4.0.1", "fhir.onc.us-quality-core" to "0.5.0"),
+                mapOf("hl7.fhir.r4.core" to "4.0.1", dependency),
                 mapOf(
-                    "ImplementationGuide-example.fhir.profiled.json" to
+                    "ImplementationGuide-$id.json" to
                         """
                         {
                           "resourceType": "ImplementationGuide",
-                          "id": "example.fhir.profiled",
-                          "url": "$PROFILED/ImplementationGuide/example.fhir.profiled",
-                          "name": "Profiled",
+                          "id": "$id",
+                          "url": "$canonical/ImplementationGuide/$id",
+                          "name": "$name",
                           "status": "draft",
-                          "packageId": "example.fhir.profiled",
+                          "packageId": "$id",
                           "fhirVersion": ["4.0.1"]
                         }
                         """
@@ -245,13 +296,13 @@ internal class StructureDefinitionModelInfoProviderTests : ILoggingService {
                         {
                           "resourceType": "StructureDefinition",
                           "id": "profiled-patient",
-                          "url": "$PROFILED/StructureDefinition/profiled-patient",
+                          "url": "$canonical/StructureDefinition/profiled-patient",
                           "name": "ProfiledPatient",
                           "status": "draft",
                           "kind": "resource",
                           "abstract": false,
                           "type": "Patient",
-                          "baseDefinition": "$QUALITY_CORE/StructureDefinition/us-quality-core-patient",
+                          "baseDefinition": "$baseDefinition",
                           "derivation": "constraint",
                           "differential": { "element": [ { "id": "Patient", "path": "Patient" } ] }
                         }

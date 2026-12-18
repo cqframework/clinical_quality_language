@@ -45,9 +45,11 @@ import org.hl7.fhir.utilities.npm.NpmPackage
  * - A profile whose base is in another of [packages] derives from that package's model as
  *   [baseModels] gives it, so that it is built on the model a library will be compiled against:
  *   with [register], the published model when a provider that serves it comes first, else this
- *   provider's. Failing that, it is generated here. A profile whose base is in FHIR core derives
- *   from the FHIR model, which comes from [baseModels]. StructureDefinitions without a snapshot get
- *   one generated.
+ *   provider's. Failing that, it is generated here. A served model must be Derived, requiring the
+ *   FHIR model directly or through the models it requires: a flattened model, such as the one
+ *   QI-Core 6.0.0 publishes, has types of its own, not FHIR's, and building on it is an error. A
+ *   profile whose base is in FHIR core derives from the FHIR model, which comes from [baseModels].
+ *   StructureDefinitions without a snapshot get one generated.
  * - When several of [packages] define a base, as two versions of one IG do, the profile derives
  *   from the one its `|version` names, else from the one its package depends on.
  * - The FHIR model comes from [baseModels]. If a FHIR core package (see [isFhirCore]) for its
@@ -99,6 +101,7 @@ constructor(
             }
     }
     private val snapshots = SnapshotGenerator(packages) { warn(it) }
+    private val valueSetNames = ValueSetNames(packages)
     private val models = HashMap<IgPackage, ModelInfo>()
     private val libraries = HashMap<IgPackage, String>()
     private val building = HashSet<IgPackage>()
@@ -255,7 +258,10 @@ constructor(
                 searchParameters =
                     ig.resources("SearchParameter").map { SearchParameterDefinition.fromJson(it) },
                 compartments =
-                    ig.resources("CompartmentDefinition").map { CompartmentDefinition.fromJson(it) },
+                    ig.resources("CompartmentDefinition").map {
+                        CompartmentDefinition.fromJson(it)
+                    },
+                valueSetNames = valueSetNames,
             )
         return builder.build().also { model ->
             builder.warnings.forEach { warn("${model.name} ${model.version}: $it") }
@@ -353,8 +359,10 @@ constructor(
      * package's model when one of its StructureDefinitions is first named: the one [baseModels]
      * serves for it, else the one generated here.
      */
-    private inner class PackageClassResolver(private val ig: IgPackage, fhir: ModelInfo) :
-        ModelClassResolver {
+    private inner class PackageClassResolver(
+        private val ig: IgPackage,
+        private val fhir: ModelInfo,
+    ) : ModelClassResolver {
         private val loaded = mutableListOf(fhir)
         private var resolver = ModelInfoClassResolver(loaded.toList())
 
@@ -371,17 +379,42 @@ constructor(
             val owner = ownerOf(url) ?: return null
             val dependency = igs.firstOrNull { it.npm === owner && it !== ig } ?: return null
             if (dependency in building) return null
-            val model =
-                // By name and version, as the model's requiredModelInfo will name it
+            // By name and version, as the model's requiredModelInfo will name it
+            val served =
                 baseModels(ModelIdentifier(dependency.modelName, version = dependency.modelVersion))
                     ?.takeIf {
                         it.name == dependency.modelName && it.version == dependency.modelVersion
-                    } ?: modelFor(dependency)
+                    }
+            check(served == null || isDerived(served, HashSet())) {
+                "${ig.packageId}#${ig.npm.version()} can't be built on ${served!!.name} " +
+                    "${served.version}, the model served for ${dependency.packageId}#" +
+                    "${dependency.npm.version()}: it is not Derived from ${fhir.name} " +
+                    "${fhir.version}, but flattened, with types of its own, so a Derived model " +
+                    "can't be built on it"
+            }
+            val model = served ?: modelFor(dependency)
             if (loaded.none { it.name == model.name }) {
                 loaded.add(model)
                 resolver = ModelInfoClassResolver(loaded.toList())
             }
             return resolver
+        }
+
+        /**
+         * True if [model] requires the FHIR model, directly or through the models it requires, as
+         * [baseModels] serves them.
+         */
+        private fun isDerived(model: ModelInfo, seen: MutableSet<String>): Boolean {
+            val required =
+                model.requiredModelInfo.mapNotNull { it.name?.let { n -> n to it.version } }
+            return required.any { it.first == fhir.name } ||
+                required
+                    .filter { (name, _) -> name != SYSTEM && seen.add(name) }
+                    .any { (name, version) ->
+                        baseModels(ModelIdentifier(name, version = version))?.let {
+                            isDerived(it, seen)
+                        } == true
+                    }
         }
 
         /**
@@ -424,6 +457,7 @@ constructor(
 
     companion object {
         private const val FHIR_HELPERS = "FHIRHelpers"
+        private const val SYSTEM = "System"
 
         /**
          * Registers a provider with [modelManager] ahead of the providers registered so far, the
@@ -485,6 +519,35 @@ internal fun NpmPackage.packageResources(resourceType: String): List<IndexEntry>
                 it.asString("type"),
             )
         }
+
+/**
+ * The `name` of each ValueSet in [packages], by canonical url: the first package's, where several
+ * define one. A ValueSet is read when its name is first asked for.
+ */
+internal class ValueSetNames(packages: List<NpmPackage>) : (String) -> String? {
+    private val entries: Map<String, Pair<NpmPackage, IndexEntry>> by lazy {
+        val byUrl = LinkedHashMap<String, Pair<NpmPackage, IndexEntry>>()
+        for (npm in packages) {
+            for (entry in npm.packageResources("ValueSet")) {
+                entry.url?.let { byUrl.putIfAbsent(it, npm to entry) }
+            }
+        }
+        byUrl
+    }
+    private val names = HashMap<String, String?>()
+
+    @Synchronized
+    override fun invoke(url: String): String? =
+        if (url in names) names[url]
+        else {
+            val name =
+                entries[url]?.let { (npm, entry) ->
+                    JsonParser.parseString(npm.read(entry)).asJsonObject.get("name")?.asString
+                }
+            names[url] = name
+            name
+        }
+}
 
 internal fun NpmPackage.read(entry: IndexEntry): String =
     load("package", entry.filename).use { it.readBytes().decodeToString() }

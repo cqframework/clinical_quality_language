@@ -9,12 +9,14 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.hl7.elm_modelinfo.r1.ChoiceTypeSpecifier
 import org.hl7.elm_modelinfo.r1.ClassInfo
+import org.hl7.elm_modelinfo.r1.ClassInfoElement
 import org.hl7.elm_modelinfo.r1.ModelInfo
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * The rules for type definitions on a miniature core package: a few primitives and types, two
@@ -275,11 +277,16 @@ internal class TypeDefinitionRulesTests {
         assertEquals("birthDate", model.patientBirthDatePropertyName)
     }
 
-    private fun buildIg(vararg extra: JsonObject): ModelInfoBuilder =
+    private fun buildIg(
+        vararg extra: JsonObject,
+        models: List<ModelInfo> = listOf(fhirModel),
+        valueSetNames: (String) -> String? = { null },
+    ): ModelInfoBuilder =
         ModelInfoBuilder(
             ImplementationGuideInfo("Example", "example.fhir", "1.0.0", EXAMPLE),
             (IG + extra).map { StructureDefinition.fromJson(it) },
-            ModelInfoClassResolver(listOf(fhirModel)),
+            ModelInfoClassResolver(models),
+            valueSetNames = valueSetNames,
         )
 
     private fun patientProfile(name: String, id: String = name, title: String? = null) =
@@ -410,6 +417,115 @@ internal class TypeDefinitionRulesTests {
                     "Example.WidgetProfile2: Example.WidgetProfile is another class",
             ),
             builder.warnings.filter { it.startsWith("The enum class") }.sorted(),
+        )
+    }
+
+    /**
+     * A binding name another class has gives way to the bound ValueSet's name, as HAPI names its
+     * enums, and two bindings of one value set share the class it names.
+     */
+    @Test
+    fun enumClassesFallBackToTheirValueSetsNames() {
+        fun code(name: String, binding: String, valueSet: String) =
+            El(
+                "Gadget.$name",
+                listOf("code"),
+                binding = "required" to binding,
+                valueSet = "$EXAMPLE/ValueSet/$valueSet",
+            )
+        val builder =
+            buildIg(
+                sd(
+                    "Gadget",
+                    "resource",
+                    El("Gadget.id", listOf("${SYSTEM}String"), base = "Resource.id"),
+                    code("state", "GadgetState", "states"),
+                    code("status", "Gadget", "states"),
+                    code("combined", "GadgetState", "combined"),
+                    code("kind", "Gadget", "kinds"),
+                    base = "DomainResource",
+                    canonical = EXAMPLE,
+                ),
+                valueSetNames =
+                    mapOf(
+                        "$EXAMPLE/ValueSet/states" to "GadgetState",
+                        "$EXAMPLE/ValueSet/combined" to "GadgetCombined",
+                    )::get,
+            )
+        val classes = builder.build().classes
+        assertEquals(
+            mapOf(
+                "state" to "Example.GadgetState",
+                "status" to "Example.GadgetState",
+                "combined" to "Example.GadgetCombined",
+                "kind" to "Example.GadgetCodes",
+            ),
+            classes.getValue("Gadget").types(),
+            "status binds the value set state does; kind's value set has no known name",
+        )
+        assertEquals(
+            listOf(
+                "The enum class for binding Gadget ($EXAMPLE/ValueSet/kinds) is " +
+                    "Example.GadgetCodes: Example.Gadget is another class",
+                "The enum class for binding Gadget ($EXAMPLE/ValueSet/states) is " +
+                    "Example.GadgetState: Example.Gadget is another class",
+                "The enum class for binding GadgetState ($EXAMPLE/ValueSet/combined) is " +
+                    "Example.GadgetCombined: Example.GadgetState is the enum class for another " +
+                    "binding",
+            ),
+            builder.warnings.filter { it.startsWith("The enum class") }.sorted(),
+        )
+    }
+
+    /**
+     * A flattened model's classes have types of their own, not FHIR's: a profile built on one would
+     * redeclare its elements with types the translator refuses, so the builder fails.
+     */
+    @Test
+    fun failsToRedeclareAnElementWithAnIncompatibleType() {
+        val flat =
+            ModelInfo().also { model ->
+                model.name = "Flat"
+                model.version = "1.0.0"
+                model.url = "http://example.org/flat"
+                model.typeInfo =
+                    mutableListOf(
+                        ClassInfo().also {
+                            it.namespace = "Flat"
+                            it.name = "Patient"
+                            it.identifier = "http://example.org/flat/StructureDefinition/patient"
+                            it.baseType = "System.Any"
+                            it.element =
+                                mutableListOf(
+                                    ClassInfoElement().also { e ->
+                                        e.name = "active"
+                                        e.elementType = "System.Boolean"
+                                    }
+                                )
+                        }
+                    )
+            }
+        val error =
+            assertThrows<IllegalStateException> {
+                buildIg(
+                        sd(
+                            "FlatPatientProfile",
+                            "resource",
+                            El("Patient.active", listOf("boolean")),
+                            base = "http://example.org/flat/StructureDefinition/patient",
+                            derivation = "constraint",
+                            type = "Patient",
+                            canonical = EXAMPLE,
+                        ),
+                        models = listOf(fhirModel, flat),
+                    )
+                    .build()
+            }
+        assertEquals(
+            "Example.FlatPatientProfile.active is FHIR.boolean, which can't redeclare the " +
+                "System.Boolean that Flat.Patient declares: " +
+                "$EXAMPLE/StructureDefinition/FlatPatientProfile can't be built on Flat 1.0.0",
+            error.message,
         )
     }
 

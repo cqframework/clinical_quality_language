@@ -76,10 +76,34 @@ internal class FhirCorePackageTests {
             classes.getValue("Transport").primaryCodePath,
             "new in 5.0.0, so not in the settings",
         )
+        fun type(path: String) =
+            classes
+                .getValue(path.substringBeforeLast('.'))
+                .element
+                .single { it.name == path.substringAfterLast('.') }
+                .elementType
+        // A binding name another class has gives way to its ValueSet's name, as HAPI's enums have
         assertEquals(
-            "FHIR.SubscriptionStatusCodes",
-            classes.getValue("Subscription").element.single { it.name == "status" }.elementType,
-            "SubscriptionStatus is a resource, so its enum class is named as HAPI's is",
+            mapOf(
+                "Subscription.status" to "FHIR.SubscriptionStatusCodes",
+                "SubscriptionStatus.status" to "FHIR.SubscriptionStatusCodes",
+                "ConceptMap.Property.type" to "FHIR.ConceptMapPropertyType",
+                "GraphDefinition.Node.type" to "FHIR.VersionIndependentResourceTypesAll",
+                "Specimen.combined" to "FHIR.SpecimenCombined",
+            ),
+            listOf(
+                    "Subscription.status",
+                    "SubscriptionStatus.status",
+                    "ConceptMap.Property.type",
+                    "GraphDefinition.Node.type",
+                    "Specimen.combined",
+                )
+                .associateWith { type(it) },
+        )
+        assertEquals(
+            emptyList<String>(),
+            classes.keys.filterNotNull().filter { Regex("[A-Za-z]2$").containsMatchIn(it) },
+            "no enum class is numbered",
         )
     }
 
