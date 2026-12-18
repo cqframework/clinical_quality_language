@@ -1,4 +1,6 @@
 [versions]
+cqf-fhir-api = "0.1.0"
+
 hapi = "9.0.0"
 xpp3 = "1.1.6"
 jackson2 = "2.21.8"
@@ -65,6 +67,8 @@ vanniktech-publish = "0.36.0"
 task-tree = "4.0.1"
 
 [libraries]
+cqf-fhir-api = { module = "org.cqframework:cqf-fhir-api", version.ref = "cqf-fhir-api" }
+
 hapi-fhir-bom = { module = "ca.uhn.hapi.fhir:hapi-fhir-bom", version.ref = "hapi" }
 hapi-fhir-base = { module = "ca.uhn.hapi.fhir:hapi-fhir-base" }
 hapi-fhir-client = { module = "ca.uhn.hapi.fhir:hapi-fhir-client" }
@@ -77,6 +81,7 @@ hapi-fhir-structures-r5 = { module = "ca.uhn.hapi.fhir:hapi-fhir-structures-r5" 
 xpp3 = { module = "org.ogce:xpp3", version.ref = "xpp3" }
 # HAPI 9 moved to Jackson 3 (tools.jackson), but FHIR core utilities still use Jackson 2 core
 jackson2-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson2" }
+jackson2-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson2" }
 
 ucum-java = { module = "org.fhir:ucum", version.ref = "ucum-java" }
 
