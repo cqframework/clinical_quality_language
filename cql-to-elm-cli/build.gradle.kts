@@ -1,6 +1,7 @@
 plugins {
     id("cql.kotlin-conventions")
     id("application")
+    id("cql.fhir-package-cache-conventions")
 }
 
 application { mainClass = "org.cqframework.cql.cql2elm.cli.Main" }
@@ -17,6 +18,7 @@ dependencies {
     implementation(project(":cql-to-elm"))
     implementation(project(":cqf-fhir"))
     implementation(project(":cqf-fhir-npm"))
+    implementation(project(":modelinfo-fhir"))
     implementation(project(":quick"))
     implementation(project(":qdm"))
     implementation(project(":ucum"))
