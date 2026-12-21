@@ -175,8 +175,7 @@ private val HEAD_COMMENT: String =
 @allowFluent: true
 */
 """
-        .removePrefix("\n")
-        .removeSuffix("\n")
+        .trimIndent()
 
 private val HEAD: String =
     """
@@ -364,8 +363,7 @@ Duration, and Quantity values are converted with ToQuantity, CodeableConcept wit
 and Period with ToInterval, and Ratio with ToRatio. Values of other complex types are returned unchanged.
 */
 """
-        .removePrefix("\n")
-        .removeSuffix("\n")
+        .trimIndent()
 
 private val EXTERNALS: String =
     """
@@ -563,8 +561,7 @@ define function subsumedBy(concept CodeableConcept, subsumingConcept CodeableCon
 */
 define function htmlChecks(element Element) returns Boolean: external
 """
-        .removePrefix("\n")
-        .removeSuffix("\n")
+        .trimIndent()
 
 private val PRECISION_DATETIME: String =
     """
@@ -592,8 +589,7 @@ define function ToDateTime(value dateTime):
         else null
       end
 """
-        .removePrefix("\n")
-        .removeSuffix("\n")
+        .trimIndent()
 
 private val PRECISION_DECIMAL: String =
     """
@@ -612,8 +608,7 @@ define function ToDecimal(value decimal):
       if p is null then V.value
       else Round(V.value, p)
 """
-        .removePrefix("\n")
-        .removeSuffix("\n")
+        .trimIndent()
 
 private val PRECISION_INSTANT: String =
     """
@@ -638,8 +633,7 @@ define function ToDateTime(value instant):
         else null
       end
 """
-        .removePrefix("\n")
-        .removeSuffix("\n")
+        .trimIndent()
 
 private val PRECISION_TIME: String =
     """
@@ -664,12 +658,10 @@ define function ToTime(value time):
         else null
       end
 """
-        .removePrefix("\n")
-        .removeSuffix("\n")
+        .trimIndent()
 
 private val GET_VALUE_COMMENT: String =
     """
 // New getValue() functions to support FHIRPath-style value access
 """
-        .removePrefix("\n")
-        .removeSuffix("\n")
+        .trimIndent()
