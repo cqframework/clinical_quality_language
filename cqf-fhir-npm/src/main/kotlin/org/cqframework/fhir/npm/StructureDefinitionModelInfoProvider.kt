@@ -389,8 +389,8 @@ constructor(
                 "${ig.packageId}#${ig.npm.version()} can't be built on ${served!!.name} " +
                     "${served.version}, the model served for ${dependency.packageId}#" +
                     "${dependency.npm.version()}: it is not Derived from ${fhir.name} " +
-                    "${fhir.version}, but flattened, with types of its own, so a Derived model " +
-                    "can't be built on it"
+                    "${fhir.version}, so its types are not that model's (it is flattened, or " +
+                    "built on another version of FHIR) and a Derived model can't be built on it"
             }
             val model = served ?: modelFor(dependency)
             if (loaded.none { it.name == model.name }) {
@@ -401,15 +401,16 @@ constructor(
         }
 
         /**
-         * True if [model] requires the FHIR model, directly or through the models it requires, as
-         * [baseModels] serves them.
+         * True if [model] requires the FHIR model, of its version, directly or through the models
+         * it requires, as [baseModels] serves them. A model that requires another version of FHIR
+         * is not Derived from this one.
          */
         private fun isDerived(model: ModelInfo, seen: MutableSet<String>): Boolean {
             val required =
                 model.requiredModelInfo.mapNotNull { it.name?.let { n -> n to it.version } }
-            return required.any { it.first == fhir.name } ||
+            return required.any { it.first == fhir.name && it.second == fhir.version } ||
                 required
-                    .filter { (name, _) -> name != SYSTEM && seen.add(name) }
+                    .filter { (name, _) -> name != SYSTEM && name != fhir.name && seen.add(name) }
                     .any { (name, version) ->
                         baseModels(ModelIdentifier(name, version = version))?.let {
                             isDerived(it, seen)

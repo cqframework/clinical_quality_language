@@ -12,6 +12,8 @@ import org.hl7.cql.model.ModelIdentifier
 import org.hl7.cql.model.NamespaceInfo
 import org.hl7.elm.r1.VersionedIdentifier
 import org.hl7.elm_modelinfo.r1.ClassInfo
+import org.hl7.elm_modelinfo.r1.ModelInfo
+import org.hl7.elm_modelinfo.r1.ModelSpecifier
 import org.hl7.fhir.r5.context.ILoggingService
 import org.hl7.fhir.utilities.npm.NpmPackage
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -194,8 +196,49 @@ internal class StructureDefinitionModelInfoProviderTests : ILoggingService {
             }
         assertEquals(
             "example.fhir.qiprofiled#1.0.0 can't be built on QICore 6.0.0, the model served for " +
-                "hl7.fhir.us.qicore#6.0.0: it is not Derived from FHIR 4.0.1, but flattened, " +
-                "with types of its own, so a Derived model can't be built on it",
+                "hl7.fhir.us.qicore#6.0.0: it is not Derived from FHIR 4.0.1, so its types are " +
+                "not that model's (it is flattened, or built on another version of FHIR) and a " +
+                "Derived model can't be built on it",
+            error.message,
+        )
+    }
+
+    /** A served model Derived from another version of FHIR is not Derived from this one. */
+    @Test
+    fun aGeneratedModelIsNotBuiltOnAModelOfAnotherFhirVersion() {
+        val packages =
+            packages.filter { it.name() != "hl7.fhir.us.cql" && it.name() != "hl7.fhir.uv.cql" } +
+                profilePackage(
+                    "example.fhir.qiprofiled",
+                    "QiProfiled",
+                    "hl7.fhir.us.qicore" to "6.0.0",
+                    "http://hl7.org/fhir/us/qicore/StructureDefinition/qicore-patient",
+                )
+        val modelManager = ModelManager()
+        val stu3QiCore =
+            ModelInfo().also {
+                it.name = "QICore"
+                it.version = "6.0.0"
+                it.requiredModelInfo =
+                    mutableListOf(ModelSpecifier().withName("FHIR").withVersion("3.0.0"))
+            }
+        val provider =
+            StructureDefinitionModelInfoProvider(
+                packages,
+                { id ->
+                    if (id.id == "QICore") stu3QiCore
+                    else runCatching { modelManager.modelInfoLoader.getModelInfo(id) }.getOrNull()
+                },
+            )
+        val error =
+            assertThrows<IllegalStateException> {
+                provider.modelForPackage("example.fhir.qiprofiled")
+            }
+        assertEquals(
+            "example.fhir.qiprofiled#1.0.0 can't be built on QICore 6.0.0, the model served for " +
+                "hl7.fhir.us.qicore#6.0.0: it is not Derived from FHIR 4.0.1, so its types are " +
+                "not that model's (it is flattened, or built on another version of FHIR) and a " +
+                "Derived model can't be built on it",
             error.message,
         )
     }
