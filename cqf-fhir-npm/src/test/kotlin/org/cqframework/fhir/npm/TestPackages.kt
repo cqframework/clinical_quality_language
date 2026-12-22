@@ -15,11 +15,14 @@ internal val testPackageCache: FilesystemPackageCacheManager by lazy {
 }
 
 /** A package folder with these files, written to a temporary folder. */
+@Suppress("LongParameterList")
 internal fun packageFolder(
     name: String,
     version: String,
     dependencies: Map<String, String> = mapOf("hl7.fhir.r4.core" to "4.0.1"),
     files: Map<String, String>,
+    canonical: String = "http://example.org/fhir/$name",
+    type: String = "IG",
 ): NpmPackage {
     val root = Files.createTempDirectory(name).toFile()
     val folder = File(root, "package").apply { mkdirs() }
@@ -29,9 +32,9 @@ internal fun packageFolder(
             {
               "name": "$name",
               "version": "$version",
-              "canonical": "http://example.org/fhir/$name",
+              "canonical": "$canonical",
               "fhirVersions": ["4.0.1"],
-              "type": "IG",
+              "type": "$type",
               "dependencies": {
                 ${dependencies.entries.joinToString(",\n") { (id, v) -> "\"$id\": \"$v\"" }}
               }
