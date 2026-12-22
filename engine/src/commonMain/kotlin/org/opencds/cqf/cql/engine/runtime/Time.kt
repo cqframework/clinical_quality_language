@@ -3,6 +3,7 @@ package org.opencds.cqf.cql.engine.runtime
 import kotlin.js.JsExport
 import kotlin.js.JsName
 import org.cqframework.cql.shared.JsOnlyExport
+import org.opencds.cqf.cql.engine.exception.InvalidPrecision
 import org.opencds.cqf.cql.engine.exception.InvalidTime
 import org.opencds.cqf.cql.engine.util.LocalTime
 import org.opencds.cqf.cql.engine.util.localTimeParse
@@ -164,6 +165,16 @@ class Time(val time: LocalTime, override val precision: Precision) : BaseTempora
     }
 
     override fun compare(other: BaseTemporal, forSort: kotlin.Boolean): Int? {
+        // Seconds and milliseconds are combined as a single precision using a decimal (Equal,
+        // Equivalent, Greater, Less), so a value given to seconds compares as one with 0
+        // milliseconds instead of having no value at millisecond precision. A value given to
+        // seconds can still hold milliseconds (withPrecision keeps them), so they are dropped
+        // first.
+        if (other is Time && mixesSecondsAndMilliseconds(other)) {
+            return this.toMilliseconds()
+                .compareToPrecision(other.toMilliseconds(), Precision.MILLISECOND)
+        }
+
         val differentPrecisions = this.precision != other.precision
 
         if (differentPrecisions) {
@@ -183,6 +194,14 @@ class Time(val time: LocalTime, override val precision: Precision) : BaseTempora
 
     @JsExport.Ignore
     override fun compareToPrecision(other: BaseTemporal, p: Precision): Int? {
+        // After, Before, Same As, Same Or After and Same Or Before: "For Time values, precision
+        // must be one of …" (and for After, "or an error is thrown")
+        if (p !in COMPARABLE_PRECISIONS) {
+            throw InvalidPrecision(
+                "Time values can't be compared at ${p.name.lowercase()} precision; precision " +
+                    "must be one of: hour, minute, second, or millisecond"
+            )
+        }
         var precision = p
         val leftMeetsPrecisionRequirements = this.precision.toTimeIndex() >= precision.toTimeIndex()
         val rightMeetsPrecisionRequirements =
@@ -217,9 +236,26 @@ class Time(val time: LocalTime, override val precision: Precision) : BaseTempora
         return this.compare(other, true)!!
     }
 
-    private val hash: Int by lazy { listOf(time, precision).hashCode() }
+    /** This value at millisecond precision, with nothing finer than its own precision kept. */
+    private fun toMilliseconds() =
+        Time(time.truncatedTo(precision.toChronoUnit()), Precision.MILLISECOND)
 
-    override fun hashCode(): Int = hash
+    /** One value is given to seconds and the other to milliseconds. */
+    private fun mixesSecondsAndMilliseconds(other: Time) =
+        this.precision != other.precision &&
+            this.precision in SECONDS_OR_MILLISECONDS &&
+            other.precision in SECONDS_OR_MILLISECONDS
+
+    private var hash = 0
+
+    override fun hashCode(): Int {
+        var result = hash
+        if (result == 0) {
+            result = listOf(time, precision).hashCode()
+            hash = result
+        }
+        return result
+    }
 
     override fun equals(other: Any?): kotlin.Boolean =
         this === other || (other is Time && time == other.time && precision == other.precision)
@@ -244,3 +280,7 @@ class Time(val time: LocalTime, override val precision: Precision) : BaseTempora
         return "@T${toStringInner()}"
     }
 }
+
+/** The precisions Time values can be compared at. */
+private val COMPARABLE_PRECISIONS =
+    setOf(Precision.HOUR, Precision.MINUTE, Precision.SECOND, Precision.MILLISECOND)

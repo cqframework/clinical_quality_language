@@ -99,108 +99,180 @@
     "resource": "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.113883.3.526.3.1090"
   } ],
   "parameter": [ {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Interval<System.DateTime>"
+    } ],
     "name": "Measurement Period",
     "use": "in",
     "min": 0,
     "max": "1",
     "type": "Period"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "QICore.Patient"
+    } ],
     "name": "Patient",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Initial Population",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Denominator",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Denominator Exclusions",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Has ACEI or ARB or ARNI Ordered",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Is Currently Taking ACEI or ARB or ARNI",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Numerator",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Has Allergy or Intolerance to ACEI or ARB or ARNI Ingredient",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Has Diagnosis of Allergy or Intolerance to ACEI or ARB",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Has Diagnosis of Pregnancy",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Has Diagnosis of Renal Failure Due to ACEI",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Denominator Exceptions",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "boolean"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Tuple { codes List<System.Code>, display System.String }"
+    } ],
     "name": "SDE Ethnicity",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "List<Tuple { code System.Concept, period Interval<System.DateTime> }>"
+    } ],
     "name": "SDE Payer",
     "use": "out",
     "min": 0,
     "max": "*",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Tuple { codes List<System.Code>, display System.String }"
+    } ],
     "name": "SDE Race",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Code"
+    } ],
     "name": "SDE Sex",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Coding"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Has Medical or Patient Reason for Not Ordering ACEI or ARB or ARNI",
     "use": "out",
     "min": 0,
