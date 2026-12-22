@@ -30,7 +30,7 @@ object RetrieveEvaluator {
                This whole block is a bit a hack in the sense that the need to switch to the context (e.g. Practitioner) identifies itself in a non-domain specific way
             */
             val contextValue = visitor.visitExpression(context, state)
-                ?: return emptyList<Value?>().toCqlList()
+                ?: return List.EMPTY_LIST
             val dataProvider =
                 state!!
                     .environment
