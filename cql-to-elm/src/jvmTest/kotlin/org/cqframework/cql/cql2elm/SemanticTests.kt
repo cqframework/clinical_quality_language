@@ -908,6 +908,24 @@ class SemanticTests {
     }
 
     @Test
+    fun warnsWhenChoiceOverloadsOverlap() {
+        val translator = runSemanticTest("ChoiceOverloadOverlap.cql", 0)
+        val overlaps = translator.warnings.filter { " overlaps " in it.message!! }
+        assertThat(
+            overlaps.map { it.message!!.substringBefore(":") },
+            Matchers.contains(
+                "Foo(choice<System.Decimal,System.Integer>) overlaps Foo(System.Integer)",
+                "Bar(System.String, choice<System.Decimal,System.Integer>) overlaps " +
+                    "Bar(System.String, System.Decimal)",
+                "Baz(choice<System.Decimal,System.Integer,System.String>) overlaps " +
+                    "Baz(choice<System.Decimal,System.Integer>)",
+            ),
+        )
+        // Each is reported where the second of the two overloads is defined
+        assertThat(overlaps.map { it.locator!!.startLine }, Matchers.contains(5, 9, 13))
+    }
+
+    @Test
     @Throws(IOException::class)
     fun testIdentifierDoesNotResolveCaseMismatchExistIdentifier() {
         val translator =

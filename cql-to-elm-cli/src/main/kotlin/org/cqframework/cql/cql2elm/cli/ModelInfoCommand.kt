@@ -14,16 +14,22 @@ import joptsimple.OptionParser
 import org.cqframework.cql.cql2elm.ModelManager
 import org.cqframework.cql.modelinfo.fhir.ModelInfoSettings
 import org.cqframework.cql.modelinfo.fhir.writeModelInfoXml
+import org.cqframework.fhir.npm.LibraryLoader
+import org.cqframework.fhir.npm.NpmModelInfoProvider
 import org.cqframework.fhir.npm.StructureDefinitionModelInfoProvider
+import org.cqframework.fhir.npm.isFhirCore
+import org.hl7.fhir.r5.context.ILoggingService
 import org.hl7.fhir.utilities.npm.FilesystemPackageCacheManager
 import org.hl7.fhir.utilities.npm.NpmPackage
 
 /**
  * `modelinfo`: writes the model an IG's StructureDefinitions define, as `<Model>-ModelInfo.xml`,
- * and its Common library, as `<Model>Common.cql`.
+ * and its Common library, as `<Model>Common.cql`. Given a FHIR core package, it writes the FHIR
+ * model and FHIRHelpers instead.
  *
  * ```
  * cql-to-elm-cli modelinfo --ig hl7.fhir.us.core#6.1.0 --package hl7.fhir.us.cql#2.0.0 --output out
+ * cql-to-elm-cli modelinfo --ig hl7.fhir.r5.core#5.0.0 --output out
  * ```
  *
  * `--ig` and `--package` take a package id and version, loaded from the FHIR package cache, or a
@@ -32,6 +38,10 @@ import org.hl7.fhir.utilities.npm.NpmPackage
  * cache, `~/.fhir/packages` unless `--package-cache` names another; a version given with `--ig` or
  * `--package` is used in place of the one a package depends on, with a warning. Settings are found
  * in any of the packages, or given as files with `--settings`.
+ *
+ * The IG's model is built on the models of the packages it depends on as a library compiled in
+ * those packages' company would get them: the one a package publishes, as
+ * `Library/<name>-ModelInfo`, where there is one, else one generated from its StructureDefinitions.
  */
 object ModelInfoCommand {
     const val NAME = "modelinfo"
@@ -45,7 +55,11 @@ object ModelInfoCommand {
         val parser = OptionParser()
         val ig =
             parser
-                .accepts("ig", "The IG to build the model for: id#version, or a package folder")
+                .accepts(
+                    "ig",
+                    "The IG, or FHIR core package, to build the model for: id#version, or a " +
+                        "package folder",
+                )
                 .withRequiredArg()
                 .required()
         val extra =
@@ -60,11 +74,6 @@ object ModelInfoCommand {
                 .accepts("settings", "A cql-modelinfosettings Parameters resource, as JSON")
                 .withRequiredArg()
                 .ofType(File::class.java)
-        val usePublished =
-            parser.accepts(
-                "use-published",
-                "Use the model and Common library the IG publishes, if it does, instead of generating them",
-            )
         val output =
             parser
                 .accepts("output", "The folder to write the model info and Common library to")
@@ -113,13 +122,26 @@ object ModelInfoCommand {
                     ModelInfoSettings.fromParametersJson(it.readText())
                 }
 
+            val modelManager = ModelManager()
             val provider =
                 StructureDefinitionModelInfoProvider.register(
-                    ModelManager(),
+                    modelManager,
                     loaded,
                     settings = settings,
-                    usePublished = options.has(usePublished),
+                    // Only a core package asked for itself gets a generated FHIR model: an IG
+                    // built on one would not load with the published FHIR model
+                    generateFhirModel = target.isFhirCore(),
                 )
+            // Ahead of the generating provider, so that a dependency's published model is the one
+            // the IG's model builds on
+            modelManager.modelInfoLoader.registerModelInfoProvider(
+                NpmModelInfoProvider(
+                    loaded.toMutableList(),
+                    LibraryLoader(target.fhirVersion()),
+                    NoLogging,
+                ),
+                true,
+            )
             val model =
                 provider.modelForPackage(target.name(), target.version())
                     ?: run {
@@ -127,12 +149,12 @@ object ModelInfoCommand {
                         err.println("${target.name()} has no ImplementationGuide resource")
                         return 1
                     }
-            val library = provider.commonLibraryForPackage(target.name(), target.version())!!
+            val (libraryName, library) = library(provider, target, model.name!!)
 
             val directory = output.value(options)
             directory.mkdirs()
             val modelFile = File(directory, "${model.name}-ModelInfo.xml")
-            val libraryFile = File(directory, "${model.name}Common.cql")
+            val libraryFile = File(directory, "$libraryName.cql")
             modelFile.writeText(indented(writeModelInfoXml(model)))
             libraryFile.writeText(library)
             provider.warnings.forEach { err.println("warning: $it") }
@@ -145,6 +167,22 @@ object ModelInfoCommand {
             loader?.close()
         }
     }
+
+    /**
+     * The library to write with the model, by name: FHIRHelpers for a FHIR core package, else the
+     * IG's Common library.
+     */
+    private fun library(
+        provider: StructureDefinitionModelInfoProvider,
+        target: NpmPackage,
+        modelName: String,
+    ): Pair<String, String> =
+        if (target.isFhirCore()) {
+            "FHIRHelpers" to provider.fhirHelpersForPackage(target.name())!!
+        } else {
+            "${modelName}Common" to
+                provider.commonLibraryForPackage(target.name(), target.version())!!
+        }
 
     /** [xml] indented, as published model infos are, so that versions diff line by line. */
     private fun indented(xml: String): String {
@@ -221,4 +259,13 @@ private class PackageLoader(
     override fun close() {
         copies.forEach { it.deleteRecursively() }
     }
+}
+
+/** Leaves out the package manager's progress messages, which the command doesn't report. */
+private object NoLogging : ILoggingService {
+    override fun logMessage(message: String?) = Unit
+
+    override fun logDebugMessage(category: ILoggingService.LogCategory?, message: String?) = Unit
+
+    @Deprecated("Deprecated in FHIR core") override fun isDebugLogging(): Boolean = false
 }

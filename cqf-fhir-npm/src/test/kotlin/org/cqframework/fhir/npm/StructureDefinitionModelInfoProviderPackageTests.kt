@@ -13,6 +13,7 @@ import org.hl7.cql.model.ModelIdentifier
 import org.hl7.cql.model.NamespaceManager
 import org.hl7.elm_modelinfo.r1.ClassInfo
 import org.hl7.elm_modelinfo.r1.ModelInfo
+import org.hl7.fhir.r5.context.ILoggingService
 import org.hl7.fhir.utilities.npm.NpmPackage
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -69,28 +70,34 @@ internal class StructureDefinitionModelInfoProviderPackageTests {
     }
 
     @Test
-    fun usesThePublishedModelAndLibrary() {
+    fun generatesTheModelAndLibraryAPackagePublishes() {
         val published = fixture("example.fhir.published")
         val provider = StructureDefinitionModelInfoProvider(listOf(published), { fhirModel })
-        val model = provider.load(ModelIdentifier("Published", version = "1.0.0"))!!
-        assertEquals("pub", model.targetQualifier, "the published model's own qualifier")
-        assertTrue(
-            "define fluent function published" in
-                provider.commonLibraryForPackage("example.fhir.published")!!
-        )
-
-        val generating =
-            StructureDefinitionModelInfoProvider(
-                listOf(published),
-                { fhirModel },
-                usePublished = false,
-            )
         assertEquals(
             "published",
-            generating.modelForPackage("example.fhir.published")!!.targetQualifier,
+            provider.load(ModelIdentifier("Published", version = "1.0.0"))!!.targetQualifier,
         )
         assertTrue(
-            "@comment: Generated" in generating.commonLibraryForPackage("example.fhir.published")!!
+            "@comment: Generated" in provider.commonLibraryForPackage("example.fhir.published")!!
+        )
+
+        // The published ones are NpmModelInfoProvider's to serve: registered after the
+        // generating provider, they come first
+        val modelManager = ModelManager()
+        StructureDefinitionModelInfoProvider.register(modelManager, listOf(core, published))
+        val identifier = ModelIdentifier("Published", version = "1.0.0")
+        assertEquals(
+            "published",
+            modelManager.modelInfoLoader.getModelInfo(identifier).targetQualifier,
+        )
+        modelManager.modelInfoLoader.registerModelInfoProvider(
+            NpmModelInfoProvider(mutableListOf(published), LibraryLoader("4.0.1"), NoLogging),
+            true,
+        )
+        assertEquals(
+            "pub",
+            modelManager.modelInfoLoader.getModelInfo(identifier.copy()).targetQualifier,
+            "the published model's own qualifier",
         )
     }
 
@@ -375,6 +382,15 @@ internal class StructureDefinitionModelInfoProviderPackageTests {
         } finally {
             pool.shutdown()
         }
+    }
+
+    private object NoLogging : ILoggingService {
+        override fun logMessage(message: String?) = Unit
+
+        override fun logDebugMessage(category: ILoggingService.LogCategory?, message: String?) =
+            Unit
+
+        @Deprecated("Deprecated in FHIR core") override fun isDebugLogging(): Boolean = false
     }
 
     companion object {

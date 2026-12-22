@@ -1,11 +1,9 @@
 package org.cqframework.fhir.npm
 
-import kotlin.io.encoding.Base64
 import kotlinx.io.Buffer
 import kotlinx.io.Source
 import kotlinx.io.writeString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -31,7 +29,6 @@ import org.hl7.cql.model.NamespaceManager
 import org.hl7.elm.r1.VersionedIdentifier
 import org.hl7.elm_modelinfo.r1.ContextInfo
 import org.hl7.elm_modelinfo.r1.ModelInfo
-import org.hl7.elm_modelinfo.r1.serializing.parseModelInfoXml
 import org.hl7.fhir.utilities.VersionUtilities
 import org.hl7.fhir.utilities.npm.NpmPackage
 
@@ -42,13 +39,24 @@ import org.hl7.fhir.utilities.npm.NpmPackage
  *   the package version. Settings are matched by `modelNamespace` or `modelUrl`: those given as
  *   [settings] first, then those found in any of the packages, if their `modelVersion` is missing
  *   or is the IG package's version.
- * - A model or Common library the package publishes, as `Library/<name>-ModelInfo` or
- *   `Library/<name>Common`, is used instead of generating one.
- * - A profile whose base is in another of [packages] derives from that package's model, which is
- *   built the same way; one whose base is in FHIR core derives from the FHIR model, which comes
- *   from [baseModels]. StructureDefinitions without a snapshot get one generated.
+ * - Models and libraries are only generated: a model or Common library a package publishes, as
+ *   `Library/<name>-ModelInfo` or `Library/<name>Common`, is left to [NpmModelInfoProvider] and
+ *   [NpmLibrarySourceProvider], as is one that names a model no package here defines, such as the
+ *   `USCore 6.1.0-derived` that us-cql-ig publishes.
+ * - A profile whose base is in another of [packages] derives from that package's model as
+ *   [baseModels] gives it, so that it is built on the model a library will be compiled against:
+ *   with [register], the published model when a provider that serves it comes first, else this
+ *   provider's. Failing that, it is generated here. A served model must be Derived, requiring the
+ *   FHIR model directly or through the models it requires: a flattened model, such as the one
+ *   QI-Core 6.0.0 publishes, has types of its own, not FHIR's, and building on it is an error. A
+ *   profile whose base is in FHIR core derives from the FHIR model, which comes from [baseModels].
+ *   StructureDefinitions without a snapshot get one generated.
  * - When several of [packages] define a base, as two versions of one IG do, the profile derives
  *   from the one its `|version` names, else from the one its package depends on.
+ * - The FHIR model comes from [baseModels]. If a FHIR core package (see [isFhirCore]) for its
+ *   version is among [packages], and [baseModels] has no model for that version (FHIR 5.0.0, for
+ *   one) or [generateFhirModel] is true, the FHIR model is generated from the core package instead,
+ *   and the provider serves a FHIRHelpers generated for it.
  * - A model or library asked for without a version is the latest of those that match.
  * - Each model and library is built once. The provider may be shared between threads: one builds at
  *   a time.
@@ -56,15 +64,17 @@ import org.hl7.fhir.utilities.npm.NpmPackage
  *   with a warning.
  *
  * Register it ahead of the bundled providers, or `using USCore version '6.1.0'` resolves to the
- * bundled model: see [register].
+ * bundled model: see [register]. Which of a published and a generated model with the same name and
+ * version a library gets is the order the providers are registered in.
  *
  * @param packages the IG packages and the packages they depend on, including FHIR core if any
  *   StructureDefinition lacks a snapshot
- * @param baseModels the models this one builds on that no package provides, such as FHIR
+ * @param baseModels the models this one builds on, such as FHIR and the models of the packages its
+ *   profiles' bases are in, as they will be served
  * @param settings settings for models that no package carries, matched the same way
- * @param usePublished whether a model or Common library a package publishes is used instead of
- *   generating one. QI-Core 6.0.0, for example, publishes its flattened model, which libraries
- *   written for Derived ModelInfo can't compile against.
+ * @param generateFhirModel whether the FHIR model is generated from a FHIR core package among
+ *   [packages] even when [baseModels] has a published one. Models built on a generated FHIR model
+ *   only load with it, since it has classes for FHIR's own profiles.
  */
 @Suppress("TooManyFunctions")
 class StructureDefinitionModelInfoProvider
@@ -73,7 +83,7 @@ constructor(
     private val packages: List<NpmPackage>,
     private val baseModels: (ModelIdentifier) -> ModelInfo?,
     private val settings: List<ModelInfoSettings> = emptyList(),
-    private val usePublished: Boolean = true,
+    private val generateFhirModel: Boolean = false,
 ) : ModelInfoProvider, LibrarySourceProvider, NamespaceAware {
     private val warningList = LinkedHashSet<String>()
     private val igs: List<IgPackage> by lazy {
@@ -95,9 +105,18 @@ constructor(
             }
     }
     private val snapshots = SnapshotGenerator(packages) { warn(it) }
+    private val valueSetNames = ValueSetNames(packages)
     private val models = HashMap<IgPackage, ModelInfo>()
     private val libraries = HashMap<IgPackage, String>()
     private val building = HashSet<IgPackage>()
+    private val cores =
+        FhirCorePackages(
+            packages,
+            baseModels,
+            generateFhirModel,
+            { settings + packageSettings },
+            warningList,
+        )
 
     /** Problems found while building models and libraries. */
     val warnings: List<String>
@@ -129,27 +148,40 @@ constructor(
 
     @Synchronized
     override fun load(modelIdentifier: ModelIdentifier): ModelInfo? =
-        latest(
-                igs.filter {
-                    it.matches(modelIdentifier.id, modelIdentifier.version, modelIdentifier.system)
-                }
-            )
-            ?.let { modelFor(it) }
+        if (modelIdentifier.id == FhirBaseModel.NAME) {
+            cores.generated(modelIdentifier.version, modelIdentifier.system)?.model
+        } else {
+            latest(
+                    igs.filter {
+                        it.matches(
+                            modelIdentifier.id,
+                            modelIdentifier.version,
+                            modelIdentifier.system,
+                        )
+                    }
+                )
+                ?.let { modelFor(it) }
+        }
 
     @Synchronized
     override fun getLibrarySource(libraryIdentifier: VersionedIdentifier): Source? {
-        val ig =
-            latest(
-                igs.filter {
-                    "${it.modelName}Common" == libraryIdentifier.id &&
-                        it.matches(
-                            it.modelName,
-                            libraryIdentifier.version,
-                            libraryIdentifier.system,
-                        )
-                }
-            ) ?: return null
-        return Buffer().apply { writeString(commonLibraryFor(ig)) }
+        val text =
+            if (libraryIdentifier.id == FHIR_HELPERS) {
+                cores.generated(libraryIdentifier.version, null)?.fhirHelpers
+            } else {
+                latest(
+                        igs.filter {
+                            "${it.modelName}Common" == libraryIdentifier.id &&
+                                it.matches(
+                                    it.modelName,
+                                    libraryIdentifier.version,
+                                    libraryIdentifier.system,
+                                )
+                        }
+                    )
+                    ?.let { commonLibraryFor(it) }
+            }
+        return text?.let { Buffer().apply { writeString(it) } }
     }
 
     /** The IG with the latest model version, of those that match a request. */
@@ -175,17 +207,23 @@ constructor(
     }
 
     /**
-     * The model for the IG whose package has this id, and this version if given, generated or
-     * published.
+     * The model for the IG, or FHIR core package, whose package has this id, and this version if
+     * given: generated, except a FHIR model [baseModels] serves.
      */
     @Synchronized
     @JvmOverloads
     fun modelForPackage(packageId: String, version: String? = null): ModelInfo? =
-        igPackage(packageId, version)?.let { modelFor(it) }
+        cores.forPackage(packageId, version)?.let { cores.model(it.version) }
+            ?: igPackage(packageId, version)?.let { modelFor(it) }
+
+    /** FHIRHelpers for the model of the FHIR core package with this id, if it is generated. */
+    @Synchronized
+    @JvmOverloads
+    fun fhirHelpersForPackage(packageId: String, version: String? = null): String? =
+        cores.forPackage(packageId, version)?.takeIf { it.isGenerated }?.fhirHelpers
 
     /**
-     * The Common library source for the IG whose package has this id, and this version if given,
-     * generated or published.
+     * The Common library generated for the IG whose package has this id, and this version if given.
      */
     @Synchronized
     @JvmOverloads
@@ -205,7 +243,7 @@ constructor(
         models.getOrPut(ig) {
             require(building.add(ig)) { "Models of ${ig.packageId} depend on each other" }
             try {
-                (if (usePublished) ig.publishedModel() else null) ?: generateModel(ig)
+                generateModel(ig)
             } finally {
                 building.remove(ig)
             }
@@ -216,7 +254,7 @@ constructor(
             ModelInfoBuilder(
                 ImplementationGuideInfo(ig.igName, ig.packageId, ig.npm.version(), ig.canonical),
                 ig.structureDefinitions,
-                PackageClassResolver(ig, fhirModel(ig)),
+                PackageClassResolver(ig, cores.model(ig.npm.fhirVersion())),
                 ig.settings,
                 dependencyDefinitions = coreProfiles,
                 // For the resources the IG defines: their searches, with includeMetadata, and
@@ -224,7 +262,10 @@ constructor(
                 searchParameters =
                     ig.resources("SearchParameter").map { SearchParameterDefinition.fromJson(it) },
                 compartments =
-                    ig.resources("CompartmentDefinition").map { CompartmentDefinition.fromJson(it) },
+                    ig.resources("CompartmentDefinition").map {
+                        CompartmentDefinition.fromJson(it)
+                    },
+                valueSetNames = valueSetNames,
             )
         return builder.build().also { model ->
             builder.warnings.forEach { warn("${model.name} ${model.version}: $it") }
@@ -233,30 +274,23 @@ constructor(
 
     private fun commonLibraryFor(ig: IgPackage): String =
         libraries.getOrPut(ig) {
-            (if (usePublished) ig.publishedLibrary("${ig.modelName}Common") else null)
-                ?: run {
-                    val model = modelFor(ig)
-                    val builder =
-                        CommonLibraryBuilder(
-                            model,
-                            ig.structureDefinitions,
-                            ModelInfoClassResolver(listOf(fhirModel(ig), model)),
-                            ig.settings,
-                        )
-                    builder.build().also {
-                        builder.warnings.forEach { warn("${builder.libraryName}: $it") }
-                    }
-                }
-        }
-
-    private fun fhirModel(ig: IgPackage): ModelInfo =
-        requireNotNull(baseModels(ModelIdentifier("FHIR", version = ig.npm.fhirVersion()))) {
-            "No FHIR ${ig.npm.fhirVersion()} model for ${ig.packageId}"
+            val model = modelFor(ig)
+            val builder =
+                CommonLibraryBuilder(
+                    model,
+                    ig.structureDefinitions,
+                    ModelInfoClassResolver(listOf(cores.model(ig.npm.fhirVersion()), model)),
+                    ig.settings,
+                )
+            builder.build().also {
+                builder.warnings.forEach { warn("${builder.libraryName}: $it") }
+            }
         }
 
     /**
-     * FHIR core's own profiles, such as `vitalsigns`, which have no class in the FHIR model: a
-     * profile based on one derives from the class for its type.
+     * FHIR core's own profiles, such as `vitalsigns`, which have no class in the published FHIR
+     * models: a profile based on one derives from the class for its type. A generated FHIR model
+     * has a class for each.
      */
     private val coreProfiles: List<StructureDefinition> by lazy {
         packages
@@ -324,22 +358,17 @@ constructor(
             name == modelName &&
                 (version == null || version == modelVersion) &&
                 (system == null || system == canonical || system == settings.modelUrl)
-
-        fun publishedModel(): ModelInfo? =
-            npm.libraryContent("$canonical/Library/$modelName-ModelInfo", "application/xml")?.let {
-                parseModelInfoXml(it)
-            }
-
-        fun publishedLibrary(name: String): String? =
-            npm.libraryContent("$canonical/Library/$name", "text/cql")
     }
 
     /**
-     * Resolves classes in the FHIR model and in the models of the other packages, building a
-     * package's model when one of its StructureDefinitions is first named.
+     * Resolves classes in the FHIR model and in the models of the other packages, loading a
+     * package's model when one of its StructureDefinitions is first named: the one [baseModels]
+     * serves for it, else the one generated here.
      */
-    private inner class PackageClassResolver(private val ig: IgPackage, fhir: ModelInfo) :
-        ModelClassResolver {
+    private inner class PackageClassResolver(
+        private val ig: IgPackage,
+        private val fhir: ModelInfo,
+    ) : ModelClassResolver {
         private val loaded = mutableListOf(fhir)
         private var resolver = ModelInfoClassResolver(loaded.toList())
 
@@ -356,12 +385,43 @@ constructor(
             val owner = ownerOf(url) ?: return null
             val dependency = igs.firstOrNull { it.npm === owner && it !== ig } ?: return null
             if (dependency in building) return null
-            val model = modelFor(dependency)
+            // By name and version, as the model's requiredModelInfo will name it
+            val served =
+                baseModels(ModelIdentifier(dependency.modelName, version = dependency.modelVersion))
+                    ?.takeIf {
+                        it.name == dependency.modelName && it.version == dependency.modelVersion
+                    }
+            check(served == null || isDerived(served, HashSet())) {
+                "${ig.packageId}#${ig.npm.version()} can't be built on ${served!!.name} " +
+                    "${served.version}, the model served for ${dependency.packageId}#" +
+                    "${dependency.npm.version()}: it is not Derived from ${fhir.name} " +
+                    "${fhir.version}, so its types are not that model's (it is flattened, or " +
+                    "built on another version of FHIR) and a Derived model can't be built on it"
+            }
+            val model = served ?: modelFor(dependency)
             if (loaded.none { it.name == model.name }) {
                 loaded.add(model)
                 resolver = ModelInfoClassResolver(loaded.toList())
             }
             return resolver
+        }
+
+        /**
+         * True if [model] requires the FHIR model, of its version, directly or through the models
+         * it requires, as [baseModels] serves them. A model that requires another version of FHIR
+         * is not Derived from this one.
+         */
+        private fun isDerived(model: ModelInfo, seen: MutableSet<String>): Boolean {
+            val required =
+                model.requiredModelInfo.mapNotNull { it.name?.let { n -> n to it.version } }
+            return required.any { it.first == fhir.name && it.second == fhir.version } ||
+                required
+                    .filter { (name, _) -> name != SYSTEM && name != fhir.name && seen.add(name) }
+                    .any { (name, version) ->
+                        baseModels(ModelIdentifier(name, version = version))?.let {
+                            isDerived(it, seen)
+                        } == true
+                    }
         }
 
         /**
@@ -403,18 +463,24 @@ constructor(
     }
 
     companion object {
+        private const val FHIR_HELPERS = "FHIRHelpers"
+        private const val SYSTEM = "System"
+
         /**
-         * Registers [provider] with [modelManager] ahead of the bundled providers, and with
-         * [libraryManager], if given, for the Common libraries.
+         * Registers a provider with [modelManager] ahead of the providers registered so far, the
+         * bundled ones included, and with [libraryManager], if given, for the Common libraries. To
+         * prefer the models and libraries packages publish, register an [NpmModelInfoProvider] with
+         * priority, and an [NpmLibrarySourceProvider], after it.
          */
         @JvmStatic
         @JvmOverloads
+        @Suppress("LongParameterList")
         fun register(
             modelManager: ModelManager,
             packages: List<NpmPackage>,
             libraryManager: LibraryManager? = null,
             settings: List<ModelInfoSettings> = emptyList(),
-            usePublished: Boolean = true,
+            generateFhirModel: Boolean = false,
         ): StructureDefinitionModelInfoProvider {
             val provider =
                 StructureDefinitionModelInfoProvider(
@@ -423,7 +489,7 @@ constructor(
                         runCatching { modelManager.modelInfoLoader.getModelInfo(id) }.getOrNull()
                     },
                     settings,
-                    usePublished,
+                    generateFhirModel,
                 )
             modelManager.modelInfoLoader.registerModelInfoProvider(provider, true)
             libraryManager?.librarySourceLoader?.registerProvider(provider)
@@ -461,6 +527,38 @@ internal fun NpmPackage.packageResources(resourceType: String): List<IndexEntry>
             )
         }
 
+/**
+ * The `name` of each ValueSet in [packages], by canonical url: the first package's, where several
+ * define one. A ValueSet is read when its name is first asked for.
+ */
+internal class ValueSetNames(packages: List<NpmPackage>) : (String) -> String? {
+    private val entries: Map<String, Pair<NpmPackage, IndexEntry>> by lazy {
+        val byUrl = LinkedHashMap<String, Pair<NpmPackage, IndexEntry>>()
+        for (npm in packages) {
+            for (entry in npm.packageResources("ValueSet")) {
+                entry.url?.let { byUrl.putIfAbsent(it, npm to entry) }
+            }
+        }
+        byUrl
+    }
+    private val names = HashMap<String, String?>()
+
+    @Synchronized
+    override fun invoke(url: String): String? =
+        if (url in names) names[url]
+        else {
+            val name =
+                entries[url]?.let { (npm, entry) ->
+                    Json.parseToJsonElement(npm.read(entry))
+                        .jsonObject["name"]
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                }
+            names[url] = name
+            name
+        }
+}
+
 internal fun NpmPackage.read(entry: IndexEntry): String =
     load("package", entry.filename).use { it.readBytes().decodeToString() }
 
@@ -468,14 +566,3 @@ private fun NpmPackage.implementationGuide(): JsonObject? =
     packageResources("ImplementationGuide").firstOrNull()?.let {
         Json.parseToJsonElement(read(it)).jsonObject
     }
-
-/** The content of this type of the package's Library with this url, decoded. */
-internal fun NpmPackage.libraryContent(url: String, contentType: String): String? =
-    packageResources("Library")
-        .firstOrNull { it.url == url }
-        ?.let { Json.parseToJsonElement(read(it)).jsonObject["content"] as? JsonArray }
-        ?.map { it.jsonObject }
-        ?.firstOrNull {
-            it["contentType"]?.jsonPrimitive?.contentOrNull == contentType && "data" in it
-        }
-        ?.let { Base64.decode(it.getValue("data").jsonPrimitive.content).decodeToString() }
