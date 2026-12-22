@@ -58,3 +58,18 @@ define function conjunctionElse(vaccination Choice<Immunization, Procedure>):
 // Warns: the where tests another alias
 define function otherAliasFiltered(L List<Choice<Immunization, Procedure>>):
   from L V, L W where W is Procedure return V.code
+
+// Warns: only Procedures reach the return, and a Procedure has no vaccineCode
+define function whereFilteredOtherProperty(L List<Choice<Immunization, Procedure>>):
+  L V where V is Procedure return V.vaccineCode
+
+// Warns: only Immunizations reach the return, and an Immunization has no code
+define function whereFilteredOtherType(L List<Choice<Immunization, Procedure>>):
+  L V where V is Immunization return V.code
+
+// Warns: a MedicationAdministration reaches the else too, and has no vaccineCode
+define function ifElseOfThree(v Choice<Immunization, Procedure, MedicationAdministration>):
+  if v is Procedure then v.code else v.vaccineCode
+
+define function caseElseOfThree(v Choice<Immunization, Procedure, MedicationAdministration>):
+  case when v is Procedure then v.code else v.vaccineCode end

@@ -326,6 +326,11 @@ internal class BaseTest {
                     "Property code is not on FHIR.Immunization" to 40,
                     "Property vaccineCode is not on FHIR.Procedure" to 56,
                     "Property code is not on FHIR.Immunization" to 60,
+                    // Only the types a type test lets reach the access are checked
+                    "Property vaccineCode is not on FHIR.Procedure" to 64,
+                    "Property code is not on FHIR.Immunization" to 68,
+                    "Property vaccineCode is not on FHIR.MedicationAdministration" to 72,
+                    "Property vaccineCode is not on FHIR.MedicationAdministration" to 75,
                 )
             ),
         )

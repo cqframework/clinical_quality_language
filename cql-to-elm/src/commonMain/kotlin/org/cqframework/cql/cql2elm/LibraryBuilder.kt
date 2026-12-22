@@ -3532,24 +3532,26 @@ class LibraryBuilder(
     }
 
     /**
-     * Warns when [left], a choice or a list of one, has types that don't have the property, which
-     * is null for values of those types (#719). A property none of them has is an error, reported
-     * when it is resolved. Only at compatibility level 2.0, where a reference tested for a type is
-     * narrowed to it (FHIR-60113), so an access the author has guarded doesn't warn; nor does one
-     * of a reference tested where it isn't narrowed, as after `where X is T` (see
-     * [TestedReferences]).
+     * Warns when [left] (a choice, or a list of one) has types that don't have the property. The
+     * access evaluates to null for values of those types (#719).
+     *
+     * If none of the types has the property, an error is reported during resolution instead.
+     *
+     * This applies only at compatibility level 2.0, where a reference tested for a type is narrowed
+     * to it (FHIR-60113), so an access the author has guarded doesn't warn. Where a tested
+     * reference isn't narrowed, as after `where X is T` or in the `else` of `if X is T`, only the
+     * types that can reach the access are checked (see [TestedReferences]).
      */
     private fun warnIfNotOnEveryChoiceType(left: Expression, memberIdentifier: String) {
-        if (
-            nullForOtherChoiceTypesExpected ||
-                !isCompatibleWith("2.0") ||
-                left in typeNarrowing.tested
-        )
-            return
+        if (nullForOtherChoiceTypesExpected || !isCompatibleWith("2.0")) return
         val type = left.resultType
-        val choice = (if (type is ListType) type.elementType else type) as? ChoiceType
-        val missing = choice?.types?.filterNot { hasProperty(it, memberIdentifier) }.orEmpty()
-        if (missing.isNotEmpty() && missing.size < choice!!.types.size) {
+        val choice = (if (type is ListType) type.elementType else type) as? ChoiceType ?: return
+        if (choice.types.none { hasProperty(it, memberIdentifier) }) return
+        val missing =
+            typeNarrowing.tested.reaching(left, choice.types).filterNot {
+                hasProperty(it, memberIdentifier)
+            }
+        if (missing.isNotEmpty()) {
             reportWarning(
                 "Property $memberIdentifier is not on ${missing.joinToString(", ")} of the type " +
                     "$type, so for values of those types it is null. Test the type first, as in " +
@@ -3559,11 +3561,14 @@ class LibraryBuilder(
         }
     }
 
-    // Whether the expression being built is one where a property null for some of a choice's
-    // types is expected: an operand of or, or an argument of Coalesce
+    // Whether the expression being built is one where a property that evaluates to null for some
+    // of a choice's types is expected: an operand of `or`, or an argument of Coalesce
     private var nullForOtherChoiceTypesExpected = false
 
-    /** Builds [block] with a property null for some of a choice's types [expected] or not. */
+    /**
+     * Builds [block] with [nullForOtherChoiceTypesExpected] set to [expected], and restores its
+     * value afterwards.
+     */
     internal fun <T> expectingNullForOtherChoiceTypes(expected: Boolean, block: () -> T): T {
         val saved = nullForOtherChoiceTypesExpected
         nullForOtherChoiceTypesExpected = expected

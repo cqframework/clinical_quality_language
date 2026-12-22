@@ -1608,8 +1608,9 @@ class Cql2ElmVisitor(
             libraryBuilder.resolveBinaryCall("System", "Xor", xor)
             xor
         } else {
-            // A property null for some of a choice's types is often the point here, as in
-            // X.performed during P or X.authoredOn during P over a union (#719)
+            // In cases like `where X.performed during P or X.authoredOn during P`, where `X` is a
+            // `Choice<Procedure, ServiceRequest>`, the property evaluates to null for some of the
+            // choice's types, which is intentional (#719)
             val or =
                 libraryBuilder.expectingNullForOtherChoiceTypes(true) {
                     of.createOr()
@@ -2744,7 +2745,7 @@ class Cql2ElmVisitor(
                 .withCondition(condition)
                 .withThen(narrowing.within(condition) { parseExpression(ctx.expression(1)) })
                 .withElse(
-                    narrowing.tested.after(listOf(condition), false) {
+                    narrowing.tested.failing(listOf(condition)) {
                         parseExpression(ctx.expression(2))
                     }
                 )
@@ -2760,13 +2761,13 @@ class Cql2ElmVisitor(
                 hitElse = true
                 continue
             }
-            // Without a comparand, a reference an item tests the type of is known as tested after
-            // it
+            // Without a comparand, only values that fail the items' type tests reach the items and
+            // else after them
             val tested =
                 if (result.comparand == null) result.caseItem.map { it.`when` } else emptyList()
             if (pt is ExpressionContext) {
                 if (hitElse) {
-                    result.`else` = narrowing.tested.after(tested, false) { parseExpression(pt) }
+                    result.`else` = narrowing.tested.failing(tested) { parseExpression(pt) }
                     resultType =
                         libraryBuilder.ensureCompatibleTypes(
                             resultType,
@@ -2782,7 +2783,7 @@ class Cql2ElmVisitor(
                 caseItemNarrows = result.comparand == null
                 val caseItem =
                     try {
-                        narrowing.tested.after(tested, false) { visit(pt) as CaseItem }
+                        narrowing.tested.failing(tested) { visit(pt) as CaseItem }
                     } finally {
                         caseItemNarrows = saveNarrows
                     }
@@ -3502,8 +3503,8 @@ class Cql2ElmVisitor(
                 var where =
                     if (ctx.whereClause() != null) visit(ctx.whereClause()!!) as Expression?
                     else null
-                // An alias the where tests the type of is known as tested in the return and
-                // aggregate clauses, which see only the values the where kept
+                // An alias the `where` tests the type of is known as tested in the `return` and
+                // `aggregate` clauses, which see only the values the `where` kept
                 val filter = where
                 if (this.dateRangeOptimization && where != null) {
                     for (aqs: AliasedQuerySource in sources) {
@@ -3511,12 +3512,12 @@ class Cql2ElmVisitor(
                     }
                 }
                 var ret =
-                    narrowing.tested.after(listOf(filter), true) {
+                    narrowing.tested.passing(filter) {
                         if (ctx.returnClause() != null) visit(ctx.returnClause()!!) as ReturnClause?
                         else null
                     }
                 val agg =
-                    narrowing.tested.after(listOf(filter), true) {
+                    narrowing.tested.passing(filter) {
                         if (ctx.aggregateClause() != null)
                             visit(ctx.aggregateClause()!!) as AggregateClause?
                         else null
