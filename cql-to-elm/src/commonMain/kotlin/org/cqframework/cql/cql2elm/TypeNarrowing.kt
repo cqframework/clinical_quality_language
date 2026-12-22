@@ -4,6 +4,7 @@ import org.cqframework.cql.cql2elm.tracking.Trackable.resultType
 import org.cqframework.cql.cql2elm.utils.IdentityHashMap
 import org.hl7.cql.model.ChoiceType
 import org.hl7.cql.model.DataType
+import org.hl7.cql.model.ListType
 import org.hl7.elm.r1.AliasRef
 import org.hl7.elm.r1.And
 import org.hl7.elm.r1.As
@@ -46,6 +47,9 @@ internal class TypeNarrowing(private val builder: LibraryBuilder) {
     private var narrowings: List<Narrowing> = emptyList()
     private val casts = IdentityHashMap<As, Boolean>()
     private val declarations = Declarations()
+
+    /** References whose type has been tested where they aren't narrowed: see [TestedReferences]. */
+    val tested = TestedReferences(::keyOf)
 
     /** Builds [block] with the references [condition] tests narrowed to the types it tests. */
     fun <T> within(condition: Expression?, block: () -> T): T {
@@ -143,6 +147,94 @@ internal class TypeNarrowing(private val builder: LibraryBuilder) {
             else -> null
         }
 }
+
+/**
+ * The references whose type a condition in force has tested, where they aren't narrowed, and the
+ * types of a choice that can reach them there: an alias in a query's return or aggregate clause
+ * after `where X is T`, which only values of `T` reach, and `X` in the `else` of `if X is T`, or in
+ * the items and `else` after a case item `when X is T`, which values of `T` don't reach. A property
+ * is warned of only for the types that reach it (#719).
+ */
+internal class TestedReferences(private val keyOf: (Expression?) -> String?) {
+    // A test that X is, or isn't, of a type
+    private class Test(val key: String, val type: DataType, val passed: Boolean)
+
+    private var tests: List<Test> = emptyList()
+
+    /**
+     * Builds [block] where only values that pass [condition] reach: those `X is T` tests, or that
+     * an `and` with `X is T` among its terms does.
+     */
+    fun <T> passing(condition: Expression?, block: () -> T): T =
+        with(testsOf(condition, true), block)
+
+    /** Builds [block] where only values that fail [conditions] reach: those `X is T` tests. */
+    fun <T> failing(conditions: List<Expression?>, block: () -> T): T =
+        with(conditions.flatMap { testsOf(it, false) }, block)
+
+    /** Builds [block], a definition compiled on the way, with no references known as tested. */
+    fun <T> none(block: () -> T): T {
+        val saved = tests
+        tests = emptyList()
+        return try {
+            block()
+        } finally {
+            tests = saved
+        }
+    }
+
+    /**
+     * Those of [types], the types of the choice [expression] is or is a list of, that can reach it,
+     * as the tests in force say.
+     */
+    fun reaching(expression: Expression?, types: List<DataType>): List<DataType> {
+        val key = if (tests.isEmpty()) null else keyOf(expression)
+        return tests
+            .filter { it.key == key }
+            .fold(types) { reaching, test ->
+                val tested = (test.type as? ListType)?.elementType ?: test.type
+                if (test.passed) reaching.mapNotNull { passed(it, tested) }
+                else reaching.filterNot { alwaysPasses(it, tested) }
+            }
+            .distinct()
+    }
+
+    private fun <T> with(more: List<Test>, block: () -> T): T {
+        val saved = tests
+        tests = saved + more
+        return try {
+            block()
+        } finally {
+            tests = saved
+        }
+    }
+
+    private fun testsOf(condition: Expression?, passed: Boolean): List<Test> =
+        when {
+            condition is Is -> {
+                val key = keyOf(condition.operand)
+                val type = condition.isTypeSpecifier?.resultType
+                if (key != null && type != null) listOf(Test(key, type, passed)) else emptyList()
+            }
+            passed && condition is And -> condition.operand.flatMap { testsOf(it, true) }
+            else -> emptyList()
+        }
+}
+
+// What a value of [type] that passes `is [tested]` is: [type] if it derives from [tested], [tested]
+// if [tested] derives from it, else null, as no value of [type] passes
+private fun passed(type: DataType, tested: DataType): DataType? =
+    when {
+        tested is ChoiceType -> tested.types.firstNotNullOfOrNull { passed(type, it) }
+        type == tested || type.isSubTypeOf(tested) -> type
+        tested.isSubTypeOf(type) -> tested
+        else -> null
+    }
+
+// Whether every value of [type] passes `is [tested]`
+private fun alwaysPasses(type: DataType, tested: DataType): Boolean =
+    if (tested is ChoiceType) tested.types.any { alwaysPasses(type, it) }
+    else type == tested || type.isSubTypeOf(tested)
 
 /**
  * Keys for aliases and lets that tell apart two of the same name: each query source or let clause
