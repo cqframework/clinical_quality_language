@@ -2437,11 +2437,11 @@ class Cql2ElmVisitor(
                         }
                     "less than",
                     "or less" -> {
-                        // For Less Than/Or Less, use an In
+                        // For Less Than/Or Less, use an In (or compare with each end, see below)
                         // For Before, construct an interval from right - quantity to right
                         // For After, construct an interval from right to right + quantity
-                        val lowerBound: Expression?
-                        val upperBound: Expression?
+                        val lowerBound: Expression
+                        val upperBound: Expression
                         val right = timingOperator.right
                         if (isBefore) {
                             lowerBound = of.createSubtract().withOperand(listOf(right, quantity))
@@ -2467,30 +2467,62 @@ class Cql2ElmVisitor(
                         // less than 3 days before -> (B - 3 days, B)
                         // 3 days or less after -> (B, B + 3 days]
                         // less than 3 days after -> (B, B + 3 days)
-                        val interval =
-                            if (isBefore)
+                        val lowClosed = if (isBefore) isOffsetInclusive else isInclusive
+                        val highClosed = if (isBefore) isInclusive else isOffsetInclusive
+                        val rangeTest: Expression
+                        if (dateTimePrecision != null && !(lowClosed && highClosed)) {
+                            // An open end only leaves out the end point itself (B - 1 millisecond
+                            // for a DateTime), not the rest of B's day at day precision, so
+                            // compare with each end at the precision instead of using In:
+                            // A 3 days or less before day of B ->
+                            // A same or after day of (B - 3 days) and A before day of B
+                            val precision = parseComparableDateTimePrecision(dateTimePrecision)
+                            val lowTest =
+                                (if (lowClosed) of.createSameOrAfter().withPrecision(precision)
+                                    else of.createAfter().withPrecision(precision))
+                                    .withOperand(listOf(timingOperator.left, lowerBound))
+                            track(lowTest, ctx.quantityOffset()!!)
+                            libraryBuilder.resolveBinaryCall(
+                                "System",
+                                if (lowClosed) "SameOrAfter" else "After",
+                                lowTest,
+                                mustResolve = true,
+                                allowPromotionAndDemotion = true,
+                            )
+                            val highTest =
+                                (if (highClosed) of.createSameOrBefore().withPrecision(precision)
+                                    else of.createBefore().withPrecision(precision))
+                                    .withOperand(listOf(timingOperator.left, upperBound))
+                            track(highTest, ctx.quantityOffset()!!)
+                            libraryBuilder.resolveBinaryCall(
+                                "System",
+                                if (highClosed) "SameOrBefore" else "Before",
+                                highTest,
+                                mustResolve = true,
+                                allowPromotionAndDemotion = true,
+                            )
+                            rangeTest = of.createAnd().withOperand(listOf(lowTest, highTest))
+                            track(rangeTest, ctx.quantityOffset()!!)
+                            libraryBuilder.resolveBinaryCall("System", "And", rangeTest)
+                        } else {
+                            val interval =
                                 libraryBuilder.createInterval(
                                     lowerBound,
-                                    isOffsetInclusive,
+                                    lowClosed,
                                     upperBound,
-                                    isInclusive,
+                                    highClosed,
                                 )
-                            else
-                                libraryBuilder.createInterval(
-                                    lowerBound,
-                                    isInclusive,
-                                    upperBound,
-                                    isOffsetInclusive,
-                                )
-                        track(interval, ctx.quantityOffset()!!)
-                        val inExpression =
-                            of.createIn().withOperand(listOf(timingOperator.left, interval))
-                        if (dateTimePrecision != null) {
-                            inExpression.precision =
-                                parseComparableDateTimePrecision(dateTimePrecision)
+                            track(interval, ctx.quantityOffset()!!)
+                            val inExpression =
+                                of.createIn().withOperand(listOf(timingOperator.left, interval))
+                            if (dateTimePrecision != null) {
+                                inExpression.precision =
+                                    parseComparableDateTimePrecision(dateTimePrecision)
+                            }
+                            track(inExpression, ctx.quantityOffset()!!)
+                            libraryBuilder.resolveBinaryCall("System", "In", inExpression)
+                            rangeTest = inExpression
                         }
-                        track(inExpression, ctx.quantityOffset()!!)
-                        libraryBuilder.resolveBinaryCall("System", "In", inExpression)
 
                         // if the offset or comparison is inclusive, add a null check for B to
                         // ensure correct interpretation
@@ -2501,14 +2533,14 @@ class Cql2ElmVisitor(
                             val notNullTest = of.createNot().withOperand(nullTest)
                             track(notNullTest, ctx.quantityOffset()!!)
                             libraryBuilder.resolveUnaryCall("System", "Not", notNullTest)
-                            val and = of.createAnd().withOperand(listOf(inExpression, notNullTest))
+                            val and = of.createAnd().withOperand(listOf(rangeTest, notNullTest))
                             track(and, ctx.quantityOffset()!!)
                             libraryBuilder.resolveBinaryCall("System", "And", and)
                             return and
                         }
 
-                        // Otherwise, return the constructed in
-                        return inExpression
+                        // Otherwise, return the constructed range test
+                        return rangeTest
                     }
                 }
             }
