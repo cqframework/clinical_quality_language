@@ -30,6 +30,12 @@ private constructor(
 
     fun isSuperSetOf(other: ChoiceType): Boolean = other.isSubSetOf(this)
 
+    // A value of this choice is always one of its types, so when every one of them is a subtype of
+    // a type that is not a choice, so is the choice: Choice<ConditionA, ConditionB> is a Condition.
+    // Between choices, subtyping stays as it was.
+    override fun isSubTypeOf(other: DataType): Boolean =
+        super.isSubTypeOf(other) || (other !is ChoiceType && types.all { it.isSubTypeOf(other) })
+
     override fun isCompatibleWith(other: DataType): Boolean {
         // This type is compatible with the other type if
         // The other type is a subtype of one of the choice types

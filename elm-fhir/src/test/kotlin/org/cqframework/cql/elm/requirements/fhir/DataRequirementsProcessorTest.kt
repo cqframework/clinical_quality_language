@@ -48,6 +48,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
+import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.CQL_TYPE_EXT_URL
 import org.opencds.cqf.cql.engine.runtime.Value
 import org.opencds.cqf.cql.engine.runtime.toCqlString
 import org.slf4j.Logger
@@ -2108,6 +2109,38 @@ class DataRequirementsProcessorTest {
         // outputModuleDefinitionLibrary(moduleDefinitionLibrary);
     }
 
+    /**
+     * A backbone element type, such as FHIR.Patient.Contact, has no FHIR type code of its own, so a
+     * ParameterDefinition of one has the type of its base, BackboneElement, and its full type in
+     * cqf-cqlType.
+     */
+    @Test
+    @Throws(IOException::class)
+    fun parameterOfABackboneElementTypeIsABackboneElement() {
+        val compilerOptions = this.compilerOptions
+        val manager =
+            setupDataRequirementsAnalysis("TestCases/TestElementTypes.cql", compilerOptions)
+        val moduleDefinitionLibrary = getModuleDefinitionLibrary(manager, compilerOptions)
+
+        val expected =
+            listOf(
+                Triple("Contact", "1", "FHIR.\"Patient.Contact\""),
+                Triple("Contacts", "*", "List<FHIR.\"Patient.Contact\">"),
+                Triple("First Contact", "1", "FHIR.\"Patient.Contact\""),
+            )
+        for ((name, max, cqlType) in expected) {
+            val pd = getParameter(moduleDefinitionLibrary, name)
+            Assertions.assertNotNull(pd, "Expected parameter $name")
+            assertEquals(FHIRTypes.BACKBONEELEMENT, pd!!.getType(), name)
+            assertEquals(max, pd.getMax(), name)
+            assertEquals(
+                cqlType,
+                (pd.getExtensionByUrl(CQL_TYPE_EXT_URL).value as StringType).value,
+                name,
+            )
+        }
+    }
+
     @Test
     @Throws(IOException::class)
     fun dataRequirementsAnalysisCase1() {
@@ -2731,12 +2764,10 @@ class DataRequirementsProcessorTest {
                     and C.onset as dateTime <= @2022-12-31T
         */
         val evaluationDateTime = ZonedDateTime.of(2022, 12, 31, 0, 0, 0, 0, ZoneId.systemDefault())
+        // Each comparison is a Period unbounded at one end. A closed null end is absent, since an
+        // absent end runs to the end of time, and a closed null start is the minimum DateTime,
+        // since an absent start is unknown.
         val expectedPeriodStart1 = evaluationDateTime.toOffsetDateTime().minusDays(90)
-        val expectedPeriodEnd1 =
-            ZonedDateTime.of(9999, 12, 31, 23, 59, 59, 999000000, ZoneId.of("UTC"))
-                .toOffsetDateTime()
-        val expectedPeriodStart2 =
-            ZonedDateTime.of(1, 1, 1, 0, 0, 0, 0, ZoneId.of("UTC")).toOffsetDateTime()
         val expectedPeriodEnd2 = evaluationDateTime.toOffsetDateTime()
         val ed = manager.library.resolveExpressionRef("Date Filter Expression")
         assertTrue(ed!!.expression is Query)
@@ -2761,50 +2792,28 @@ class DataRequirementsProcessorTest {
                 if (dr.getDateFilter().size == 2) {
                     for (dfc in dr.getDateFilter()) {
                         if ("onset" == dfc.getPath()) {
-                            if (dfc.getValue() is Period) {
+                            val period = dfc.getValue()
+                            if (period is Period) {
                                 val expectedPeriodStart1String =
                                     expectedPeriodStart1.format(
                                         DateTimeFormatter.ISO_LOCAL_DATE
                                     ) // "2022-10-02"
-                                val expectedPeriodEnd1String =
-                                    expectedPeriodEnd1.format(
-                                        DateTimeFormatter.ISO_OFFSET_DATE_TIME
-                                    ) // "9999-12-31T23:59:59.999Z"
-                                val expectedPeriodStart2String =
-                                    expectedPeriodStart2
-                                        .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-                                        .replace(":00Z", ":00.000Z") // "0001-01-01T00:00:00.000Z"
                                 val expectedPeriodEnd2String =
                                     expectedPeriodEnd2.format(
                                         DateTimeFormatter.ISO_LOCAL_DATE
                                     ) // "2022-12-31"
                                 if (
-                                    (dfc.getValue() as Period).hasStart() &&
-                                        ((dfc.getValue() as Period).startElement.asStringValue() ==
-                                            expectedPeriodStart1String) &&
-                                        (dfc.getValue() as Period).hasEnd() &&
-                                        ((dfc.getValue() as Period).endElement.asStringValue() ==
-                                            expectedPeriodEnd1String)
+                                    period.startElement.asStringValue() ==
+                                        expectedPeriodStart1String && !period.hasEndElement()
                                 ) {
                                     hasFilter1 = true
                                 } else if (
-                                    (dfc.getValue() as Period).hasEnd() &&
-                                        (dfc.getValue() as Period).hasStart()
+                                    period.startElement.asStringValue() ==
+                                        "0001-01-01T00:00:00.000Z" &&
+                                        period.endElement.asStringValue() ==
+                                            expectedPeriodEnd2String
                                 ) {
-                                    val actualPeriodStart2String =
-                                        (dfc.getValue() as Period).startElement.asStringValue()
-                                    val actualPeriodEnd2String =
-                                        (dfc.getValue() as Period).endElement.asStringValue()
-                                    if (
-                                        actualPeriodStart2String == expectedPeriodStart2String &&
-                                            actualPeriodEnd2String == expectedPeriodEnd2String
-                                    ) {
-                                        // &&
-                                        // ((Period)dfc.getValue()).getEndElement().asStringValue().equals(expectedPeriodEnd2String)
-                                        // &&
-                                        // ((Period)dfc.getValue()).getStartElement().asStringValue().equals(expectedPeriodStart2String)
-                                        hasFilter2 = true
-                                    }
+                                    hasFilter2 = true
                                 }
                             }
                         }

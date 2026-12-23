@@ -4,11 +4,14 @@ import ca.uhn.fhir.model.api.TemporalPrecisionEnum
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.math.BigDecimal
+import java.time.format.DateTimeFormatter
 import java.util.*
 import org.apache.commons.lang3.NotImplementedException
 import org.hl7.fhir.instance.model.api.IBase
 import org.hl7.fhir.instance.model.api.IBaseCoding
+import org.hl7.fhir.instance.model.api.IBaseDatatype
 import org.hl7.fhir.instance.model.api.IBaseHasExtensions
+import org.hl7.fhir.instance.model.api.IBaseParameters
 import org.hl7.fhir.instance.model.api.ICompositeType
 import org.hl7.fhir.instance.model.api.IIdType
 import org.hl7.fhir.instance.model.api.IPrimitiveType
@@ -18,7 +21,6 @@ import org.opencds.cqf.cql.engine.fhir.converter.FhirTypeConverter.Companion.TIM
 import org.opencds.cqf.cql.engine.runtime.Boolean
 import org.opencds.cqf.cql.engine.runtime.Code
 import org.opencds.cqf.cql.engine.runtime.Concept
-import org.opencds.cqf.cql.engine.runtime.Constants
 import org.opencds.cqf.cql.engine.runtime.Date
 import org.opencds.cqf.cql.engine.runtime.DateTime
 import org.opencds.cqf.cql.engine.runtime.Decimal
@@ -40,6 +42,7 @@ import org.opencds.cqf.cql.engine.runtime.decimalTypeName
 import org.opencds.cqf.cql.engine.runtime.integerTypeName
 import org.opencds.cqf.cql.engine.runtime.longTypeName
 import org.opencds.cqf.cql.engine.runtime.quantityTypeName
+import org.opencds.cqf.cql.engine.runtime.timeTypeName
 import org.opencds.cqf.cql.engine.runtime.toCqlBoolean
 import org.opencds.cqf.cql.engine.runtime.toCqlDecimal
 import org.opencds.cqf.cql.engine.runtime.toCqlInteger
@@ -48,6 +51,103 @@ import org.opencds.cqf.cql.engine.runtime.toCqlLong
 import org.opencds.cqf.cql.engine.runtime.toCqlString
 
 internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
+    private val parameterWriter = ParameterWriter(this)
+    private val parameterReader = ParameterReader(this)
+
+    override fun toFhirParameters(values: Map<kotlin.String, Value?>): IBaseParameters {
+        return parameterWriter.toFhirParameters(values)
+    }
+
+    override fun addFhirParameter(
+        parameters: IBaseParameters,
+        name: kotlin.String,
+        value: Value?,
+        cqlType: kotlin.String?,
+    ) {
+        parameterWriter.addParameter(parameters, name, value, cqlType)
+    }
+
+    override fun toCqlParameters(parameters: IBaseParameters): Map<kotlin.String, Value?> {
+        return parameterReader.toCqlParameters(parameters)
+    }
+
+    override fun toCqlTypeSpecifier(value: Value?): kotlin.String? {
+        return CqlTypeSpecifiers.of(value)
+    }
+
+    override fun toFhirTuple(value: Tuple?): IBase? {
+        return value?.let { parameterWriter.toFhirTuple(it) }
+    }
+
+    // The version-specific Parameters structures, for ParameterWriter and ParameterReader
+
+    /** A new, empty Parameters resource. */
+    internal abstract fun newParameters(): IBaseParameters
+
+    /** Adds a parameter with the given name to [parameters], and returns it. */
+    internal abstract fun addParameter(parameters: IBaseParameters, name: kotlin.String?): IBase
+
+    /** Adds a part with the given name to [parameter], and returns it. */
+    internal abstract fun addPart(parameter: IBase, name: kotlin.String): IBase
+
+    /** Sets the value of a parameter or part: its resource for a resource, else its value. */
+    internal abstract fun setParameterValue(parameter: IBase, value: IBase)
+
+    internal abstract fun parametersOf(parameters: IBaseParameters): kotlin.collections.List<IBase>
+
+    internal abstract fun partsOf(parameter: IBase): kotlin.collections.List<IBase>
+
+    internal abstract fun nameOf(parameter: IBase): kotlin.String?
+
+    /** The value of a parameter or part, or its resource, or null when it has neither. */
+    internal abstract fun valueOf(parameter: IBase): IBase?
+
+    /** True for a Parameters.parameter or Parameters.parameter.part. */
+    internal abstract fun isParameter(value: IBase): kotlin.Boolean
+
+    /** A boolean with no value and a data-absent-reason of unknown, for a null. */
+    internal abstract fun dataAbsentValue(): IBase
+
+    /** A boolean with no value and cqf-isEmptyList, for an empty List. */
+    internal abstract fun emptyListValue(): IBase
+
+    /** A boolean with no value and cqf-isEmptyTuple, for an empty Tuple. */
+    internal abstract fun emptyTupleValue(): IBase
+
+    /** Adds cqf-cqlType to a parameter or part, unless [cqlType] is null. */
+    internal fun setCqlType(parameter: IBase, cqlType: kotlin.String?) {
+        if (cqlType == null) {
+            return
+        }
+        val extension = (parameter as IBaseHasExtensions).addExtension()
+        extension.setUrl(CQL_TYPE_EXT_URL)
+        extension.setValue(toFhirString(cqlType.toCqlString()) as IBaseDatatype)
+    }
+
+    /**
+     * Removes the deprecated cqf-cqlType that [toFhirType] puts on a Range, a Period or an R4
+     * string for a Long, which may not appear on the value itself, from [value], and returns it.
+     */
+    internal fun removeCqlType(value: IBase): IBase {
+        (value as? IBaseHasExtensions)?.extension?.removeIf { it.url == CQL_TYPE_EXT_URL }
+        return value
+    }
+
+    /**
+     * The CQL value of a FHIR value, read as the CQL type [cqlType] that the cqf-cqlType of its
+     * parameter or part gives, if any.
+     */
+    internal fun toCqlValue(value: IBase, cqlType: kotlin.String?): Value? {
+        return when {
+            cqlType == "System.Long" && value.fhirType() == "string" ->
+                (value as IPrimitiveType<*>).valueAsString?.toLong()?.toCqlLong()
+            value is ICompositeType &&
+                (value.fhirType() == "Range" || value.fhirType() == "Period") ->
+                toCqlInterval(value, cqlType ?: cqlTypeOf(value))
+            else -> toCqlType(value)
+        }
+    }
+
     override fun isFhirType(value: Any): kotlin.Boolean {
         require(value !is Iterable<*>) { "isFhirType can not be used for Iterables" }
         return value is IBase
@@ -213,7 +313,8 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
 
         return when (value.pointType) {
             dateTypeName,
-            dateTimeTypeName -> toFhirPeriod(value)
+            dateTimeTypeName,
+            timeTypeName -> toFhirPeriod(value)
             quantityTypeName,
             integerTypeName,
             longTypeName,
@@ -222,111 +323,125 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
         }
     }
 
-    /** A closed bound of a FHIR Range built from an Interval of Integer, Long or Decimal. */
-    protected class RangeBound(
-        val value: BigDecimal,
-        /** Decimal places of a Decimal point, for the quantity-precision extension. */
-        val precision: Int?,
-    )
-
     /**
-     * Returns the closed low and high bounds of an Interval of Integer, Long or Decimal, for a FHIR
-     * Range. Using CQL with FHIR (3.0.0-ballot, Conformance Requirement 4.3) maps these intervals
-     * to FHIR.Range. A Range has no open boundaries, so an open boundary is moved in by one step at
-     * the point's precision: 1 for Integer and Long, and the last decimal place for Decimal, so
-     * Interval[1.0, 1.4) gives 1.0 to 1.3, each with a precision of 1. A null boundary gives no
-     * bound.
+     * The Interval a FHIR Range or Period gives, as its cqf-cqlType says, if it has one. Using CQL
+     * with FHIR puts cqf-cqlType on the parameter that holds the value, which [toCqlParameters]
+     * reads; a Range or Period from an earlier version of this converter has it on the value.
      */
-    protected fun toRangeBounds(value: Interval): Pair<RangeBound?, RangeBound?> {
-        var bounds = toRangeBounds(value, null)
-        // Moving both open boundaries in at the last decimal place can cross them, e.g.
-        // Interval(1.0, 1.1) would give 1.1 to 1.0. Move them in at the next decimal place
-        // instead, down to CQL's Decimal step, so Interval(1.0, 1.1) gives 1.01 to 1.09.
-        var places = maxOf(bounds.first?.precision ?: 0, bounds.second?.precision ?: 0)
-        while (isCrossedDecimalRange(bounds) && places < Constants.MAX_DECIMAL.scale()) {
-            places++
-            bounds = toRangeBounds(value, places)
-        }
-        return bounds
-    }
-
-    private fun toRangeBounds(value: Interval, places: Int?): Pair<RangeBound?, RangeBound?> {
-        return Pair(
-            toRangeBound(value.low, value.lowClosed, true, places),
-            toRangeBound(value.high, value.highClosed, false, places),
-        )
-    }
-
-    private fun isCrossedDecimalRange(bounds: Pair<RangeBound?, RangeBound?>): kotlin.Boolean {
-        val (low, high) = bounds
-        return low?.precision != null && high?.precision != null && low.value > high.value
+    override fun toCqlInterval(value: ICompositeType?): Interval? {
+        return value?.let { toCqlInterval(it, cqlTypeOf(it)) }
     }
 
     /**
-     * The closed bound for an Interval boundary. An open Decimal boundary moves in at its last
-     * decimal place, or at [places] decimal places when given.
+     * The Interval a FHIR Range or Period gives, read as the CQL type [cqlType] when one is given.
+     *
+     * @throws IllegalArgumentException if [value] is not a Range or Period
      */
-    private fun toRangeBound(
-        point: Value?,
-        closed: kotlin.Boolean,
-        isLow: kotlin.Boolean,
-        places: Int?,
-    ): RangeBound? {
-        if (point == null) {
-            return null
-        }
-
-        val (number, scale) =
-            when (point) {
-                is Integer -> Pair(BigDecimal(point.value), null)
-                is Long -> Pair(BigDecimal(point.value), null)
-                is Decimal -> Pair(point.value, maxOf(point.value.scale(), 0))
-                else ->
-                    throw IllegalArgumentException(
-                        "FHIR Range can only be created from an Interval of Integer, Long, Decimal or Quantity type"
-                    )
-            }
-
-        val step =
-            when {
-                closed -> BigDecimal.ZERO
-                scale == null -> BigDecimal.ONE
-                else -> BigDecimal.ONE.movePointLeft(maxOf(scale, places ?: scale))
-            }
-        val bound = if (isLow) number.add(step) else number.subtract(step)
-        return RangeBound(bound, scale?.let { bound.scale() })
-    }
+    protected abstract fun toCqlInterval(value: ICompositeType, cqlType: kotlin.String?): Interval
 
     /**
-     * The Interval of Integer, Long or Decimal that a FHIR Range written by [toFhirRange] gives:
-     * one whose cqf-cqlType is Interval<System.Integer>, Interval<System.Long> or
-     * Interval<System.Decimal>. Null for any other Range, which is an Interval of Quantity.
+     * The Interval a FHIR Range gives. Its CQL type says whether the bounds are Integers, Longs or
+     * Decimals; without one they are Quantities. A bound that is absent, or has no value, is an
+     * open null boundary, and a bound at the minimum or maximum value of the point type is a closed
+     * null boundary.
+     *
+     * @param cqlType the CQL type of the Range, such as Interval<System.Integer>, if known
+     * @param low the Range's low Quantity, or null when the Range has none
+     * @param high the Range's high Quantity, or null when the Range has none
+     * @param valueOf the value element of a Range Quantity
      */
-    protected fun toCqlNumericInterval(
-        range: IBase,
-        low: IPrimitiveType<BigDecimal>?,
-        high: IPrimitiveType<BigDecimal>?,
-    ): Interval? {
-        val cqlType =
-            (range as? IBaseHasExtensions)
-                ?.extension
-                ?.firstOrNull { it.url == CQL_TYPE_EXT_URL }
-                ?.let { (it.value as? IPrimitiveType<*>)?.valueAsString }
-        val toPoint: (BigDecimal) -> Value =
+    protected fun toCqlRangeInterval(
+        cqlType: kotlin.String?,
+        low: ICompositeType?,
+        high: ICompositeType?,
+        valueOf: (ICompositeType) -> IPrimitiveType<BigDecimal>?,
+    ): Interval {
+        val (pointType, toPoint) =
             when (cqlType) {
-                "Interval<System.Integer>" -> { number -> number.intValueExact().toCqlInteger() }
-                "Interval<System.Long>" -> { number -> number.longValueExact().toCqlLong() }
-                "Interval<System.Decimal>" -> { number -> number.toCqlDecimal() }
-                else -> return null
+                "Interval<System.Integer>" ->
+                    integerTypeName to
+                        { q: ICompositeType ->
+                            valueOf(q)!!.value.intValueExact().toCqlInteger()
+                        }
+                "Interval<System.Long>" ->
+                    longTypeName to
+                        { q: ICompositeType ->
+                            valueOf(q)!!.value.longValueExact().toCqlLong()
+                        }
+                "Interval<System.Decimal>" ->
+                    decimalTypeName to { q: ICompositeType -> valueOf(q)!!.value.toCqlDecimal() }
+                else -> quantityTypeName to { q: ICompositeType -> toCqlQuantity(q)!! }
             }
-        return Interval(low?.value?.let(toPoint), true, high?.value?.let(toPoint), true)
+        val lowPoint = low?.takeIf { valueOf(it)?.value != null }?.let(toPoint)
+        val highPoint = high?.takeIf { valueOf(it)?.value != null }?.let(toPoint)
+        val (lowValue, lowClosed) = IntervalBoundaries.toCqlLowBoundary(lowPoint)
+        val (highValue, highClosed) = IntervalBoundaries.toCqlHighBoundary(highPoint, false)
+        return Interval(lowValue, lowClosed, highValue, highClosed, pointType)
     }
 
     /**
-     * The cqf-cqlType of an Interval of Integer, Long or Decimal, e.g. Interval<System.Integer>.
+     * The FHIR dateTime text for a Time boundary of a Period. Using CQL with FHIR writes it on the
+     * minimum date, 0001-01-01, and its example writes it in UTC. At hour or minute precision, the
+     * time is zero-filled to seconds (see [toTimePrecisionCode]).
      */
-    protected fun toRangeCqlType(value: Interval): kotlin.String {
-        return "Interval<System.${value.pointType.getLocalPart()}>"
+    protected fun toPeriodTimeText(value: Time): kotlin.String {
+        return "${MIN_DATE_TEXT}T${toFhirTimeString(value)}Z"
+    }
+
+    /**
+     * The Interval a FHIR Period gives. Its CQL type says whether the boundaries are Dates,
+     * DateTimes or Times; without one each boundary's precision decides between Date and DateTime.
+     *
+     * An absent start, or one with no value, is an open null boundary. An absent end is a closed
+     * null boundary (the period is ongoing), and an end element with no value, such as one with
+     * only a data-absent-reason, is an open null boundary. A boundary at the minimum or maximum
+     * value of the point type is a closed null boundary.
+     *
+     * @param cqlType the CQL type of the Period, such as Interval<System.Date>, if known
+     * @param start the Period's start element, or null when it has none
+     * @param end the Period's end element, or null when it has none
+     */
+    protected fun toCqlPeriodInterval(
+        cqlType: kotlin.String?,
+        start: IPrimitiveType<java.util.Date>?,
+        end: IPrimitiveType<java.util.Date>?,
+    ): Interval {
+        val startPoint = start?.takeIf { it.value != null }?.let { toCqlPeriodPoint(cqlType, it) }
+        val endPoint = end?.takeIf { it.value != null }?.let { toCqlPeriodPoint(cqlType, it) }
+        val (lowValue, lowClosed) = IntervalBoundaries.toCqlLowBoundary(startPoint)
+        val (highValue, highClosed) = IntervalBoundaries.toCqlHighBoundary(endPoint, end == null)
+        val pointType =
+            when (cqlType) {
+                "Interval<System.Date>" -> dateTypeName
+                "Interval<System.Time>" -> timeTypeName
+                else -> dateTimeTypeName
+            }
+        return Interval(lowValue, lowClosed, highValue, highClosed, pointType)
+    }
+
+    private fun toCqlPeriodPoint(
+        cqlType: kotlin.String?,
+        boundary: IPrimitiveType<java.util.Date>,
+    ): Value? {
+        return when (cqlType) {
+            "Interval<System.DateTime>" -> toCqlDateTime(boundary)
+            "Interval<System.Time>" -> toCqlPeriodTime(boundary)
+            else -> toCqlTemporal(boundary)
+        }
+    }
+
+    /**
+     * The Time a Period boundary written by [toPeriodTimeText] gives: the time of a dateTime on
+     * 0001-01-01, at the precision of its time-precision extension, if any. Its offset is ignored,
+     * since a Time has none.
+     */
+    private fun toCqlPeriodTime(boundary: IPrimitiveType<java.util.Date>): Time {
+        val text = boundary.valueAsString
+        require(text.startsWith("${MIN_DATE_TEXT}T")) {
+            "A Time boundary of a FHIR Period must be a dateTime on $MIN_DATE_TEXT, not $text"
+        }
+        val time = text.substringAfter('T').replace(OFFSET_SUFFIX, "")
+        return withTimePrecision(Time(time), boundary)
     }
 
     override fun isCqlType(value: Any): kotlin.Boolean {
@@ -448,12 +563,20 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
         return value.getValue()?.toCqlString()
     }
 
+    /**
+     * The Tuple a parameter or part gives, as [toFhirTuple] writes it.
+     *
+     * @throws NotImplementedException for any other FHIR value
+     */
     override fun toCqlTuple(value: IBase?): Tuple? {
         if (value == null) {
             return null
         }
 
-        throw NotImplementedException("toCqlTuple is not yet implemented")
+        if (!isParameter(value)) {
+            throw NotImplementedException("toCqlTuple can only read a parameter or part")
+        }
+        return parameterReader.read(value, cqlTypeOf(value)) as? Tuple
     }
 
     protected fun toTime(calendar: Calendar, calendarConstant: Int): Time {
@@ -568,6 +691,22 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
         }
     }
 
+    /** The value of the cqf-cqlType extension on a FHIR element, or null when it has none. */
+    internal fun cqlTypeOf(value: IBase): kotlin.String? {
+        return extensionValue(value, CQL_TYPE_EXT_URL)
+    }
+
+    /**
+     * The value of an extension on a FHIR element, as a string, or null when the element has no
+     * such extension.
+     */
+    internal fun extensionValue(value: IBase, url: kotlin.String): kotlin.String? {
+        return (value as? IBaseHasExtensions)
+            ?.extension
+            ?.firstOrNull { it.url == url }
+            ?.let { (it.value as? IPrimitiveType<*>)?.valueAsString }
+    }
+
     /**
      * The code of the time-precision extension for a DateTime or Time at hour or minute precision,
      * or null for any other precision.
@@ -627,6 +766,24 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
         }
     }
 
+    /** True for a DateTime precision that has a time: hour or finer. */
+    protected fun hasTime(precision: Precision): kotlin.Boolean {
+        return precision.toDateTimeIndex() > Precision.DAY.toDateTimeIndex()
+    }
+
+    /**
+     * The FHIR dateTime text for a DateTime with a time (see [hasTime]), with the DateTime's
+     * offset: to milliseconds at millisecond precision, and otherwise to seconds, zero-filled at
+     * hour or minute precision (see [toTimePrecisionCode]).
+     */
+    protected fun toFhirDateTimeText(value: DateTime): kotlin.String {
+        require(hasTime(value.precision)) { "$value has no time" }
+        val pattern =
+            if (value.precision == Precision.MILLISECOND) "uuuu-MM-dd'T'HH:mm:ss.SSSXXX"
+            else "uuuu-MM-dd'T'HH:mm:ssXXX"
+        return zeroFilled(value).dateTime.format(DateTimeFormatter.ofPattern(pattern))
+    }
+
     /** The DateTime with the components below its precision set to their minimum (zero). */
     protected fun zeroFilled(value: DateTime): DateTime {
         return value.expandPartialMinFromPrecision(value.precision)
@@ -661,5 +818,13 @@ internal abstract class BaseFhirTypeConverter : FhirTypeConverter {
         val sw = StringWriter()
         PrintWriter(sw).use { pw -> exception.printStackTrace(pw) }
         return sw.toString()
+    }
+
+    private companion object {
+        /** The minimum date, which a Time boundary of a FHIR Period is written on. */
+        const val MIN_DATE_TEXT = "0001-01-01"
+
+        /** The offset at the end of a FHIR dateTime: Z, or +hh:mm or -hh:mm. */
+        val OFFSET_SUFFIX = Regex("(Z|[+-]\\d{2}:\\d{2})$")
     }
 }

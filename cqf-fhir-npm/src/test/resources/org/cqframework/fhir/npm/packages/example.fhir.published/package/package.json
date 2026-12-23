@@ -1,0 +1,12 @@
+{
+  "name": "example.fhir.published",
+  "version": "1.0.0",
+  "canonical": "http://example.org/fhir/published",
+  "fhirVersions": [
+    "4.0.1"
+  ],
+  "type": "IG",
+  "dependencies": {
+    "hl7.fhir.r4.core": "4.0.1"
+  }
+}

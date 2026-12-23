@@ -119,6 +119,10 @@ abstract class CqlPreprocessorElmCommonVisitor(
             }
             if (o is Element && tree !is LibraryContext) {
                 track(o, tree)
+                // A reference narrowed by a type test stands for the same text as its cast
+                if (o is As && libraryBuilder.typeNarrowing.isCast(o)) {
+                    track(o.operand!!, tree)
+                }
             }
             o
         } finally {
