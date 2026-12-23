@@ -1,0 +1,11 @@
+{
+  "resourceType": "ImplementationGuide",
+  "id": "example.fhir.published",
+  "url": "http://example.org/fhir/published/ImplementationGuide/example.fhir.published",
+  "name": "Published",
+  "status": "draft",
+  "packageId": "example.fhir.published",
+  "fhirVersion": [
+    "4.0.1"
+  ]
+}
