@@ -3,6 +3,8 @@ package org.opencds.cqf.cql.engine.elm.executing
 import kotlin.jvm.JvmStatic
 import org.cqframework.cql.shared.RoundingMode
 import org.cqframework.cql.shared.ZERO
+import org.opencds.cqf.cql.engine.exception.InvalidDate
+import org.opencds.cqf.cql.engine.exception.InvalidDateTime
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument
 import org.opencds.cqf.cql.engine.execution.State
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
@@ -12,8 +14,10 @@ import org.opencds.cqf.cql.engine.runtime.Interval
 import org.opencds.cqf.cql.engine.runtime.IntervalHelper
 import org.opencds.cqf.cql.engine.runtime.List
 import org.opencds.cqf.cql.engine.runtime.Long
+import org.opencds.cqf.cql.engine.runtime.Precision
 import org.opencds.cqf.cql.engine.runtime.Quantity
 import org.opencds.cqf.cql.engine.runtime.SortHelper
+import org.opencds.cqf.cql.engine.runtime.Time
 import org.opencds.cqf.cql.engine.runtime.Value
 import org.opencds.cqf.cql.engine.runtime.toCqlDecimal
 import org.opencds.cqf.cql.engine.runtime.toCqlInteger
@@ -61,8 +65,36 @@ object ExpandEvaluator {
                         "Expand(${addTo.typeAsString}, ${per.typeAsString})",
                     )
             }
-        return AddEvaluator.add(addTo, rhs, state)
+        // Time arithmetic wraps past midnight, so a step of a day or more can land after its
+        // start, and no Time interval can hold one
+        if (addTo is Time && per.value!!.toInt() >= unitsPerDay(per)) {
+            return null
+        }
+        // Date and DateTime arithmetic past the year 9999 throws instead of returning null, so the
+        // result is treated as not representable, as it is for the other point types
+        return try {
+            AddEvaluator.add(addTo, rhs, state)
+        } catch (ignored: InvalidDate) {
+            null
+        } catch (ignored: InvalidDateTime) {
+            null
+        }
     }
+
+    private const val HOURS_PER_DAY = 24L
+    private const val MINUTES_PER_DAY = HOURS_PER_DAY * 60L
+    private const val SECONDS_PER_DAY = MINUTES_PER_DAY * 60L
+    private const val MILLISECONDS_PER_DAY = SECONDS_PER_DAY * 1000L
+
+    /** The number of [per]'s units in a day, with a day or longer unit counting as one. */
+    private fun unitsPerDay(per: Quantity): kotlin.Long =
+        when (Precision.fromString(per.unit!!)) {
+            Precision.HOUR -> HOURS_PER_DAY
+            Precision.MINUTE -> MINUTES_PER_DAY
+            Precision.SECOND -> SECONDS_PER_DAY
+            Precision.MILLISECOND -> MILLISECONDS_PER_DAY
+            else -> 1L
+        }
 
     /**
      * Performs interval expansion for the given interval and per quantity.
@@ -98,6 +130,9 @@ object ExpandEvaluator {
             val end = intervalEnd(start, per, state)
             val fits =
                 if (end == null) {
+                    false
+                } else if (LessEvaluator.less(end, start, state)?.value == true) {
+                    // Time arithmetic wraps past midnight, so an end before the start does not fit
                     false
                 } else {
                     LessOrEqualEvaluator.lessOrEqual(end, interval.end, state)?.value ?: return null
