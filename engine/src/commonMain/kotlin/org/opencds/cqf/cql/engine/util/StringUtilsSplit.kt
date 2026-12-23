@@ -1,26 +1,11 @@
 package org.opencds.cqf.cql.engine.util
 
 /**
- * Splits [string] at every occurrence of any of the characters in [separator] and drops empty
- * parts, the same way as Apache Commons Lang `StringUtils.split(String, String)`. For example,
- * splitting `",a,,b,"` on `","` gives `["a", "b"]`, and splitting `"a<b>c"` on `"<>"` gives `["a",
- * "b", "c"]`.
+ * Splits [string] at every appearance of [separator], matched as a whole string from left to right,
+ * and drops empty parts. For example, splitting `",a,,b,"` on `","` gives `["a", "b"]`, and
+ * splitting `"A::B:C"` on `"::"` gives `["A", "B:C"]`. [separator] must not be empty.
  */
 fun stringUtilsSplit(string: String, separator: String): Array<String> {
-    val parts = mutableListOf<String>()
-    val part = StringBuilder()
-    for (c in string) {
-        if (c in separator) {
-            if (part.isNotEmpty()) {
-                parts.add(part.toString())
-                part.clear()
-            }
-        } else {
-            part.append(c)
-        }
-    }
-    if (part.isNotEmpty()) {
-        parts.add(part.toString())
-    }
-    return parts.toTypedArray()
+    require(separator.isNotEmpty()) { "separator must not be empty" }
+    return string.split(separator).filter { it.isNotEmpty() }.toTypedArray()
 }
