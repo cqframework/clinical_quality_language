@@ -142,18 +142,23 @@ class LibraryBuilder(
     var compatibilityLevel: String? = null
         set(compatibilityLevel) {
             field = compatibilityLevel
-            if (compatibilityLevel != null) {
-                compatibilityVersion = Version(compatibilityLevel)
-            }
+            conversionMap.isChoiceSubtypeCastEnabled = isChoiceDispatchEnabled
         }
+
+    /**
+     * Whether a call on a choice argument is dispatched on the argument's type (#1872): at
+     * compatibility level 2.0 (FHIR-60112), unless DisableChoiceDispatch is set.
+     */
+    internal val isChoiceDispatchEnabled: Boolean
+        get() =
+            isCompatibleWith("2.0") &&
+                !options.options.contains(CqlCompilerOptions.Options.DisableChoiceDispatch)
 
     val isCompatibilityLevel3: Boolean
         get() = ("1.3" == compatibilityLevel)
 
     val isCompatibilityLevel4: Boolean
         get() = ("1.4" == compatibilityLevel)
-
-    private var compatibilityVersion: Version? = null
 
     init {
         cqlToElmInfo.translatorVersion = getTranslatorVersion()
@@ -163,15 +168,30 @@ class LibraryBuilder(
     }
 
     fun isCompatibleWith(sinceCompatibilityLevel: String?): Boolean {
-        if (compatibilityVersion == null) {
-            // No compatibility version is specified, assume latest functionality
-            return true
-        }
+        val level =
+            compatibilityLevel
+                // No compatibility level is specified, assume latest functionality
+                ?: return true
         require(!sinceCompatibilityLevel.isNullOrEmpty()) {
             "Internal Translator Error: compatibility level is required to perform a compatibility check"
         }
-        val sinceVersion = Version(sinceCompatibilityLevel)
-        return compatibilityVersion!!.compatibleWith(sinceVersion)
+        // At or after the level the feature was introduced in: 2.0 has every feature of 1.5
+        return compareLevels(level, sinceCompatibilityLevel) >= 0
+    }
+
+    // Compares compatibility levels such as 1.5 and 2.0 part by part, as numbers where they are
+    private fun compareLevels(a: String, b: String): Int {
+        val x = a.split(".")
+        val y = b.split(".")
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val p = x.getOrElse(i) { "0" }
+            val q = y.getOrElse(i) { "0" }
+            val c =
+                p.toIntOrNull()?.let { m -> q.toIntOrNull()?.let { n -> m.compareTo(n) } }
+                    ?: p.compareTo(q)
+            if (c != 0) return c
+        }
+        return 0
     }
 
     fun checkCompatibilityLevel(featureName: String?, sinceCompatibilityLevel: String?) {
@@ -242,11 +262,52 @@ class LibraryBuilder(
         }
     }
 
-    private fun loadConversionMap(model: Model?) {
-        for (conversion in model!!.getConversions()) {
+    /** Models whose conversions have already been added to the conversion map. */
+    private val modelsWithConversionsLoaded: MutableSet<String> = HashSet()
+
+    /**
+     * Adds the conversions of [model] to the conversion map, along with those of every model it
+     * requires, transitively. A layered model such as US Quality Core declares no conversions of
+     * its own; its FHIR-typed elements rely on the conversions of the FHIR model it requires, so
+     * those must be available even when the library does not name FHIR in a `using`. Each model's
+     * conversions are added once, however many times it is reached.
+     *
+     * A model may restate a conversion that another model in the graph defines, such as a derived
+     * model repeating one of FHIR's, and it is then added once. Two models that define different
+     * conversions between the same types are an error.
+     */
+    private fun loadConversionMap(model: Model) {
+        if (!modelsWithConversionsLoaded.add(modelKey(model))) {
+            return
+        }
+        for (conversion in model.getConversions()) {
+            addModelConversion(conversion)
+        }
+        for (requiredModel in model.requiredModels) {
+            loadConversionMap(requiredModel)
+        }
+    }
+
+    /** Adds a conversion from a model, unless the same conversion has already been added. */
+    private fun addModelConversion(conversion: Conversion.OperatorConversion) {
+        val existing = conversionMap.getConversionOperator(conversion.fromType, conversion.toType)
+        val isRestated =
+            existing != null &&
+                existing.name == conversion.operator.name &&
+                existing.libraryName == conversion.operator.libraryName
+        if (!isRestated) {
+            // Throws when a different conversion between the same types is already defined
             conversionMap.add(conversion)
         }
     }
+
+    /**
+     * Identifies a model by url, name and version. The model manager caches models by path, so the
+     * same model can be reached as more than one instance, e.g. through a `using` and through a
+     * `requiredModelInfo` that names its url.
+     */
+    private fun modelKey(model: Model): String =
+        "${model.modelInfo.url}|${model.modelInfo.name}|${model.modelInfo.version}"
 
     private fun buildUsingDef(
         modelIdentifier: ModelIdentifier,
@@ -1782,7 +1843,10 @@ class LibraryBuilder(
             .withResultType(conversion.toType)
     }
 
-    private fun reportWarning(message: String, expression: Element?) {
+    /** References narrowed by the type tests that guard them (#720). */
+    internal val typeNarrowing = TypeNarrowing(this)
+
+    internal fun reportWarning(message: String, expression: Element?) {
         val trackback =
             if (expression != null && expression.trackbacks.isNotEmpty()) expression.trackbacks[0]
             else null
@@ -2123,6 +2187,11 @@ class LibraryBuilder(
     fun convertExpression(expression: Expression, conversion: Conversion): Expression {
         return when (conversion) {
             is Conversion.Cast -> {
+                // A reference narrowed by a type test, going where its declared type fits, goes as
+                // declared rather than cast back
+                typeNarrowing.declared(expression, conversion.toType)?.let {
+                    return it
+                }
                 if (conversion.fromType is ChoiceType && conversion.toType is ChoiceType) {
                     if (conversion.fromType.isSubSetOf(conversion.toType)) {
                         // conversion between compatible choice types requires no cast (i.e.
@@ -2575,10 +2644,8 @@ class LibraryBuilder(
                     }
                 }
                 currentType is ChoiceType -> {
-                    // TODO: Issue a warning if the property does not resolve against every type in
-                    // the choice
-
-                    // Resolve the property against each type in the choice
+                    // Resolve the property against each type in the choice; resolveAccessor warns
+                    // when some of them don't have it (#719)
                     val resultTypes: MutableSet<DataType> = HashSet()
                     val resultTargetMaps: MutableMap<DataType, String> = HashMap()
                     var name: String? = null
@@ -3390,6 +3457,7 @@ class LibraryBuilder(
                 )
             }
             left is AliasRef -> {
+                warnIfNotOnEveryChoiceType(left, memberIdentifier)
                 val resolution: PropertyResolution? =
                     resolveProperty(left.resultType, memberIdentifier)
                 val result: Expression =
@@ -3407,6 +3475,7 @@ class LibraryBuilder(
                 // listValue.property ::= listValue X where X.property is not null return all
                 // X.property
                 val listType: ListType = left.resultType as ListType
+                warnIfNotOnEveryChoiceType(left, memberIdentifier)
                 val resolution: PropertyResolution? =
                     resolveProperty(listType.elementType, memberIdentifier)
                 var accessor: Expression? =
@@ -3451,6 +3520,7 @@ class LibraryBuilder(
                 return query
             }
             else -> {
+                warnIfNotOnEveryChoiceType(left, memberIdentifier)
                 val resolution: PropertyResolution? =
                     resolveProperty(left.resultType, memberIdentifier)
                 var result: Expression? =
@@ -3460,6 +3530,61 @@ class LibraryBuilder(
             }
         }
     }
+
+    /**
+     * Warns when [left] (a choice, or a list of one) has types that don't have the property. The
+     * access evaluates to null for values of those types (#719).
+     *
+     * If none of the types has the property, an error is reported during resolution instead.
+     *
+     * This applies only at compatibility level 2.0, where a reference tested for a type is narrowed
+     * to it (FHIR-60113), so an access the author has guarded doesn't warn. Where a tested
+     * reference isn't narrowed, as after `where X is T` or in the `else` of `if X is T`, only the
+     * types that can reach the access are checked (see [TestedReferences]).
+     */
+    private fun warnIfNotOnEveryChoiceType(left: Expression, memberIdentifier: String) {
+        if (nullForOtherChoiceTypesExpected || !isCompatibleWith("2.0")) return
+        val type = left.resultType
+        val choice = (if (type is ListType) type.elementType else type) as? ChoiceType ?: return
+        if (choice.types.none { hasProperty(it, memberIdentifier) }) return
+        val missing =
+            typeNarrowing.tested.reaching(left, choice.types).filterNot {
+                hasProperty(it, memberIdentifier)
+            }
+        if (missing.isNotEmpty()) {
+            reportWarning(
+                "Property $memberIdentifier is not on ${missing.joinToString(", ")} of the type " +
+                    "$type, so for values of those types it is null. Test the type first, as in " +
+                    "`case when X is T then X.$memberIdentifier end`, if that isn't intended.",
+                left,
+            )
+        }
+    }
+
+    // Whether the expression being built is one where a property that evaluates to null for some
+    // of a choice's types is expected: an operand of `or`, or an argument of Coalesce
+    private var nullForOtherChoiceTypesExpected = false
+
+    /**
+     * Builds [block] with [nullForOtherChoiceTypesExpected] set to [expected], and restores its
+     * value afterwards.
+     */
+    internal fun <T> expectingNullForOtherChoiceTypes(expected: Boolean, block: () -> T): T {
+        val saved = nullForOtherChoiceTypesExpected
+        nullForOtherChoiceTypesExpected = expected
+        return try {
+            block()
+        } finally {
+            nullForOtherChoiceTypesExpected = saved
+        }
+    }
+
+    private fun hasProperty(type: DataType, identifier: String): Boolean =
+        try {
+            resolveProperty(type, identifier, false) != null
+        } catch (@Suppress("SwallowedException") e: IllegalArgumentException) {
+            false
+        }
 
     private fun resolveQueryResultElement(identifier: String): Expression? {
         if (inQueryContext()) {
@@ -3481,7 +3606,8 @@ class LibraryBuilder(
         return null
     }
 
-    private fun resolveAlias(identifier: String): AliasedQuerySource? {
+    /** The query source in scope that declares the alias [identifier], innermost first. */
+    internal fun resolveAlias(identifier: String): AliasedQuerySource? {
         // Need to use a for loop to go through backwards, iteration on a Stack is bottom up
         if (inQueryContext()) {
             for (i in scope.queries.indices.reversed()) {
@@ -3517,7 +3643,8 @@ class LibraryBuilder(
         return null
     }
 
-    private fun resolveQueryLet(identifier: String): LetClause? {
+    /** The let clause in scope that declares [identifier], innermost first. */
+    internal fun resolveQueryLet(identifier: String): LetClause? {
         // Need to use a for loop to go through backwards, iteration on a Stack is bottom up
         if (inQueryContext()) {
             for (i in scope.queries.indices.reversed()) {

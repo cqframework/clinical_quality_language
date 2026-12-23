@@ -338,7 +338,7 @@ internal class CqlEngineMultipleLibrariesTest : CqlTestBase() {
         val exception = assertFailsWith<CqlException> { evaluationResults.onlyResultOrThrow }
         assertContains(
             exception.message!!,
-            "Library MultiLibraryBad-0.1 loaded, but had errors: Syntax error at define",
+            "Library MultiLibraryBad-0.1 loaded, but had errors: MultiLibraryBad-0.1 6:0 Syntax error at define",
         )
     }
 
@@ -372,7 +372,7 @@ internal class CqlEngineMultipleLibrariesTest : CqlTestBase() {
         val exception = exceptionEntry.value
         assertNotNull(exception)
         assertEquals(
-            "Library MultiLibraryBad-0.1 loaded, but had errors: Syntax error at define",
+            "Library MultiLibraryBad-0.1 loaded, but had errors: MultiLibraryBad-0.1 6:0 Syntax error at define",
             exception.message,
         )
         assertNull(evaluationResults.getResultFor(versionedIdentifierBad))

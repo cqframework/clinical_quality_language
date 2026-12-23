@@ -168,6 +168,9 @@ object Main {
     @Throws(IOException::class, InterruptedException::class)
     @JvmStatic
     fun main(args: Array<String>) {
+        if (args.firstOrNull() == ModelInfoCommand.NAME) {
+            exitProcess(ModelInfoCommand.run(args.drop(1).toTypedArray()))
+        }
         val parser = OptionParser()
         val input: OptionSpec<File?> =
             parser
@@ -249,7 +252,7 @@ object Main {
                 .withRequiredArg()
                 .ofType(String::class.java)
                 .describedAs(
-                    "Compatibility level for the translator, valid values are 1.3, 1.4, and 1.5"
+                    "Compatibility level for the translator, valid values are 1.3, 1.4, 1.5, and 2.0"
                 )
         val writeOnError: OptionSpec<*> =
             parser.accepts(
