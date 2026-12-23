@@ -1,12 +1,13 @@
 package org.cqframework.fhir.npm
 
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import kotlinx.io.Buffer
 import kotlinx.io.Source
 import kotlinx.io.writeString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.cqframework.cql.cql2elm.LibraryManager
 import org.cqframework.cql.cql2elm.LibrarySourceProvider
 import org.cqframework.cql.cql2elm.ModelManager
@@ -92,12 +93,15 @@ constructor(
                 val guide = npm.implementationGuide() ?: return@mapNotNull null
                 val canonical =
                     npm.canonical()
-                        ?: guide.get("url")?.asString?.substringBefore("/ImplementationGuide/")
+                        ?: guide["url"]
+                            ?.jsonPrimitive
+                            ?.contentOrNull
+                            ?.substringBefore("/ImplementationGuide/")
                 if (canonical == null) {
                     warn("Skipped ${npm.name()}#${npm.version()}: it has no canonical")
                     return@mapNotNull null
                 }
-                IgPackage(npm, guide.get("name")?.asString ?: npm.name(), canonical)
+                IgPackage(npm, guide["name"]?.jsonPrimitive?.contentOrNull ?: npm.name(), canonical)
             }
     }
     private val snapshots = SnapshotGenerator(packages) { warn(it) }
@@ -296,14 +300,16 @@ constructor(
                     .filter { it.derivation == "constraint" && it.type != "Extension" }
                     .map { npm.read(it) }
                     // A few core examples, such as example-composition, have no snapshot
-                    .filter { JsonParser.parseString(it).asJsonObject.has("snapshot") }
+                    .filter { Json.parseToJsonElement(it).jsonObject.containsKey("snapshot") }
                     .map { StructureDefinition.fromJson(it) }
             }
     }
 
     private fun structureDefinition(json: String): StructureDefinition {
-        val obj = JsonParser.parseString(json).asJsonObject
-        return StructureDefinition.fromJson(if (obj.has("snapshot")) json else snapshots.fill(json))
+        val obj = Json.parseToJsonElement(json).jsonObject
+        return StructureDefinition.fromJson(
+            if (obj.containsKey("snapshot")) json else snapshots.fill(json)
+        )
     }
 
     /** An IG package, with the name and version its model gets. */
@@ -341,7 +347,7 @@ constructor(
             get() = settings.modelVersion ?: npm.version()
 
         /** The package's own resources of [type], as JSON. */
-        fun resources(type: String): List<kotlinx.serialization.json.JsonObject> =
+        fun resources(type: String): List<JsonObject> =
             npm.packageResources(type).map { Json.parseToJsonElement(npm.read(it)).jsonObject }
 
         val structureDefinitions: List<StructureDefinition> by lazy {
@@ -543,7 +549,10 @@ internal class ValueSetNames(packages: List<NpmPackage>) : (String) -> String? {
         else {
             val name =
                 entries[url]?.let { (npm, entry) ->
-                    JsonParser.parseString(npm.read(entry)).asJsonObject.get("name")?.asString
+                    Json.parseToJsonElement(npm.read(entry))
+                        .jsonObject["name"]
+                        ?.jsonPrimitive
+                        ?.contentOrNull
                 }
             names[url] = name
             name
@@ -555,5 +564,5 @@ internal fun NpmPackage.read(entry: IndexEntry): String =
 
 private fun NpmPackage.implementationGuide(): JsonObject? =
     packageResources("ImplementationGuide").firstOrNull()?.let {
-        JsonParser.parseString(read(it)).asJsonObject
+        Json.parseToJsonElement(read(it)).jsonObject
     }
