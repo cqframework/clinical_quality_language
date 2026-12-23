@@ -4,7 +4,6 @@ import kotlin.jvm.JvmStatic
 import org.cqframework.cql.shared.BigDecimal
 import org.cqframework.cql.shared.ONE
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument
-import org.opencds.cqf.cql.engine.exception.TypeOverflow
 import org.opencds.cqf.cql.engine.runtime.Constants
 import org.opencds.cqf.cql.engine.runtime.Date
 import org.opencds.cqf.cql.engine.runtime.DateTime
@@ -40,19 +39,16 @@ object SuccessorEvaluator {
     private const val MAX_YEAR = 9999
 
     /**
-     * Checks if the given BigDecimal value exceeds the maximum allowed value for Decimal type.
-     *
-     * @param value the value to check
-     * @return the value if it does not exceed the maximum allowed value
-     * @throws TypeOverflow if the value exceeds the maximum allowed for Decimal type
+     * Returns [value] as a Decimal, or null if it exceeds the maximum Decimal value and so cannot
+     * be represented.
      */
-    private fun checkMaxDecimal(value: BigDecimal): BigDecimal {
-        if (value.compareTo(Constants.MAX_DECIMAL) > 0) {
-            throw TypeOverflow(
-                "The result of the successor operation exceeds the maximum value allowed for the Decimal type"
-            )
-        }
-        return value
+    private fun decimalOrNull(value: BigDecimal): Decimal? =
+        if (value.compareTo(Constants.MAX_DECIMAL) > 0) null else value.toCqlDecimal()
+
+    /** Applies [successor] to the value of [quantity], keeping its unit. */
+    private fun quantitySuccessor(quantity: Quantity, successor: (Decimal) -> Value?): Quantity? {
+        val value = successor(quantity.value!!.toCqlDecimal()) as Decimal? ?: return null
+        return Quantity().withValue(value.value).withUnit(quantity.unit)
     }
 
     @JvmStatic
@@ -61,32 +57,15 @@ object SuccessorEvaluator {
             return null
         }
 
+        // If the argument is already the maximum value for its type, the result is null.
         if (value is Integer) {
-            if (value.value >= Constants.MAX_INT) {
-                throw TypeOverflow(
-                    "The result of the successor operation exceeds the maximum value allowed for the Integer type"
-                )
-            }
-            return (value.value + 1).toCqlInteger()
+            return if (value.value >= Constants.MAX_INT) null else (value.value + 1).toCqlInteger()
         } else if (value is Long) {
-            if (value.value >= Constants.MAX_LONG) {
-                throw TypeOverflow(
-                    "The result of the successor operation exceeds the maximum value allowed for the Long type"
-                )
-            }
-            return (value.value + 1).toCqlLong()
+            return if (value.value >= Constants.MAX_LONG) null else (value.value + 1).toCqlLong()
         } else if (value is Decimal) {
-            return checkMaxDecimal(value.value.add(BigDecimal("0.00000001"))).toCqlDecimal()
+            return decimalOrNull(value.value.add(BigDecimal("0.00000001")))
         } else if (value is Quantity) {
-            if (value.value!!.compareTo(Constants.MAX_DECIMAL) >= 0) {
-                throw TypeOverflow(
-                    "The result of the successor operation exceeds the maximum value allowed for the Decimal type"
-                )
-            }
-            val quantity = value
-            return Quantity()
-                .withValue((successor(quantity.value.toCqlDecimal()) as Decimal).value)
-                .withUnit(quantity.unit)
+            return quantitySuccessor(value) { successor(it) }
         } else if (value is Date) {
             val next = value.date.plus(1, value.precision.toChronoUnit())
             // If incrementing overflows the representable year range, the result is null.
@@ -137,17 +116,11 @@ object SuccessorEvaluator {
     @JvmStatic
     fun successor(value: Value?, quantity: Quantity?): Value? {
         if (value is Decimal) {
-            if (quantity!!.value!!.scale() > 0) {
-                return checkMaxDecimal(
-                        value.value.add(ONE.scaleByPowerOfTen(-quantity.value.scale()))
-                    )
-                    .toCqlDecimal()
-            }
-            return checkMaxDecimal(value.value.add(ONE)).toCqlDecimal()
+            val scale = quantity!!.value!!.scale()
+            val step = if (scale > 0) ONE.scaleByPowerOfTen(-scale) else ONE
+            return decimalOrNull(value.value.add(step))
         } else if (value is Quantity) {
-            return Quantity()
-                .withValue((successor(value.value?.toCqlDecimal(), quantity) as Decimal).value)
-                .withUnit(value.unit)
+            return quantitySuccessor(value) { successor(it, quantity) }
         }
 
         return successor(value)

@@ -9,16 +9,62 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import org.hl7.elm.r1.VersionedIdentifier
 import org.opencds.cqf.cql.engine.elm.executing.AfterEvaluator
+import org.opencds.cqf.cql.engine.elm.executing.BeforeEvaluator
 import org.opencds.cqf.cql.engine.elm.executing.EquivalentEvaluator
+import org.opencds.cqf.cql.engine.elm.executing.SameAsEvaluator
+import org.opencds.cqf.cql.engine.elm.executing.SameOrAfterEvaluator
+import org.opencds.cqf.cql.engine.elm.executing.SameOrBeforeEvaluator
 import org.opencds.cqf.cql.engine.exception.CqlException
+import org.opencds.cqf.cql.engine.exception.InvalidPrecision
+import org.opencds.cqf.cql.engine.runtime.Boolean
+import org.opencds.cqf.cql.engine.runtime.Date
 import org.opencds.cqf.cql.engine.runtime.DateTime
 import org.opencds.cqf.cql.engine.runtime.Integer
 import org.opencds.cqf.cql.engine.runtime.Interval
+import org.opencds.cqf.cql.engine.runtime.Time
 import org.opencds.cqf.cql.engine.runtime.toCqlInteger
 import org.opencds.cqf.cql.engine.runtime.toCqlString
 
 internal class CqlDateTimeOperatorsTest : CqlTestBase() {
     /** [org.opencds.cqf.cql.engine.elm.execution.AfterEvaluator.evaluate] */
+    /**
+     * [#1965](https://github.com/cqframework/clinical_quality_language/issues/1965): a Date can't
+     * be compared at a time precision, and a Time can't be compared at a date precision
+     */
+    @Test
+    fun comparisonPrecisionMustBeOneTheTypeHas() {
+        val date1 = Date(2014, 1, 1)
+        val date2 = Date(2013, 1, 1)
+        val time1 = Time(10, 0)
+        val time2 = Time(9, 0)
+        val dates = Interval(date2, true, date1, true)
+        assertFailsWith<InvalidPrecision> {
+            AfterEvaluator.after(date1, date2, "hour", engine.state)
+        }
+        assertFailsWith<InvalidPrecision> {
+            AfterEvaluator.after(time1, time2, "day", engine.state)
+        }
+        assertFailsWith<InvalidPrecision> {
+            BeforeEvaluator.before(date2, date1, "minute", engine.state)
+        }
+        assertFailsWith<InvalidPrecision> {
+            SameAsEvaluator.sameAs(time1, time1, "month", engine.state)
+        }
+        assertFailsWith<InvalidPrecision> {
+            SameOrAfterEvaluator.sameOrAfter(date1, date2, "second", engine.state)
+        }
+        assertFailsWith<InvalidPrecision> {
+            SameOrBeforeEvaluator.sameOrBefore(time2, time1, "year", engine.state)
+        }
+        // Interval overloads compare their boundaries the same way
+        assertFailsWith<InvalidPrecision> {
+            SameAsEvaluator.sameAs(dates, dates, "hour", engine.state)
+        }
+        // Precisions the type has still work
+        assertEquals(Boolean.TRUE, AfterEvaluator.after(date1, date2, "year", engine.state))
+        assertEquals(Boolean.TRUE, AfterEvaluator.after(time1, time2, "hour", engine.state))
+    }
+
     @Test
     fun after() {
         assertFailsWith<CqlException> {
@@ -34,35 +80,54 @@ internal class CqlDateTimeOperatorsTest : CqlTestBase() {
     /** [org.opencds.cqf.cql.engine.elm.execution.DurationBetweenEvaluator.evaluate] */
     @Test
     fun duration() {
+        // DateTime(2005) and DateTime(2010) are both uncertain through milliseconds (#1938)
         var value = engine.expression(library, "DateTimeDurationBetweenYear")
-        assertEquals(5.toCqlInteger(), value)
+        assertIs<Interval>(value)
+        assertEquals(4.toCqlInteger(), value.start)
+        assertEquals(5.toCqlInteger(), value.end)
 
         value = engine.expression(library, "DateTimeDurationBetweenUncertainInterval")
         assertIs<Interval>(value)
-        assertEquals(17.toCqlInteger(), value.start)
+        assertEquals(16.toCqlInteger(), value.start)
         assertEquals(44.toCqlInteger(), value.end)
 
         value = engine.expression(library, "DateTimeDurationBetweenUncertainInterval2")
         assertIs<Interval>(value)
-        assertEquals(5.toCqlInteger(), value.start)
+        assertEquals(4.toCqlInteger(), value.start)
         assertEquals(16.toCqlInteger(), value.end)
 
         //        assertThat(((Uncertainty)result).getUncertaintyInterval(), is(new Interval(5,
         // true, 17, true)));
         value = engine.expression(library, "DateTimeDurationBetweenUncertainAdd")
         assertIs<Interval>(value)
-        assertEquals(34.toCqlInteger(), value.start)
+        assertEquals(32.toCqlInteger(), value.start)
         assertEquals(88.toCqlInteger(), value.end)
 
+        // The result of arithmetic on uncertainties ranges over every pair of values from the two
+        // operands: [16, 44] - [4, 16] is [16 - 16, 44 - 4]
         value = engine.expression(library, "DateTimeDurationBetweenUncertainSubtract")
         assertIs<Interval>(value)
-        assertEquals(12.toCqlInteger(), value.start)
-        assertEquals(28.toCqlInteger(), value.end)
+        assertEquals(0.toCqlInteger(), value.start)
+        assertEquals(40.toCqlInteger(), value.end)
+        assertTrue(value.isUncertain)
 
         value = engine.expression(library, "DateTimeDurationBetweenUncertainMultiply")
         assertIs<Interval>(value)
-        assertEquals(289.toCqlInteger(), value.start)
+        assertEquals(256.toCqlInteger(), value.start)
         assertEquals(1936.toCqlInteger(), value.end)
+
+        // [16, 44] div [4, 16] is [16 div 16, 44 div 4]
+        value = engine.expression(library, "DateTimeDurationBetweenUncertainDiv")
+        assertIs<Interval>(value)
+        assertEquals(1.toCqlInteger(), value.start)
+        assertEquals(11.toCqlInteger(), value.end)
+        assertTrue(value.isUncertain)
+
+        // [16, 44] - [58, 89] is [16 - 89, 44 - 58]
+        value = engine.expression(library, "DateTimeDurationBetweenUncertainSubtractInverted")
+        assertIs<Interval>(value)
+        assertEquals((-73).toCqlInteger(), value.start)
+        assertEquals((-14).toCqlInteger(), value.end)
 
         value = engine.expression(library, "DurationInDaysA")
         assertEquals(Integer.ONE, value)

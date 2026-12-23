@@ -29,7 +29,7 @@ object RetrieveEvaluator {
             /*
                This whole block is a bit a hack in the sense that the need to switch to the context (e.g. Practitioner) identifies itself in a non-domain specific way
             */
-            val contextValue = visitor.visitExpression(context, state)!!
+            val contextValue = visitor.visitExpression(context, state) ?: return List.EMPTY_LIST
             val dataProvider =
                 state!!
                     .environment
@@ -38,9 +38,7 @@ object RetrieveEvaluator {
                     )
             val contextTypeName = getNamedTypeForCqlValue(contextValue)!!.getLocalPart()
             val contextId = dataProvider.resolveId(contextValue)
-
-            state.setContextValue(contextTypeName, contextId)
-            isEnteredContext = state.enterContext(contextTypeName)
+            isEnteredContext = state.enterContext(contextTypeName, contextId)
         }
 
         try {

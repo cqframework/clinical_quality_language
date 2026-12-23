@@ -57,18 +57,30 @@
     "resource": "http://example.org/fhir/valueset/frailty-device"
   } ],
   "parameter": [ {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "Interval<System.DateTime>"
+    } ],
     "name": "Measurement Period",
     "use": "in",
     "min": 0,
     "max": "1",
     "type": "Period"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "QICore.Patient"
+    } ],
     "name": "Patient",
     "use": "out",
     "min": 0,
     "max": "1",
     "type": "Resource"
   }, {
+    "extension": [ {
+      "url": "http://hl7.org/fhir/StructureDefinition/cqf-cqlType",
+      "valueString": "System.Boolean"
+    } ],
     "name": "Has Criteria Indicating Frailty",
     "use": "out",
     "min": 0,

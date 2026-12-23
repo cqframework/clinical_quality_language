@@ -11,6 +11,7 @@ import org.cqframework.cql.cql2elm.DataTypes.verifyCast
 import org.cqframework.cql.cql2elm.DataTypes.verifyType
 import org.cqframework.cql.cql2elm.LibraryBuilder.IdentifierScope
 import org.cqframework.cql.cql2elm.model.*
+import org.cqframework.cql.cql2elm.model.Invocation
 import org.cqframework.cql.cql2elm.model.QueryContext
 import org.cqframework.cql.cql2elm.model.invocation.*
 import org.cqframework.cql.cql2elm.preprocessor.CqlPreprocessorElmCommonVisitor
@@ -29,6 +30,8 @@ import org.cqframework.cql.gen.cqlParser
 import org.cqframework.cql.gen.cqlParser.*
 import org.cqframework.cql.shared.BigDecimal
 import org.hl7.cql.model.*
+import org.hl7.cql.model.ChoiceType
+import org.hl7.cql.model.DataType
 import org.hl7.elm.r1.*
 import org.hl7.elm_modelinfo.r1.ModelInfo
 
@@ -53,6 +56,10 @@ class Cql2ElmVisitor(
     libraryInfo: LibraryInfo,
 ) : CqlPreprocessorElmCommonVisitor(libraryBuilder, tokenStream) {
     private val systemMethodResolver = SystemMethodResolver(this, libraryBuilder)
+    private val choiceDispatch = ChoiceDispatch(libraryBuilder)
+    private val narrowing = libraryBuilder.typeNarrowing
+    // Whether the case item being visited belongs to a case without a comparand
+    private var caseItemNarrows = false
     private val definedExpressionDefinitions: MutableSet<String> = HashSet()
     private val forwards = Stack<ExpressionDefinitionInfo>()
     private val functionHeaders: MutableMap<FunctionDefinitionContext, FunctionHeader> = HashMap()
@@ -241,7 +248,7 @@ class Cql2ElmVisitor(
             of.createParameterDef()
                 .withAccessLevel(parseAccessModifier(ctx.accessModifier()))
                 .withName(parseString(ctx.identifier()))
-                .withDefault(parseLiteralExpression(ctx.expression()))
+                .withDefault(inDefinition { parseLiteralExpression(ctx.expression()) })
                 .withParameterTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
         var paramType: DataType? = null
         if (param.parameterTypeSpecifier != null) {
@@ -598,7 +605,7 @@ class Cql2ElmVisitor(
     override fun visitExpressionDefinition(ctx: ExpressionDefinitionContext): ExpressionDef? {
         libraryBuilder.pushIdentifierScope()
         return try {
-            val expressionDef = internalVisitExpressionDefinition(ctx)
+            val expressionDef = inDefinition { internalVisitExpressionDefinition(ctx) }
             if (this.forwards.isEmpty() || this.forwards.peek().name != expressionDef!!.name) {
                 require(!this.definedExpressionDefinitions.contains(expressionDef!!.name)) {
                     // ERROR:
@@ -1601,14 +1608,19 @@ class Cql2ElmVisitor(
             libraryBuilder.resolveBinaryCall("System", "Xor", xor)
             xor
         } else {
+            // In cases like `where X.performed during P or X.authoredOn during P`, where `X` is a
+            // `Choice<Procedure, ServiceRequest>`, the property evaluates to null for some of the
+            // choice's types, which is intentional (#719)
             val or =
-                of.createOr()
-                    .withOperand(
-                        listOf(
-                            parseExpression(ctx.expression(0))!!,
-                            parseExpression(ctx.expression(1))!!,
+                libraryBuilder.expectingNullForOtherChoiceTypes(true) {
+                    of.createOr()
+                        .withOperand(
+                            listOf(
+                                parseExpression(ctx.expression(0))!!,
+                                parseExpression(ctx.expression(1))!!,
+                            )
                         )
-                    )
+                }
             libraryBuilder.resolveBinaryCall("System", "Or", or)
             or
         }
@@ -1824,14 +1836,14 @@ class Cql2ElmVisitor(
         if (ctx.getChild(1)!!.text == "is") {
             val isExpression =
                 of.createIs()
-                    .withOperand(parseExpression(ctx.expression()))
+                    .withOperand(narrowing.discard(parseExpression(ctx.expression())))
                     .withIsTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
             isExpression.resultType = libraryBuilder.resolveTypeName("System", "Boolean")
             return isExpression
         }
         val asExpression =
             of.createAs()
-                .withOperand(parseExpression(ctx.expression()))
+                .withOperand(narrowing.discard(parseExpression(ctx.expression())))
                 .withAsTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
                 .withStrict(false)
         val targetType = asExpression.asTypeSpecifier!!.resultType
@@ -1845,7 +1857,7 @@ class Cql2ElmVisitor(
         // TypeSpecifier
         val asExpression =
             of.createAs()
-                .withOperand(parseExpression(ctx.expression()))
+                .withOperand(narrowing.discard(parseExpression(ctx.expression())))
                 .withAsTypeSpecifier(parseTypeSpecifier(ctx.typeSpecifier()))
                 .withStrict(true)
         val targetType = asExpression.asTypeSpecifier!!.resultType
@@ -2727,11 +2739,16 @@ class Cql2ElmVisitor(
     }
 
     override fun visitIfThenElseExpressionTerm(ctx: IfThenElseExpressionTermContext): Any {
+        val condition = parseExpression(ctx.expression(0))
         val ifObject =
             of.createIf()
-                .withCondition(parseExpression(ctx.expression(0)))
-                .withThen(parseExpression(ctx.expression(1)))
-                .withElse(parseExpression(ctx.expression(2)))
+                .withCondition(condition)
+                .withThen(narrowing.within(condition) { parseExpression(ctx.expression(1)) })
+                .withElse(
+                    narrowing.tested.failing(listOf(condition)) {
+                        parseExpression(ctx.expression(2))
+                    }
+                )
         return resolveIfThenElse(ifObject)
     }
 
@@ -2744,9 +2761,13 @@ class Cql2ElmVisitor(
                 hitElse = true
                 continue
             }
+            // Without a comparand, only values that fail the items' type tests reach the items and
+            // else after them
+            val tested =
+                if (result.comparand == null) result.caseItem.map { it.`when` } else emptyList()
             if (pt is ExpressionContext) {
                 if (hitElse) {
-                    result.`else` = (parseExpression(pt))
+                    result.`else` = narrowing.tested.failing(tested) { parseExpression(pt) }
                     resultType =
                         libraryBuilder.ensureCompatibleTypes(
                             resultType,
@@ -2757,7 +2778,15 @@ class Cql2ElmVisitor(
                 }
             }
             if (pt is CaseExpressionItemContext) {
-                val caseItem = visit(pt) as CaseItem
+                // Without a comparand, each item's condition holds in its then
+                val saveNarrows = caseItemNarrows
+                caseItemNarrows = result.comparand == null
+                val caseItem =
+                    try {
+                        narrowing.tested.failing(tested) { visit(pt) as CaseItem }
+                    } finally {
+                        caseItemNarrows = saveNarrows
+                    }
                 if (result.comparand != null) {
                     libraryBuilder.verifyType(
                         caseItem.`when`!!.resultType!!,
@@ -2797,9 +2826,13 @@ class Cql2ElmVisitor(
     }
 
     override fun visitCaseExpressionItem(ctx: CaseExpressionItemContext): CaseItem {
-        return of.createCaseItem()
-            .withWhen(parseExpression(ctx.expression(0)))
-            .withThen(parseExpression(ctx.expression(1)))
+        val condition = parseExpression(ctx.expression(0))
+        val narrows = caseItemNarrows
+        caseItemNarrows = false
+        val then =
+            if (narrows) narrowing.within(condition) { parseExpression(ctx.expression(1)) }
+            else parseExpression(ctx.expression(1))
+        return of.createCaseItem().withWhen(condition).withThen(then)
     }
 
     override fun visitAggregateExpressionTerm(ctx: AggregateExpressionTermContext): Expression {
@@ -3470,18 +3503,25 @@ class Cql2ElmVisitor(
                 var where =
                     if (ctx.whereClause() != null) visit(ctx.whereClause()!!) as Expression?
                     else null
+                // An alias the `where` tests the type of is known as tested in the `return` and
+                // `aggregate` clauses, which see only the values the `where` kept
+                val filter = where
                 if (this.dateRangeOptimization && where != null) {
                     for (aqs: AliasedQuerySource in sources) {
                         where = optimizeDateRangeInQuery(where, aqs)
                     }
                 }
                 var ret =
-                    if (ctx.returnClause() != null) visit(ctx.returnClause()!!) as ReturnClause?
-                    else null
+                    narrowing.tested.passing(filter) {
+                        if (ctx.returnClause() != null) visit(ctx.returnClause()!!) as ReturnClause?
+                        else null
+                    }
                 val agg =
-                    if (ctx.aggregateClause() != null)
-                        visit(ctx.aggregateClause()!!) as AggregateClause?
-                    else null
+                    narrowing.tested.passing(filter) {
+                        if (ctx.aggregateClause() != null)
+                            visit(ctx.aggregateClause()!!) as AggregateClause?
+                        else null
+                    }
                 if (agg == null && ret == null && sources.size > 1) {
                     ret = of.createReturnClause().withDistinct(true)
                     val returnExpression = of.createTuple()
@@ -4063,11 +4103,13 @@ class Cql2ElmVisitor(
         var current: Expression? = null
         for (identifier in identifiers) {
             current =
-                if (current == null) {
-                    resolveIdentifier(identifier)
-                } else {
-                    libraryBuilder.resolveAccessor(current, identifier)
-                }
+                narrowing.narrow(
+                    if (current == null) {
+                        resolveIdentifier(identifier)
+                    } else {
+                        libraryBuilder.resolveAccessor(current, identifier)
+                    }
+                )
         }
         return current
     }
@@ -4076,12 +4118,12 @@ class Cql2ElmVisitor(
         if (libraryBuilder.hasExpressionTarget()) {
             val target = libraryBuilder.popExpressionTarget()
             return try {
-                libraryBuilder.resolveAccessor(target, identifier)
+                narrowing.narrow(libraryBuilder.resolveAccessor(target, identifier))
             } finally {
                 libraryBuilder.pushExpressionTarget(target)
             }
         }
-        return resolveIdentifier(identifier)
+        return narrowing.narrow(resolveIdentifier(identifier))
     }
 
     private fun resolveIdentifier(identifier: String): Expression? {
@@ -4169,6 +4211,113 @@ class Cql2ElmVisitor(
         allowPromotionAndDemotion: Boolean,
         allowFluent: Boolean,
     ): Expression? {
+        fun resolve(operands: kotlin.collections.List<Expression>, mustResolve: Boolean) =
+            resolveFunctionInvocation(
+                libraryName,
+                functionName,
+                operands,
+                mustResolve,
+                allowPromotionAndDemotion,
+                allowFluent,
+            )
+        if (expressions.none { it.resultType is ChoiceType }) {
+            return resolve(expressions, mustResolve)?.expression
+        }
+        // Resolved without mustResolve, so that a call no overload takes can be dispatched; a call
+        // that resolves to a function outside the system library is checked as mustResolve would
+        val result = resolve(expressions, false)
+        if (
+            mustResolve &&
+                result?.resolution?.operator?.libraryName.let { it != null && it != "System" }
+        ) {
+            libraryBuilder.checkLiteralContext()
+        }
+        if (result == null) {
+            // No overload takes the choice, but one may take each of its types
+            expressions
+                .withIndex()
+                .singleOrNull { it.value.resultType is ChoiceType }
+                ?.takeIf { choiceDispatch.isEnabled }
+                ?.let { (i, operand) ->
+                    dispatchOnChoice(
+                        expressions,
+                        i,
+                        (operand.resultType as ChoiceType).types,
+                        null,
+                    ) {
+                        resolve(it, false)
+                    }
+                }
+                ?.let {
+                    if (mustResolve) libraryBuilder.checkLiteralContext()
+                    return it
+                }
+            return if (mustResolve) resolve(expressions, true)?.expression else null
+        }
+        val uncovered = choiceDispatch.uncovered(result, expressions)
+        if (uncovered.isEmpty()) {
+            return result.expression
+        }
+        if (uncovered.size == 1 && choiceDispatch.isEnabled) {
+            val i = uncovered.keys.single()
+            val types = (expressions[i].resultType as ChoiceType).types
+            dispatchOnChoice(expressions, i, types, result.expression) { resolve(it, false) }
+                ?.let {
+                    return it
+                }
+        }
+        for ((i, missing) in uncovered) {
+            choiceDispatch.warn(functionName, result, i, expressions[i], missing)
+        }
+        return result.expression
+    }
+
+    /**
+     * Resolves the call once for each of [types], with the argument at [index] cast to it, and
+     * returns a Case over them, with [otherwise] for a null argument (see
+     * [ChoiceDispatch.dispatch]), or null if any of them doesn't resolve to a function outside the
+     * system library.
+     */
+    private fun dispatchOnChoice(
+        expressions: kotlin.collections.List<Expression>,
+        index: Int,
+        types: kotlin.collections.List<DataType>,
+        otherwise: Expression?,
+        resolve: (kotlin.collections.List<Expression>) -> Invocation?,
+    ): Expression? {
+        val operand = expressions[index]
+        val branches =
+            types.map { type ->
+                val operands = expressions.toMutableList()
+                operands[index] = libraryBuilder.buildAs(operand, type)
+                val branch =
+                    try {
+                        resolve(operands)
+                    } catch (@Suppress("SwallowedException") e: IllegalArgumentException) {
+                        null
+                    } catch (@Suppress("SwallowedException") e: CqlCompilerException) {
+                        null
+                    }
+                if (
+                    branch?.resolution == null ||
+                        branch.resolution!!.operator.libraryName == "System"
+                ) {
+                    return null
+                }
+                type to branch.expression
+            }
+        return choiceDispatch.dispatch(operand, branches, otherwise)
+    }
+
+    @Suppress("LongParameterList")
+    private fun resolveFunctionInvocation(
+        libraryName: String?,
+        functionName: String,
+        expressions: kotlin.collections.List<Expression>,
+        mustResolve: Boolean,
+        allowPromotionAndDemotion: Boolean,
+        allowFluent: Boolean,
+    ): Invocation? {
         var name = functionName
         if (allowFluent) {
             libraryBuilder.checkCompatibilityLevel("Fluent functions", "1.5")
@@ -4238,7 +4387,7 @@ class Cql2ElmVisitor(
                 "Internal error: could not determine result type"
             }
         }
-        return result?.expression
+        return result
     }
 
     private fun resolveFunctionOrQualifiedFunction(
@@ -4308,16 +4457,22 @@ class Cql2ElmVisitor(
     }
 
     override fun visitFunction(ctx: FunctionContext): Expression? {
-        return resolveFunctionOrQualifiedFunction(
-            parseString(ctx.referentialIdentifier())!!,
-            ctx.paramList(),
-        )
+        val name = parseString(ctx.referentialIdentifier())!!
+        val resolve = {
+            narrowing.narrow(resolveFunctionOrQualifiedFunction(name, ctx.paramList()))
+        }
+        // As with or, Coalesce(X.performed, X.authoredOn) over a union means whichever is there
+        return if (name == "Coalesce")
+            libraryBuilder.expectingNullForOtherChoiceTypes(true, resolve)
+        else resolve()
     }
 
     override fun visitQualifiedFunction(ctx: QualifiedFunctionContext): Expression? {
-        return resolveFunctionOrQualifiedFunction(
-            parseString(ctx.identifierOrFunctionIdentifier())!!,
-            ctx.paramList(),
+        return narrowing.narrow(
+            resolveFunctionOrQualifiedFunction(
+                parseString(ctx.identifierOrFunctionIdentifier())!!,
+                ctx.paramList(),
+            )
         )
     }
 
@@ -4429,7 +4584,9 @@ class Cql2ElmVisitor(
                     try {
                         libraryBuilder.pushExpressionDefinition(fh.mangledName)
                         try {
-                            functionDef.expression = parseExpression(ctx.functionBody())
+                            functionDef.expression = inDefinition {
+                                parseExpression(ctx.functionBody())
+                            }
                         } finally {
                             libraryBuilder.popExpressionDefinition()
                         }
@@ -4475,10 +4632,44 @@ class Cql2ElmVisitor(
         libraryBuilder.pushIdentifierScope()
         return try {
             registerFunctionDefinition(ctx)
-            compileFunctionDefinition(ctx)
+            compileFunctionDefinition(ctx).also { warnOfOverlappingOverloads(ctx, it) }
         } finally {
             libraryBuilder.popIdentifierScope()
         }
+    }
+
+    // A definition compiled on the way sees none of the context it was reached from
+    private fun <T> inDefinition(block: () -> T): T =
+        narrowing.without {
+            narrowing.tested.none { libraryBuilder.expectingNullForOtherChoiceTypes(false, block) }
+        }
+
+    // Warns when this function and an overload defined before it overlap through a choice (#1336)
+    private fun warnOfOverlappingOverloads(
+        ctx: FunctionDefinitionContext,
+        functionDef: FunctionDef,
+    ) {
+        val overloads = libraryInfo.resolveFunctionReference(functionDef.name!!) ?: return
+        val types = functionDef.operand.map { it.resultType!! }
+        overloads
+            .map { it.definition }
+            .takeWhile { it !== ctx }
+            .map { getFunctionHeader(it).functionDef.operand.map { o -> o.resultType!! } }
+            .forEach { other ->
+                val (wider, narrower) =
+                    when {
+                        ChoiceOverloads.includes(types, other) -> types to other
+                        ChoiceOverloads.includes(other, types) -> other to types
+                        else -> return@forEach
+                    }
+                libraryBuilder.recordParsingException(
+                    CqlSemanticException(
+                        ChoiceOverloads.message(functionDef.name!!, wider, narrower),
+                        getTrackBack(ctx.identifierOrFunctionIdentifier()),
+                        CqlCompilerException.ErrorSeverity.Warning,
+                    )
+                )
+            }
     }
 
     private fun parseLiteralExpression(pt: ParseTree?): Expression? {

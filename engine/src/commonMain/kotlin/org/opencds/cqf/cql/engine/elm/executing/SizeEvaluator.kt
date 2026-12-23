@@ -31,10 +31,10 @@ object SizeEvaluator {
         }
 
         if (argument is Interval) {
-            return SubtractEvaluator.subtract(
-                SuccessorEvaluator.successor(argument.end),
-                argument.start,
-                state,
+            // (end - start) + point-size, computed as the successor of the difference so that an
+            // interval ending at the maximum value does not overflow
+            return SuccessorEvaluator.successor(
+                SubtractEvaluator.subtract(argument.end, argument.start, state)
             )
         }
 
