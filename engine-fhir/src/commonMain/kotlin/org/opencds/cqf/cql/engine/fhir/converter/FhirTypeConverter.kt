@@ -22,6 +22,7 @@ import org.opencds.cqf.fhir.instance.model.api.IBase
 import org.opencds.cqf.fhir.instance.model.api.IBaseCoding
 import org.opencds.cqf.fhir.instance.model.api.IBaseDatatype
 import org.opencds.cqf.fhir.instance.model.api.IBaseOperationOutcome
+import org.opencds.cqf.fhir.instance.model.api.IBaseParameters
 import org.opencds.cqf.fhir.instance.model.api.ICompositeType
 import org.opencds.cqf.fhir.instance.model.api.IIdType
 import org.opencds.cqf.fhir.instance.model.api.IPrimitiveType

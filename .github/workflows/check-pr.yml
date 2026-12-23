@@ -37,7 +37,8 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # Needed to get PR information, if any
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      run: ./gradlew check sonar -x spotlessCheck
+      # PRs from forks don't have access to the Sonar token, so they skip the analysis
+      run: ./gradlew check ${{ github.event.pull_request.head.repo.fork != true && 'sonar' || '' }} -x spotlessCheck
     - name: Publish Test Report
       uses: mikepenz/action-junit-report@v5
       if: (success() || failure()) && matrix.os == 'ubuntu-latest'

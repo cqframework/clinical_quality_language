@@ -47,6 +47,7 @@ object FhirBaseModel {
                 resources("SearchParameter").map { SearchParameterDefinition.fromJson(it) },
             compartments =
                 resources("CompartmentDefinition").map { CompartmentDefinition.fromJson(it) },
+            valueSetNames = ValueSetNames(listOf(core)),
         )
     }
 }
