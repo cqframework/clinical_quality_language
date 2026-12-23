@@ -23,6 +23,7 @@ include(
     "quick",
     "cql-to-elm",
     "cql-to-elm-cli",
+    "modelinfo-fhir",
     "elm-fhir",
     "ucum",
     "tools:rewrite",

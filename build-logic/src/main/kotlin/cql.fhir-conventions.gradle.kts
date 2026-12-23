@@ -12,10 +12,9 @@ dependencies {
         exclude(group = "org.junit")
     }
 
-    // org.hl7.fhir.utilities still uses Jackson 2 core, which HAPI 9 no longer brings in
-    // transitively
+    // org.hl7.fhir.utilities still uses Jackson 2, which HAPI 9 no longer brings in
+    // transitively: core, and databind to read ~/.fhir/fhir-settings.json when it exists
     runtimeOnly(libs.jackson2.core)
-    // FhirSettings reads ~/.fhir/fhir-settings.json with Jackson 2 databind when that file exists
     runtimeOnly(libs.jackson2.databind)
 
     implementation(libs.hapi.fhir.converter)
