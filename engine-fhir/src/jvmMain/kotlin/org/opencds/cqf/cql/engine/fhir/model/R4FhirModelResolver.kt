@@ -159,6 +159,7 @@ open class R4FhirModelResolver(fhirContext: FhirContext) :
 
         if ("Patient" == contextType) {
             when (targetType) {
+                "Composition",
                 "MedicationStatement",
                 "QuestionnaireResponse" -> return "subject"
                 "Task" -> return "for"
