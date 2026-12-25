@@ -242,6 +242,9 @@ internal class TestDstu3ModelResolver {
         path = resolver.getContextPath("Patient", "QuestionnaireResponse")
         assertEquals("subject", path)
 
+        path = resolver.getContextPath("Patient", "Composition")
+        assertEquals("subject", path)
+
         // Issue 527 - https://github.com/DBCG/cql_engine/issues/527
         path = resolver.getContextPath("Unfiltered", "MedicationStatement")
         assertNull(path)
