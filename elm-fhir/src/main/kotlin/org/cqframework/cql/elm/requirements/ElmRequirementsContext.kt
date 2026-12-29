@@ -521,8 +521,13 @@ class ElmRequirementsContext(
     }
 
     // The argument an operand binding ultimately resolves to, together with the library in which
-    // that argument must be resolved (its call site's library).
-    class ResolvedBinding(val expression: Expression, val callerLibrary: VersionedIdentifier)
+    // that argument must be resolved (its call site's library), and the index of the frame that
+    // bound it: the argument's own operand references belong to the frames below that one.
+    class ResolvedBinding(
+        val expression: Expression,
+        val callerLibrary: VersionedIdentifier,
+        internal val frameIndex: Int,
+    )
 
     private val operandBindingStack = ArrayList<OperandFrame>()
     private val inliningFunctionDefs =
@@ -653,8 +658,9 @@ class ElmRequirementsContext(
      * Returns the call-site argument bound to the given function operand, if currently inlining.
      * Resolution is lexical: when a binding is itself a reference to an operand of the enclosing
      * function (nested inlining), it is resolved in the next frame down. The walk is bounded by the
-     * stack depth and never returns an [OperandRef], so callers cannot loop on a self-referential
-     * binding.
+     * stack depth and never returns an [OperandRef]. The argument returned can still refer to
+     * operands, as `value.text` does when `outer(value)` calls `inner(value.text)`: those are the
+     * caller's, so resolve the argument through [inCallerScope], or it would resolve to itself.
      */
     @Suppress("ReturnCount")
     fun resolveOperandBinding(name: String?): ResolvedBinding? {
@@ -680,11 +686,29 @@ class ElmRequirementsContext(
                 }
                 else -> {
                     frame.referencedOperands.add(currentName)
-                    return ResolvedBinding(bound, frame.callerLibrary)
+                    return ResolvedBinding(bound, frame.callerLibrary, frameIndex)
                 }
             }
         }
         return null
+    }
+
+    /**
+     * Runs [block] where the argument of [binding] lives: in its call site's library, with the
+     * frames from the one that bound it up hidden, so that its own operand references resolve to
+     * the caller's bindings, not to the binding being resolved (#2041).
+     */
+    fun <T> inCallerScope(binding: ResolvedBinding, block: () -> T): T {
+        val hidden =
+            ArrayList(operandBindingStack.subList(binding.frameIndex, operandBindingStack.size))
+        operandBindingStack.subList(binding.frameIndex, operandBindingStack.size).clear()
+        enterLibrary(binding.callerLibrary)
+        try {
+            return block()
+        } finally {
+            exitLibrary()
+            operandBindingStack.addAll(hidden)
+        }
     }
 
     /**
@@ -881,15 +905,11 @@ class ElmRequirementsContext(
                 rewritten.resultType = property.resultType
                 rewritten.resultTypeName = property.resultTypeName
                 rewritten.resultTypeSpecifier = property.resultTypeSpecifier
-                // The argument lives in its call site's library; resolve the rewritten property
-                // there so its alias/query scope and attribution are correct even when the function
-                // body is being visited in a different (included) library.
-                enterLibrary(resolved.callerLibrary)
-                try {
-                    return reportProperty(rewritten)
-                } finally {
-                    exitLibrary()
-                }
+                // The argument lives in its call site's library and scope; resolve the rewritten
+                // property there so its alias/query scope, its own operand references and its
+                // attribution are correct even when the function body is being visited in a
+                // different (included) library.
+                return inCallerScope(resolved) { reportProperty(rewritten) }
             }
         }
 

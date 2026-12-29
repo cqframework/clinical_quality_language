@@ -322,6 +322,37 @@ class DataRequirementsProcessorTest {
     }
 
     @Test
+    fun sameNamedOperandOfAnInlinedFunction() {
+        // #2041: outer(value) calls inner(value.text). Inlining binds inner's value to
+        // value.text, whose value is outer's: resolved against inner's binding again, it was
+        // rewritten without end, and gathering overflowed the stack
+        val cqlTranslatorOptions = CqlCompilerOptions()
+        val setup: Setup =
+            setup(
+                "SameNamedOperandDataRequirements/SameNamedOperandDataRequirements.cql",
+                cqlTranslatorOptions,
+            )
+        val moduleDefinitionLibrary =
+            DataRequirementsProcessor()
+                .gatherDataRequirements(
+                    setup.manager,
+                    setup.library,
+                    cqlTranslatorOptions,
+                    null,
+                    false,
+                )
+        // inner's value.value is traced through both calls to the Condition's code.text.value
+        val dr =
+            moduleDefinitionLibrary.getDataRequirement().single {
+                it.getType() == FHIRTypes.CONDITION
+            }
+        Assertions.assertTrue(
+            dr.getMustSupport().any { it.value == "code.text.value" },
+            "Expected mustSupport code.text.value, got " + dr.getMustSupport().map { it.value },
+        )
+    }
+
+    @Test
     fun nestedExistsMembershipNotYetLiftedToCodeFilter() {
         // Characterization of a CORE inference boundary (same-library, no helper): a direct
         // membership on a scalar coded property is lifted into a codeFilter, but a membership
