@@ -590,15 +590,11 @@ class ElmRequirementsVisitor : BaseElmLibraryVisitor<ElmRequirement?, ElmRequire
         if (resolved != null && context.beginOperandResolution(resolved.expression)) {
             try {
                 // Resolve the argument in its call site's library (it may differ from the library
-                // whose function body we are currently visiting).
-                context.enterLibrary(resolved.callerLibrary)
-                try {
-                    val boundRequirement = visitElement(resolved.expression, context)
-                    if (boundRequirement != null) {
-                        return boundRequirement
-                    }
-                } finally {
-                    context.exitLibrary()
+                // whose function body we are currently visiting) and scope.
+                val boundRequirement =
+                    context.inCallerScope(resolved) { visitElement(resolved.expression, context) }
+                if (boundRequirement != null) {
+                    return boundRequirement
                 }
             } finally {
                 context.endOperandResolution(resolved.expression)
