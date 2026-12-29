@@ -33,7 +33,8 @@ object UnitUtils {
         return isMultiple(unit) || isQuotient(unit)
     }
 
-    private val ANNOTATION_REGEX = Regex("""\{[^}]*}""")
+    // The closing brace is escaped because JS rejects a lone one in a Unicode-mode regex
+    private val ANNOTATION_REGEX = Regex("""\{[^}]*\}""")
 
     /** Splits a trailing annotation off a simple unit: `mg2{dose}` gives `mg2` and `{dose}`. */
     private fun splitAnnotation(unit: String): Pair<String, String> {
