@@ -34,10 +34,6 @@ For DateTime and Time values, successor is equivalent to adding a time-unit quan
 If the argument is null, the result is null.
 */
 object SuccessorEvaluator {
-    // The maximum representable year for Date/DateTime values (see the bounds enforced by the
-    // Date and DateTime types).
-    private const val MAX_YEAR = 9999
-
     /**
      * Returns [value] as a Decimal, or null if it exceeds the maximum Decimal value and so cannot
      * be represented.
@@ -69,11 +65,12 @@ object SuccessorEvaluator {
         } else if (value is Date) {
             val next = value.date.plus(1, value.precision.toChronoUnit())
             // If incrementing overflows the representable year range, the result is null.
-            return if (next.getYear() > MAX_YEAR) null else Date(next, value.precision)
+            return if (next.getYear() > Constants.MAX_YEAR) null else Date(next, value.precision)
         } else if (value is DateTime) {
             val next = value.dateTime.plus(1, value.precision.toChronoUnit())
             // If incrementing overflows the representable year range, the result is null.
-            return if (next.getYear() > MAX_YEAR) null else DateTime(next, value.precision)
+            return if (next.getYear() > Constants.MAX_YEAR) null
+            else DateTime(next, value.precision)
         } else if (value is Time) {
             val t = value
             // If the value is already the maximum for its precision, incrementing overflows the
