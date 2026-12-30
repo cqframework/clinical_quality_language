@@ -34,10 +34,6 @@ For DateTime and Time values, predecessor is equivalent to subtracting a time-un
 If the argument is null, the result is null.
 */
 object PredecessorEvaluator {
-    // The minimum representable year for Date/DateTime values (see the bounds enforced by the
-    // Date and DateTime types).
-    private const val MIN_YEAR = 1
-
     /**
      * Returns [value] as a Decimal, or null if it is less than the minimum Decimal value and so
      * cannot be represented.
@@ -72,11 +68,12 @@ object PredecessorEvaluator {
         } else if (value is Date) {
             val prev = value.date.minus(1, value.precision.toChronoUnit())
             // If decrementing underflows the representable year range, the result is null.
-            return if (prev.getYear() < MIN_YEAR) null else Date(prev, value.precision)
+            return if (prev.getYear() < Constants.MIN_YEAR) null else Date(prev, value.precision)
         } else if (value is DateTime) {
             val prev = value.dateTime.minus(1, value.precision.toChronoUnit())
             // If decrementing underflows the representable year range, the result is null.
-            return if (prev.getYear() < MIN_YEAR) null else DateTime(prev, value.precision)
+            return if (prev.getYear() < Constants.MIN_YEAR) null
+            else DateTime(prev, value.precision)
         } else if (value is Time) {
             val t = value
             // If the value is already the minimum for its precision, decrementing underflows the

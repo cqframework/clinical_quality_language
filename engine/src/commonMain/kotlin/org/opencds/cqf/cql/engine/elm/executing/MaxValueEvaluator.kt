@@ -46,8 +46,8 @@ object MaxValueEvaluator {
             integerTypeName -> Constants.MAX_INT.toCqlInteger()
             longTypeName -> Constants.MAX_LONG.toCqlLong()
             decimalTypeName -> Constants.MAX_DECIMAL.toCqlDecimal()
-            dateTypeName -> Date(9999, 12, 31)
-            dateTimeTypeName -> DateTime(ZERO, 9999, 12, 31, 23, 59, 59, 999)
+            dateTypeName -> Date(Constants.MAX_YEAR, 12, 31)
+            dateTimeTypeName -> DateTime(ZERO, Constants.MAX_YEAR, 12, 31, 23, 59, 59, 999)
             timeTypeName -> Time(23, 59, 59, 999)
             // NOTE: Quantity max is not standard
             quantityTypeName -> {

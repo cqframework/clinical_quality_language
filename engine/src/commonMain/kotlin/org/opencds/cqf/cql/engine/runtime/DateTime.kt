@@ -33,13 +33,13 @@ constructor(
         get() = dateTime.getOffset()
 
     init {
-        if (dateTime.getYear() < 1) {
+        if (dateTime.getYear() < Constants.MIN_YEAR) {
             throw InvalidDateTime(
                 "The year: ${dateTime.getYear()} falls below the accepted bounds of 0001-9999."
             )
         }
 
-        if (dateTime.getYear() > 9999) {
+        if (dateTime.getYear() > Constants.MAX_YEAR) {
             throw InvalidDateTime(
                 "The year: ${dateTime.getYear()} falls above the accepted bounds of 0001-9999."
             )

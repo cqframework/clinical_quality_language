@@ -7,8 +7,20 @@
 			<output>@2010-10-10T</output>
 		</test>
 		<test name="DateTimeAddInvalidYears">
-			<expression invalid="true">DateTime(2005, 10, 10) + 8000 years</expression>
-			<!-- EXPECT: The date time addition results in a year greater than the accepted range. -->
+			<expression>DateTime(2005, 10, 10) + 8000 years</expression>
+			<output>null</output>
+		</test>
+		<test name="DateTimeAddMaximumDateTimePlusDay">
+			<expression>maximum DateTime + 1 day</expression>
+			<output>null</output>
+		</test>
+		<test name="DateTimeAddMaximumTimestampPlusMillisecond">
+			<expression>DateTime(9999, 12, 31, 23, 59, 59, 999) + 1 millisecond</expression>
+			<output>null</output>
+		</test>
+		<test name="DateAddMaximumDatePlusDay">
+			<expression>@9999-12-31 + 1 day</expression>
+			<output>null</output>
 		</test>
 		<test name="DateTimeAdd5Months">
 			<expression>DateTime(2005, 5, 10) + 5 months</expression>
@@ -1204,8 +1216,20 @@
 			<output>@2000-10-10T</output>
 		</test>
 		<test name="DateTimeSubtractInvalidYears">
-			<expression invalid="true">DateTime(2005, 10, 10) - 2005 years</expression>
-			<!-- EXPECT: The date time addition results in a year less than the accepted range. -->
+			<expression>DateTime(2005, 10, 10) - 2005 years</expression>
+			<output>null</output>
+		</test>
+		<test name="DateTimeSubtractMinimumDateTimeMinusDay">
+			<expression>minimum DateTime - 1 day</expression>
+			<output>null</output>
+		</test>
+		<test name="DateTimeSubtractMinimumTimestampMinusMillisecond">
+			<expression>DateTime(0001, 1, 1, 0, 0, 0, 0) - 1 millisecond</expression>
+			<output>null</output>
+		</test>
+		<test name="DateSubtractMinimumDateMinusDay">
+			<expression>@0001-01-01 - 1 day</expression>
+			<output>null</output>
 		</test>
 		<test name="DateTimeSubtract5Months">
 			<expression>DateTime(2005, 6, 10) - 5 months</expression>

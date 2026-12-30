@@ -4,6 +4,7 @@ import kotlin.jvm.JvmStatic
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument
 import org.opencds.cqf.cql.engine.execution.State
 import org.opencds.cqf.cql.engine.runtime.BaseTemporal
+import org.opencds.cqf.cql.engine.runtime.Constants
 import org.opencds.cqf.cql.engine.runtime.Date
 import org.opencds.cqf.cql.engine.runtime.DateTime
 import org.opencds.cqf.cql.engine.runtime.Decimal
@@ -114,21 +115,25 @@ object SubtractEvaluator {
             }
 
             if (left is DateTime) {
-                return DateTime(
+                val dateTime =
                     left.dateTime.minus(
                         convertedValueToSubtract,
                         valueToSubtractPrecision.toChronoUnit(),
-                    ),
-                    precision,
-                )
-            } else if (left is Date) {
-                return Date(
-                        left.date.minus(
-                            convertedValueToSubtract,
-                            valueToSubtractPrecision.toChronoUnit(),
-                        )
                     )
-                    .withPrecision(precision)
+                if (dateTime.getYear() !in Constants.MIN_YEAR..Constants.MAX_YEAR) {
+                    return null
+                }
+                return DateTime(dateTime, precision)
+            } else if (left is Date) {
+                val date =
+                    left.date.minus(
+                        convertedValueToSubtract,
+                        valueToSubtractPrecision.toChronoUnit(),
+                    )
+                if (date.getYear() !in Constants.MIN_YEAR..Constants.MAX_YEAR) {
+                    return null
+                }
+                return Date(date).withPrecision(precision)
             } else {
                 return Time(
                     (left as Time)

@@ -26,12 +26,12 @@ constructor(val date: LocalDate, override val precision: Precision = Precision.D
     override val type = dateTypeName
 
     init {
-        if (date.getYear() < 1) {
+        if (date.getYear() < Constants.MIN_YEAR) {
             throw InvalidDate(
                 "The year: ${date.getYear()} falls below the accepted bounds of 0001-9999."
             )
         }
-        if (date.getYear() > 9999) {
+        if (date.getYear() > Constants.MAX_YEAR) {
             throw InvalidDate(
                 "The year: ${date.getYear()} falls above the accepted bounds of 0001-9999."
             )
